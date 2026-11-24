@@ -102,6 +102,12 @@ canvas {
   color: #1d4f8a !important;
 }
 
+/* Keep pin popups compact enough to auto-pan fully inside short mobile maps. */
+.map-info-popup .leaflet-popup-content {
+  margin: 10px 14px;
+  line-height: 1.35;
+}
+
 /* The donor diamond shares its coordinate with the recipient dot. Only the
    diamond itself should capture taps, so the recipient marker stays reachable. */
 .leaflet-marker-icon.map-donor-pin {

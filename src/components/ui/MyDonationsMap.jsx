@@ -4,7 +4,7 @@ import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { BARANGAY_POSITIONS } from './BarangayMap.jsx'
 import ManoloFortichBoundary from './ManoloFortichBoundary.jsx'
-import { MANOLO_FORTICH_BOUNDS_ARRAY } from '../../lib/manoloFortich.js'
+import { MANOLO_FORTICH_BOUNDS_ARRAY, MANOLO_FORTICH_PAN_BOUNDS_ARRAY } from '../../lib/manoloFortich.js'
 
 const DONATION_COLOR = '#639922'
 
@@ -55,11 +55,12 @@ export default function MyDonationsMap({ donations, height = '320px' }) {
   }
 
   return (
-    <div style={{ height, width: '100%' }} className="relative overflow-hidden rounded-lg border border-line">
+    // z-[35] + isolate keep the popup above the phone nav but below the PIN overlays.
+    <div style={{ height, width: '100%' }} className="relative z-[35] isolate overflow-hidden rounded-lg border border-line">
       <MapContainer
         bounds={MANOLO_FORTICH_BOUNDS_ARRAY}
         boundsOptions={{ padding: [12, 12] }}
-        maxBounds={MANOLO_FORTICH_BOUNDS_ARRAY}
+        maxBounds={MANOLO_FORTICH_PAN_BOUNDS_ARRAY}
         maxBoundsViscosity={1.0}
         minZoom={10}
         maxZoom={16}
@@ -75,7 +76,7 @@ export default function MyDonationsMap({ donations, height = '320px' }) {
 
         {grouped.map(({ pos, items }) => (
           <Marker key={pos.name} position={[pos.lat, pos.lng]} icon={makeIcon(DONATION_COLOR)} title={`Brgy. ${pos.name}`}>
-            <Popup>
+            <Popup className="map-info-popup" autoPanPadding={[12, 12]} maxHeight={150}>
               <div style={{ fontSize: '12px', minWidth: '190px' }}>
                 <div style={{ fontWeight: 'bold', marginBottom: '4px' }}>Brgy. {pos.name}</div>
                 <div style={{ marginBottom: '4px', color: '#63625C' }}>

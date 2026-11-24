@@ -599,6 +599,17 @@ export const MANOLO_FORTICH_BOUNDS_ARRAY = [
   [MANOLO_FORTICH_BOUNDS.north, MANOLO_FORTICH_BOUNDS.east],
 ]
 
+// Leaflet re-clamps the view to maxBounds on every `moveend`. If maxBounds is
+// exactly the municipal bounds, a popup opened near the edge cannot auto-pan
+// into view and gets cut off by the map's overflow-hidden frame. Give the map a
+// little extra room to pan; the dimmed mask still makes the real boundary clear.
+const MAP_PAN_PADDING = { lat: 0.28, lng: 0.2 }
+
+export const MANOLO_FORTICH_PAN_BOUNDS_ARRAY = [
+  [MANOLO_FORTICH_BOUNDS.south - MAP_PAN_PADDING.lat, MANOLO_FORTICH_BOUNDS.west - MAP_PAN_PADDING.lng],
+  [MANOLO_FORTICH_BOUNDS.north + MAP_PAN_PADDING.lat, MANOLO_FORTICH_BOUNDS.east + MAP_PAN_PADDING.lng],
+]
+
 // Outer ring covering the whole world. Used as the outer edge of an inverted
 // polygon so everything outside Manolo Fortich can be dimmed.
 const WORLD_RING = [

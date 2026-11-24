@@ -4,7 +4,7 @@ import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { supabase } from '../../lib/supabase.js'
 import ManoloFortichBoundary from './ManoloFortichBoundary.jsx'
-import { MANOLO_FORTICH_BOUNDS_ARRAY } from '../../lib/manoloFortich.js'
+import { MANOLO_FORTICH_BOUNDS_ARRAY, MANOLO_FORTICH_PAN_BOUNDS_ARRAY } from '../../lib/manoloFortich.js'
 
 // Official coordinates for all 22 barangays of Manolo Fortich, Bukidnon
 // Source: PhilAtlas / PSA barangay profiles
@@ -205,8 +205,9 @@ export default function BarangayMap({ height = '320px' }) {
 
   return (
     // `isolate` keeps Leaflet's internal z-indexes (panes 400, controls 1000) inside this box,
-    // so the map can never paint on top of the PIN lock screen or other overlays.
-    <div className="relative z-0 isolate">
+    // so the map can never paint on top of the PIN lock screen. z-35 lifts popups above the
+    // phone's bottom nav (z-30) while staying below the PIN buttons (z-40) and overlays.
+    <div className="relative z-[35] isolate">
       <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] font-semibold text-muted">
         <label className="flex items-center gap-1.5">
           <input type="checkbox" checked={showDonors} onChange={(e) => setShowDonors(e.target.checked)} />
@@ -238,7 +239,7 @@ export default function BarangayMap({ height = '320px' }) {
         <MapContainer
           bounds={MANOLO_FORTICH_BOUNDS_ARRAY}
           boundsOptions={{ padding: [12, 12] }}
-          maxBounds={MANOLO_FORTICH_BOUNDS_ARRAY}
+          maxBounds={MANOLO_FORTICH_PAN_BOUNDS_ARRAY}
           maxBoundsViscosity={1.0}
           minZoom={10}
           maxZoom={16}
@@ -283,7 +284,7 @@ export default function BarangayMap({ height = '320px' }) {
                 icon={makeCircleIcon(color, { muted: color === STATUS_COLORS.none })}
                 title={`Brgy. ${b.name}`}
               >
-                <Popup>
+                <Popup className="map-info-popup" autoPanPadding={[12, 12]} maxHeight={150}>
                   <div style={{ fontSize: '12px', minWidth: '190px' }}>
                     <div style={{ fontWeight: 'bold', marginBottom: '4px' }}>Brgy. {b.name} — Recipients</div>
                     {loading && <div>Loading…</div>}
@@ -332,7 +333,7 @@ export default function BarangayMap({ height = '320px' }) {
                 icon={makeDonorIcon()}
                 title={`Donors — Brgy. ${b.name}`}
               >
-                <Popup>
+                <Popup className="map-info-popup" autoPanPadding={[12, 12]} maxHeight={150}>
                   <div style={{ fontSize: '12px', minWidth: '210px' }}>
                     <div style={{ fontWeight: 'bold', marginBottom: '4px' }}>Brgy. {b.name} — Donors</div>
                     {loading && <div>Loading…</div>}
@@ -340,7 +341,7 @@ export default function BarangayMap({ height = '320px' }) {
                       <>
                         <div>Donations from this barangay: <b>{ds.donationCount}</b> ({ds.confirmedCount} confirmed)</div>
                         <div style={{ marginBottom: '6px' }}>Unique donors: <b>{ds.donorNames.size}</b></div>
-                        <div style={{ maxHeight: '160px', overflowY: 'auto', borderTop: '1px solid #e5e5e0', paddingTop: '4px' }}>
+                        <div style={{ borderTop: '1px solid #e5e5e0', paddingTop: '4px' }}>
                           {[...ds.entries]
                             .sort((a, c) => new Date(c.createdAt || 0) - new Date(a.createdAt || 0))
                             .map((entry, i) => (
