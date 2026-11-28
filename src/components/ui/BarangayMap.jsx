@@ -3,6 +3,7 @@ import { MapContainer, TileLayer, Marker, Popup, Tooltip, useMapEvents } from 'r
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { supabase } from '../../lib/supabase.js'
+import { donorInitial } from '../../lib/donorDisplay.js'
 import ManoloFortichBoundary from './ManoloFortichBoundary.jsx'
 import { MANOLO_FORTICH_BOUNDS_ARRAY, MANOLO_FORTICH_PAN_BOUNDS_ARRAY } from '../../lib/manoloFortich.js'
 
@@ -119,7 +120,7 @@ function StatusDot({ color, shape = 'circle' }) {
   )
 }
 
-export default function BarangayMap({ height = '320px' }) {
+export default function BarangayMap({ height = '320px', privacy = 'initial' }) {
   const [statsByBarangay, setStatsByBarangay] = useState({})
   const [donorStatsByBarangay, setDonorStatsByBarangay] = useState({})
   const [loading, setLoading] = useState(true)
@@ -132,8 +133,13 @@ export default function BarangayMap({ height = '320px' }) {
 
   useEffect(() => {
     async function load() {
-      const [donationsRes, beneficiariesRes, distributionsRes] = await Promise.all([
-        supabase.from('donations').select('barangay, status, donor_name, item, quantity, unit, created_at').neq('status', 'archived'),
+      // Public/donor maps use a masked RPC so real donor names are never
+      // downloaded. Staff maps keep the full names for official reporting.
+      const maskedDonations = privacy === 'initial'
+        ? supabase.rpc('public_donations_map')
+        : Promise.resolve(null)
+      const [rpcDonations, beneficiariesRes, distributionsRes] = await Promise.all([
+        maskedDonations,
         supabase.from('beneficiaries').select('barangay, household_size'),
         supabase
           .from('distributions')
@@ -141,6 +147,23 @@ export default function BarangayMap({ height = '320px' }) {
           .is('archived_at', null)
           .or('status.eq.confirmed,status.is.null'),
       ])
+
+      let donationsData
+      if (privacy === 'initial' && rpcDonations && !rpcDonations.error) {
+        donationsData = (rpcDonations.data || []).map((row) => ({
+          ...row,
+          donor_name: donorInitial(row.donor_name),
+        }))
+      } else {
+        const { data } = await supabase
+          .from('donations')
+          .select('barangay, status, donor_name, donor_id, item, quantity, unit, created_at')
+          .neq('status', 'archived')
+        donationsData = (data || []).map((row) => ({
+          ...row,
+          donor_name: privacy === 'initial' ? donorInitial(row.donor_name) : row.donor_name,
+        }))
+      }
 
       const stats = {}
       function ensure(key) {
@@ -160,12 +183,12 @@ export default function BarangayMap({ height = '320px' }) {
       const donorStats = {}
       function ensureDonor(key) {
         if (!donorStats[key]) {
-          donorStats[key] = { donationCount: 0, confirmedCount: 0, donorNames: new Set(), entries: [] }
+          donorStats[key] = { donationCount: 0, confirmedCount: 0, donorKeys: new Set(), entries: [] }
         }
         return donorStats[key]
       }
 
-      ;(donationsRes.data || []).forEach((d) => {
+      donationsData.forEach((d) => {
         const key = (d.barangay || 'Unspecified').trim().toLowerCase()
 
         const s = ensure(key)
@@ -177,7 +200,8 @@ export default function BarangayMap({ height = '320px' }) {
         const ds = ensureDonor(key)
         ds.donationCount += 1
         if (d.status === 'confirmed') ds.confirmedCount += 1
-        if (d.donor_name) ds.donorNames.add(d.donor_name)
+        const donorKey = d.donor_key || d.donor_id || d.donor_name
+        if (donorKey) ds.donorKeys.add(donorKey)
         ds.entries.push({
           donorName: d.donor_name || 'Anonymous',
           item: d.item || '—',
@@ -205,7 +229,7 @@ export default function BarangayMap({ height = '320px' }) {
       setLoading(false)
     }
     load()
-  }, [])
+  }, [privacy])
 
   return (
     // `isolate` keeps Leaflet's internal z-indexes (panes 400, controls 1000) inside this box,
@@ -344,7 +368,7 @@ export default function BarangayMap({ height = '320px' }) {
                     {!loading && (
                       <>
                         <div>Donations from this barangay: <b>{ds.donationCount}</b> ({ds.confirmedCount} confirmed)</div>
-                        <div style={{ marginBottom: '6px' }}>Unique donors: <b>{ds.donorNames.size}</b></div>
+                        <div style={{ marginBottom: '6px' }}>Unique donors: <b>{ds.donorKeys.size}</b></div>
                         <div style={{ borderTop: '1px solid #e5e5e0', paddingTop: '4px' }}>
                           {[...ds.entries]
                             .sort((a, c) => new Date(c.createdAt || 0) - new Date(a.createdAt || 0))

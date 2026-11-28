@@ -8,6 +8,7 @@ import Faq from '../../components/ui/Faq.jsx'
 import PasswordSecurityCard from '../../components/PasswordSecurityCard.jsx'
 import { AVATAR_PRESETS, PresetAvatarIcon } from '../../components/ui/AvatarPresets.jsx'
 import { supabase } from '../../lib/supabase.js'
+import { firstNameOnly } from '../../lib/donorDisplay.js'
 import bantayayudaSeal from '../../assets/bantayayuda-seal.png'
 
 function Icon({ path, className = 'h-4 w-4' }) {
@@ -44,6 +45,12 @@ const icons = {
   chevronRight: <path d="m9 6 6 6-6 6" />,
   chevronLeft: <path d="m15 6-6 6 6 6" />,
   menu: <><path d="M4 6h16" /><path d="M4 12h16" /><path d="M4 18h16" /></>,
+}
+
+// Recipient names are first-name-only everywhere in the donor portal. The
+// database RPC already masks them; this also covers older deployments.
+function recipientLabel(row) {
+  return firstNameOnly(row?.recipient_name || row?.household_head || row?.household_id) || 'Household'
 }
 
 const GREEN = '#4d7c0f'
@@ -165,8 +172,8 @@ const GUIDE_FAQ = [
     a: 'No. Donation entries are official records and can only be corrected by staff. Contact the MSWDO if something is wrong with the item, quantity or barangay on your record.',
   },
   {
-    q: 'Why are the recipient names partly hidden?',
-    a: 'Your dashboard shows how your donation was used without revealing a family\'s full identity. This protects the privacy of beneficiary households while still keeping the process transparent for you.',
+    q: 'Why do I only see the recipient\'s first name?',
+    a: 'Your dashboard shows how your donation was used using only the household head\'s first name. Full names, contact details and exact household identities stay private to MSWDO staff.',
   },
   {
     q: 'What does "Partially distributed" mean?',
@@ -351,7 +358,7 @@ export default function DonorDashboard() {
       setDonations(rows || [])
       setFlags(flagRows || [])
 
-      // Who received each donation (names are masked on the database side)
+      // Who received each donation (database returns first names only)
       const { data: dRows, error: dErr } = await supabase.rpc('donor_donation_distribution')
       if (!dErr) {
         const map = {}
@@ -1158,7 +1165,7 @@ export default function DonorDashboard() {
                             </span>
                             <div className="min-w-0">
                               <div className="truncate text-xs font-semibold text-ink">
-                                {r.donation.item} reached Household {r.recipient_name || ''}
+                                {r.donation.item} reached Household {recipientLabel(r)}
                               </div>
                               <div className="text-[11px] text-faint">
                                 Brgy. {r.barangay || r.donation.barangay || '—'} · {fmtDateTime(r.distributed_at)}
@@ -1211,7 +1218,7 @@ export default function DonorDashboard() {
                 <p className="text-xs text-faint">Manolo Fortich, Bukidnon — 22 barangays</p>
               </div>
               <div className="p-4">
-                <BarangayMap height="340px" />
+                <BarangayMap height="340px" privacy="initial" />
               </div>
             </Card>
           </div>
@@ -1340,7 +1347,7 @@ export default function DonorDashboard() {
                               <div key={i} className="flex flex-wrap items-center justify-between gap-2 text-xs">
                                 <div className="min-w-0">
                                   <div className="font-semibold text-ink">
-                                    Household {r.recipient_name || ''}
+                                    Household {recipientLabel(r)}
                                   </div>
                                   <div className="text-faint">
                                     Brgy. {r.barangay || '—'} · {fmtDateTime(r.distributed_at)}
@@ -1659,8 +1666,8 @@ export default function DonorDashboard() {
                       <div>
                         <div className="text-xs font-bold text-ink">Your privacy is protected</div>
                         <div className="text-[11px] leading-relaxed text-faint">
-                          Recipient names are partly hidden on your dashboard. Your account details are only visible
-                          to you and authorised MSWDO staff.
+                          You only see the first name of each household head who received your donation. Full
+                          identities stay private to authorised MSWDO staff.
                         </div>
                       </div>
                     </div>

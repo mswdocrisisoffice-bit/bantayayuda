@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import Card from '../../components/ui/Card.jsx'
 import Badge from '../../components/ui/Badge.jsx'
 import { supabase } from '../../lib/supabase.js'
+import { firstNameOnly } from '../../lib/donorDisplay.js'
 
 export default function DistributionStatus() {
   const [distributions, setDistributions] = useState([])
@@ -55,7 +56,9 @@ export default function DistributionStatus() {
                   </Badge>
                 </div>
                 {d.beneficiary_name && (
-                  <div className="mt-1 text-[11px] text-faint">Received by: {d.beneficiary_name}</div>
+                  <div className="mt-1 text-[11px] text-faint">
+                    Received by: {firstNameOnly(d.beneficiary_name) || 'Beneficiary'}
+                  </div>
                 )}
               </div>
             ))}

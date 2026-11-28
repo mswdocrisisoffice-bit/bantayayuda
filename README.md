@@ -40,8 +40,14 @@ npm install
    There is no code generator and no code manager UI — only that single code
    works. The database validates it, so signup metadata alone cannot grant
    admin access. Never display the code in the app.
-   If the SQL Editor shows an RLS dialog, choose **Run and enable RLS** rather
-   than Run without RLS.
+   `20261128_public_and_donor_privacy.sql` masks names inside the database:
+    the public feed/map return only the first letter of a donor's name, and the
+    donor dashboard RPC returns only the first name of the household head who
+    received a donation. The old public raw-table read is removed, so the anon
+    key cannot fetch full donor names directly. Staff maps/reports keep full
+    names for official use.
+    If the SQL Editor shows an RLS dialog, choose **Run and enable RLS** rather
+    than Run without RLS.
 4. Go to **Project Settings → API** and copy your **Project URL** and
    **anon public key**.
 5. Copy `.env.example` to `.env` and fill in those two values:

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import AuthLayout from '../../components/AuthLayout.jsx'
 import Button from '../../components/ui/Button.jsx'
+import PasswordInput from '../../components/ui/PasswordInput.jsx'
 import { AVATAR_PRESETS, PresetAvatarIcon } from '../../components/ui/AvatarPresets.jsx'
 import { supabase } from '../../lib/supabase.js'
 import { rememberRole, signInToPortal } from '../../lib/portalRole.js'
@@ -14,6 +15,7 @@ export default function DonorLogin() {
   const [username, setUsername] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
   const [isRegister, setIsRegister] = useState(false)
   const [avatarMode, setAvatarMode] = useState('preset') // 'preset' | 'upload'
   const [avatarPreset, setAvatarPreset] = useState(AVATAR_PRESETS[0].id)
@@ -41,6 +43,19 @@ export default function DonorLogin() {
       setLoading(false)
       if (portalError) { setError(portalError.message); return }
       navigate('/donor/dashboard')
+      return
+    }
+
+    // Confirm the password before creating the account, just like the
+    // beneficiary and admin registration forms.
+    if (password.length < 6) {
+      setLoading(false)
+      setError('Password must be at least 6 characters.')
+      return
+    }
+    if (password !== confirmPassword) {
+      setLoading(false)
+      setError('Passwords do not match. Check both password fields.')
       return
     }
 
@@ -153,9 +168,37 @@ export default function DonorLogin() {
         </div>
         <div>
           <label className="mb-1 block text-xs font-semibold text-muted">Password</label>
-          <input type="password" required minLength={6} placeholder="At least 6 characters" value={password} onChange={(e) => setPassword(e.target.value)}
-            className={inputClass} />
+          <PasswordInput
+            required
+            minLength={6}
+            autoComplete={isRegister ? 'new-password' : 'current-password'}
+            placeholder={isRegister ? 'Create a password (min. 6 characters)' : 'Enter your password'}
+            label="Password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            className={inputClass}
+          />
         </div>
+        {isRegister && (
+          <>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-muted">Confirm password</label>
+              <PasswordInput
+                required
+                minLength={6}
+                autoComplete="new-password"
+                placeholder="Re-type your password"
+                label="Confirm password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                className={inputClass}
+              />
+            </div>
+            <p className="text-[11px] text-faint">
+              Tap the eye icon to check what you typed. Both passwords must match.
+            </p>
+          </>
+        )}
         {error && <p className="rounded-lg bg-admin-light px-3 py-2 text-xs font-semibold text-admin-dark">{error}</p>}
         <Button type="submit" variant="donor" disabled={loading}>
           {loading ? 'Please wait…' : isRegister ? 'Create account' : 'Log in to my account'}

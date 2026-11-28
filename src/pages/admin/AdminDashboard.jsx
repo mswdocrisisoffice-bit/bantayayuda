@@ -469,7 +469,7 @@ export default function AdminDashboard() {
           </span>
           Barangay aid map — Manolo Fortich, Bukidnon
         </div>
-        <BarangayMap key={mapKey} height="280px" />
+        <BarangayMap key={mapKey} height="280px" privacy="full" />
         <p className="mt-2 text-[11px] text-faint">Tap a pin to see registered households, donations, and confirmed aid. Pending claims are not counted here.</p>
       </Card>
     </>

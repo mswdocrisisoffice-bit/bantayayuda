@@ -4,6 +4,7 @@ import Card from '../components/ui/Card.jsx'
 import Badge from '../components/ui/Badge.jsx'
 import BarangayMap from '../components/ui/BarangayMap.jsx'
 import { supabase } from '../lib/supabase.js'
+import { donorInitial } from '../lib/donorDisplay.js'
 import bantayayudaSeal from '../assets/bantayayuda-seal.png'
 
 function Icon({ path, className = 'h-4 w-4' }) {
@@ -82,9 +83,15 @@ export default function LandingPage() {
   useEffect(() => {
     let cancelled = false
 
-    // Keep the feed defensive: archived entries never appear, and older
-    // deployments without the archived_at column still render the feed.
+    // Prefer the database-side masked feed so the real donor name never
+    // reaches the browser. Fall back to a direct read only on older projects
+    // that have not run the privacy migration yet (still masked in the UI).
     async function loadFeed() {
+      const { data: masked, error: rpcError } = await supabase.rpc('public_donation_feed', { p_limit: 8 })
+      if (!rpcError) {
+        return (masked || []).map((row) => ({ ...row, donor_name: donorInitial(row.donor_name) }))
+      }
+
       const base = () =>
         supabase
           .from('donations')
@@ -98,7 +105,7 @@ export default function LandingPage() {
       if (error && /archived_at/i.test(error.message || '')) {
         ;({ data } = await base())
       }
-      return data || []
+      return (data || []).map((row) => ({ ...row, donor_name: donorInitial(row.donor_name) }))
     }
 
     async function load(silent = false) {
