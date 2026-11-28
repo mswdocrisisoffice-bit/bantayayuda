@@ -12,6 +12,9 @@ alter table public.distributions add column if not exists serial_number text;
 create index if not exists distributions_serial_number_idx
   on public.distributions (serial_number);
 
+-- Supabase grants these by default, but make it explicit for older projects.
+grant select, insert, update on public.distributions to authenticated;
+
 -- 2. A household may file only its own claim, and only as pending.
 drop policy if exists "beneficiary submits own claim" on public.distributions;
 create policy "beneficiary submits own claim" on public.distributions
@@ -22,20 +25,12 @@ create policy "beneficiary submits own claim" on public.distributions
   );
 
 -- 3. Beneficiaries must be able to see the claims they filed and staff must be
---    able to approve/reject them.
-do $$
-begin
-  if not exists (
-    select 1 from pg_policies
-    where schemaname = 'public'
-      and tablename = 'distributions'
-      and policyname = 'household reads own distributions'
-  ) then
-    create policy "household reads own distributions" on public.distributions
-      for select to authenticated
-      using (auth.uid() = household_id or public.is_admin());
-  end if;
-end $$;
+--    able to approve/reject them. Recreate in case an older version of the
+--    policy is still installed.
+drop policy if exists "household reads own distributions" on public.distributions;
+create policy "household reads own distributions" on public.distributions
+  for select to authenticated
+  using (auth.uid() = household_id or public.is_admin());
 
 drop policy if exists "admin updates distributions" on public.distributions;
 create policy "admin updates distributions" on public.distributions
