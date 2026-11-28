@@ -3,7 +3,7 @@ import { useNavigate, Link } from 'react-router-dom'
 import AuthLayout from '../../components/AuthLayout.jsx'
 import Button from '../../components/ui/Button.jsx'
 import PasswordInput from '../../components/ui/PasswordInput.jsx'
-import { supabase } from '../../lib/supabase.js'
+import { signInToPortal } from '../../lib/portalRole.js'
 
 const inputClass =
   'w-full rounded-lg border border-line bg-white px-4 py-3 text-sm outline-none transition focus:border-beneficiary focus:ring-2 focus:ring-beneficiary/15'
@@ -20,30 +20,20 @@ export default function BeneficiaryLogin() {
     setError('')
     setLoading(true)
 
-    const { data, error: authError } = await supabase.auth.signInWithPassword({ email, password })
-
-    if (authError) {
-      setLoading(false)
-      setError(authError.message)
-      return
-    }
-
-    // Keep the portals separate: a donor/admin account should not open a
-    // beneficiary dashboard. A failed role lookup does not block sign-in.
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('role')
-      .eq('id', data.user.id)
-      .maybeSingle()
-
-    if (profile?.role && profile.role !== 'beneficiary') {
-      await supabase.auth.signOut()
-      setLoading(false)
-      setError('This portal is for beneficiary accounts only. Please use your role\'s login page.')
-      return
-    }
+    // Only a real beneficiary account may enter this portal. Donor/admin
+    // accounts are signed straight back out, even if the lookup fails.
+    const { error: portalError } = await signInToPortal({
+      email,
+      password,
+      role: 'beneficiary',
+    })
 
     setLoading(false)
+    if (portalError) {
+      setError(portalError.message)
+      return
+    }
+
     navigate('/beneficiary/dashboard')
   }
 

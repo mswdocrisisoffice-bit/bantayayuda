@@ -3,6 +3,8 @@ import Card from '../../components/ui/Card.jsx'
 import ClaimQr from '../../components/ClaimQr.jsx'
 import { supabase } from '../../lib/supabase.js'
 import { cachedFetch, submitDistribution } from '../../lib/offlineQueue.js'
+import { onlyDigits, positiveWholeNumber } from '../../lib/quantity.js'
+import { donorDisplayLabel } from '../../lib/donorDisplay.js'
 import { makeClaimCode } from '../../lib/claimQr.js'
 
 const UNITS = [
@@ -35,10 +37,12 @@ const icons = {
  */
 export default function BeneficiaryClaimForm({ household, userId, onSubmitted }) {
   const [inventory, setInventory] = useState([])
+  const [donations, setDonations] = useState([])
   const [loadingStock, setLoadingStock] = useState(true)
   const [item, setItem] = useState('')
   const [quantity, setQuantity] = useState('')
   const [unit, setUnit] = useState('')
+  const [donationId, setDonationId] = useState('')
   const [code, setCode] = useState('')
   const [queued, setQueued] = useState(false)
   const [status, setStatus] = useState('') // '' | 'saving' | 'success' | 'error'
@@ -58,16 +62,51 @@ export default function BeneficiaryClaimForm({ household, userId, onSubmitted })
       setLoadingStock(false)
     }
     loadStock()
+
+    async function loadDonors() {
+      // The RPC returns public donor names and private donors enabled by staff
+      // as an initial only. The full private name never leaves the database.
+      const { data, error } = await cachedFetch('claim_donor_options_v1', () =>
+        supabase.rpc('claim_donor_options')
+      )
+      if (!error && data) {
+        setDonations(data)
+        return
+      }
+
+      // Older databases without the RPC can still show public donors.
+      const fallback = await cachedFetch('confirmed_donations_for_claims', () =>
+        supabase
+          .from('donations')
+          .select('id, donor_name, is_private, item, quantity, unit, created_at')
+          .eq('status', 'confirmed')
+          .is('archived_at', null)
+          .order('created_at', { ascending: false })
+      )
+      setDonations(fallback.data || [])
+    }
+    loadDonors()
   }, [])
 
   const selected = inventory.find((i) => i.item === item)
-  const overStock = selected && Number(quantity) > Number(selected.quantity_on_hand)
-  const canSubmit = !!item && Number(quantity) > 0 && !overStock && status !== 'saving'
+  const normalItem = (value) => String(value || '').trim().toLowerCase()
+  const availableDonors = donations.filter((d) => normalItem(d.item) === normalItem(item))
+  const needsDonor = availableDonors.length > 0
+  const claimQuantity = positiveWholeNumber(quantity)
+  const overStock = selected && claimQuantity != null && claimQuantity > Number(selected.quantity_on_hand)
+  const invalidQuantity = quantity !== '' && claimQuantity == null
+  const canSubmit =
+    !!item &&
+    claimQuantity != null &&
+    !overStock &&
+    (!needsDonor || !!donationId) &&
+    status !== 'saving'
 
   function resetForm() {
     setItem('')
     setQuantity('')
     setUnit('')
+    setDonationId('')
     setCode('')
     setQueued(false)
     setStatus('')
@@ -85,13 +124,14 @@ export default function BeneficiaryClaimForm({ household, userId, onSubmitted })
     const row = {
       serial_number: claimCode,
       household_id: userId,
+      donation_id: donationId || null,
       household_head: household.household_head,
       barangay: household.barangay,
       contact_primary: household.contact_number || household.phone || null,
       permanent_address: household.permanent_address || household.address || null,
       category: selected.category || null,
       item: selected.item,
-      quantity: Number(quantity),
+      quantity: claimQuantity,
       unit: unit || selected.unit || null,
       head_last_name: household.last_name || null,
       head_first_name: household.first_name || null,
@@ -205,6 +245,7 @@ export default function BeneficiaryClaimForm({ household, userId, onSubmitted })
                     setItem(e.target.value)
                     setUnit(chosen?.unit || '')
                     setQuantity('')
+                    setDonationId('')
                   }}
                 >
                   <option value="" disabled>
@@ -218,20 +259,53 @@ export default function BeneficiaryClaimForm({ household, userId, onSubmitted })
                 </select>
               </div>
 
+              {item && (
+                <div className="sm:col-span-2">
+                  <label className="mb-1 block text-xs font-bold text-ink">
+                    Donor / source of this item {needsDonor && <span className="text-red-600">*</span>}
+                  </label>
+                  <select
+                    className={inputClass}
+                    value={donationId}
+                    onChange={(e) => setDonationId(e.target.value)}
+                    required={needsDonor}
+                  >
+                    <option value="" disabled>
+                      {availableDonors.length ? 'Choose the donor' : 'No donor listed for this item'}
+                    </option>
+                    {availableDonors.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {donorDisplayLabel(d)} · {d.quantity} {d.unit || ''} ·{' '}
+                        {new Date(d.created_at).toLocaleDateString()}
+                      </option>
+                    ))}
+                  </select>
+                  {needsDonor && (
+                    <p className="mt-1 text-[11px] text-faint">
+                      Staff use this to know which donor's gift this claim refers to. Private donors appear as the first letter of their name only.
+                    </p>
+                  )}
+                </div>
+              )}
+
               <div>
                 <label className="mb-1 block text-xs font-bold text-ink">
                   Quantity {selected ? `(max ${selected.quantity_on_hand} ${selected.unit || ''})` : ''} <span className="text-red-600">*</span>
                 </label>
                 <input
                   required
-                  type="number"
-                  min="1"
-                  max={selected?.quantity_on_hand}
+                  type="text"
+                  inputMode="numeric"
                   placeholder="e.g. 2"
                   className={inputClass}
                   value={quantity}
-                  onChange={(e) => setQuantity(e.target.value)}
+                  onChange={(e) => setQuantity(onlyDigits(e.target.value))}
                 />
+                {invalidQuantity && (
+                  <p className="mt-1 text-[11px] font-semibold text-admin">
+                    Whole number greater than 0 lang — walay minus o decimal.
+                  </p>
+                )}
                 {overStock && (
                   <p className="mt-1 text-[11px] font-semibold text-warn-text">
                     Kulang ang stock — {selected.quantity_on_hand} {selected.unit || ''} na lang ang available.

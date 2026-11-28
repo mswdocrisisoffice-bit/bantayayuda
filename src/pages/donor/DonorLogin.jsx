@@ -4,6 +4,7 @@ import AuthLayout from '../../components/AuthLayout.jsx'
 import Button from '../../components/ui/Button.jsx'
 import { AVATAR_PRESETS, PresetAvatarIcon } from '../../components/ui/AvatarPresets.jsx'
 import { supabase } from '../../lib/supabase.js'
+import { rememberRole, signInToPortal } from '../../lib/portalRole.js'
 
 const inputClass =
   'w-full rounded-lg border border-line bg-white px-4 py-3 text-sm outline-none transition focus:border-donor focus:ring-2 focus:ring-donor/15'
@@ -35,9 +36,10 @@ export default function DonorLogin() {
     setLoading(true)
 
     if (!isRegister) {
-      const { error: authError } = await supabase.auth.signInWithPassword({ email, password })
+      // A beneficiary/admin account must not be able to open the donor portal.
+      const { error: portalError } = await signInToPortal({ email, password, role: 'donor' })
       setLoading(false)
-      if (authError) { setError(authError.message); return }
+      if (portalError) { setError(portalError.message); return }
       navigate('/donor/dashboard')
       return
     }
@@ -62,6 +64,7 @@ export default function DonorLogin() {
     }
 
     const userId = data?.user?.id
+    if (userId) rememberRole(userId, 'donor')
     if (userId && avatarMode === 'upload' && avatarFile) {
       const ext = avatarFile.name.split('.').pop()
       const path = `${userId}/avatar.${ext}`

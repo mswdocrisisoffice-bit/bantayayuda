@@ -160,7 +160,7 @@ export default function InventoryTab() {
           <div className="min-w-0">
             <h1 className="text-lg font-bold leading-tight sm:text-xl">Inventory</h1>
             <p className="mt-0.5 text-[11px] leading-snug text-white/75 sm:text-xs">
-              Auto-updated — stock goes up when a donation is confirmed and down when it's distributed.
+              Stock goes up when a donation is confirmed. Correcting or archiving it adjusts stock back; reviewing a claim never deducts it.
               <span className="hidden sm:inline"> Tap an item to see who donated it, when, and to edit or archive an entry.</span>
             </p>
             <p className="mt-0.5 text-[11px] text-white/75 sm:hidden">Tap an item to see its donors.</p>

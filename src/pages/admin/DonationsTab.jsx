@@ -7,6 +7,7 @@ import Avatar from '../../components/ui/Avatar.jsx'
 import PageBanner from '../../components/ui/PageBanner.jsx'
 import { supabase } from '../../lib/supabase.js'
 import { submitDonation, cachedFetch } from '../../lib/offlineQueue.js'
+import { onlyDigits, positiveWholeNumber } from '../../lib/quantity.js'
 import { loadStaffIdentity } from '../../lib/staffIdentity.js'
 import { BARANGAY_POSITIONS } from '../../components/ui/BarangayMap.jsx'
 import { CashPaymentPanel, PaymentAccountsManager } from './PaymentAccounts.jsx'
@@ -588,20 +589,27 @@ export function EditDonationRow({ donation, categories, onCancel, onSaved, sugge
     isPrivate: donation.is_private || false,
   })
   const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
 
   function update(field, value) {
     setForm((f) => ({ ...f, [field]: value }))
   }
 
   async function save() {
+    const quantity = positiveWholeNumber(form.quantity)
+    if (quantity == null) {
+      setError('Quantity must be a whole number greater than 0.')
+      return
+    }
+    setError('')
     setSaving(true)
     const finalItem = form.item === OTHER ? form.customItem : form.item
-    const { error } = await supabase
+    const { error: saveError } = await supabase
       .from('donations')
       .update({
         category: form.category,
         item: finalItem,
-        quantity: form.quantity,
+        quantity,
         unit: form.unit,
         barangay: form.barangay,
         donor_type: form.donorType,
@@ -610,7 +618,8 @@ export function EditDonationRow({ donation, categories, onCancel, onSaved, sugge
       })
       .eq('id', donation.id)
     setSaving(false)
-    if (!error) onSaved()
+    if (saveError) setError(saveError.message)
+    else onSaved()
   }
 
   return (
@@ -629,13 +638,14 @@ export function EditDonationRow({ donation, categories, onCancel, onSaved, sugge
         <div>
           <label className="mb-1.5 block text-xs font-bold text-ink">Quantity</label>
           <input
-            type="number"
-            min="0"
+            type="text"
+            inputMode="numeric"
             value={form.quantity}
-            onChange={(e) => update('quantity', e.target.value)}
+            onChange={(e) => update('quantity', onlyDigits(e.target.value))}
             placeholder="Quantity"
             className="w-full rounded-lg border border-line bg-white px-3 py-2 text-sm outline-none focus:border-admin"
           />
+          {error && <p className="mt-1 text-[11px] font-semibold text-admin">{error}</p>}
         </div>
         <div>
           <label className="mb-1.5 block text-xs font-bold text-ink">Unit</label>
@@ -1197,6 +1207,14 @@ export default function DonationsTab() {
       return
     }
 
+    // Donations only ADD stock, so reject negative, zero, and decimal amounts.
+    const quantity = positiveWholeNumber(form.quantity)
+    if (quantity == null) {
+      setStatus('error')
+      setSavedNote('Quantity/Amount must be a whole number greater than 0. Negative values and decimals are not allowed.')
+      return
+    }
+
     // Resolve the final category name (typed one is matched to an existing one, ignoring case)
     let finalCategory = form.category
     if (isNewCategory) {
@@ -1226,7 +1244,7 @@ export default function DonationsTab() {
       donor_name: form.donorName,
       category: finalCategory,
       item: finalItem,
-      quantity: form.quantity,
+      quantity,
       unit: form.unit,
       barangay: form.barangay,
       donor_type: form.donorType,
@@ -1573,14 +1591,14 @@ export default function DonationsTab() {
             <label className="mb-1.5 block text-xs font-bold text-ink">{isCash ? 'Amount' : 'Quantity'}</label>
             <input
               required
-              type="number"
-              min="0"
-              step="any"
+              type="text"
+              inputMode="numeric"
               placeholder={isCash ? 'e.g. 1000' : 'e.g. 20'}
               value={form.quantity}
-              onChange={(e) => update('quantity', e.target.value)}
+              onChange={(e) => update('quantity', onlyDigits(e.target.value))}
               className="w-full rounded-xl border-2 border-line bg-white px-4 py-3 text-sm outline-none transition focus:border-admin focus:ring-4 focus:ring-admin/10"
             />
+            <p className="mt-1 text-[11px] text-faint">Whole numbers only — no minus sign or decimals.</p>
           </div>
           <div>
             <label className="mb-1.5 block text-xs font-bold text-ink">Unit</label>

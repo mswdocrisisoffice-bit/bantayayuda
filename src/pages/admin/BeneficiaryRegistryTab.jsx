@@ -3,6 +3,7 @@ import Card from '../../components/ui/Card.jsx'
 import Avatar from '../../components/ui/Avatar.jsx'
 import PageBanner from '../../components/ui/PageBanner.jsx'
 import { supabase } from '../../lib/supabase.js'
+import { accountActivity, ACTIVITY_TONES } from '../../lib/lastSeen.js'
 import {
   loadReturnableDistributions,
   returnDistributionsToInventory,
@@ -530,6 +531,8 @@ function ArchiveHouseholdModal({ household, onClose, onArchived }) {
 const FILTER_CHIPS = [
   { key: 'all', label: 'All' },
   { key: 'eligible', label: 'Eligible' },
+  { key: 'active', label: 'Active 7 days' },
+  { key: 'inactive', label: 'Inactive 30+ days' },
   { key: 'recent', label: 'Recent aid' },
   { key: '4ps', label: '4Ps' },
   { key: 'dupes', label: 'Possible duplicates' },
@@ -539,6 +542,7 @@ export default function BeneficiaryRegistryTab() {
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('all')
   const [households, setHouseholds] = useState([])
+  const [activity, setActivity] = useState({})
   const [loading, setLoading] = useState(true)
   const [editingId, setEditingId] = useState(null)
   const [expandedId, setExpandedId] = useState(null)
@@ -548,12 +552,20 @@ export default function BeneficiaryRegistryTab() {
 
   async function load(showSpinner = false) {
     if (showSpinner) setLoading(true)
-    const { data } = await supabase
-      .from('beneficiaries')
-      .select('*')
-      .neq('status', 'archived')
-      .order('household_head')
-    setHouseholds(data || [])
+    const [householdsRes, activityRes] = await Promise.all([
+      supabase
+        .from('beneficiaries')
+        .select('*')
+        .neq('status', 'archived')
+        .order('household_head'),
+      supabase.rpc('beneficiary_account_activity'),
+    ])
+    setHouseholds(householdsRes.data || [])
+    setActivity(
+      Object.fromEntries(
+        (activityRes.data || []).map((row) => [row.id, row])
+      )
+    )
     setLoading(false)
   }
 
@@ -602,15 +614,23 @@ export default function BeneficiaryRegistryTab() {
 
   const isDupe = (h) => (dupCountByName[normName(h.household_head)] || 0) > 1
 
+  const daysSinceLogin = (h) => {
+    const row = activity[h.id]
+    const days = accountActivity(row?.last_sign_in_at, row?.signed_up_at).days
+    return days == null ? Infinity : days
+  }
+
   const counts = useMemo(
     () => ({
       all: households.length,
       eligible: households.filter((h) => !h.last_aid_within_30_days).length,
+      active: households.filter((h) => daysSinceLogin(h) <= 7).length,
+      inactive: households.filter((h) => daysSinceLogin(h) >= 30).length,
       recent: households.filter((h) => h.last_aid_within_30_days).length,
       '4ps': households.filter((h) => h.is_4ps_beneficiary).length,
       dupes: households.filter((h) => (dupCountByName[normName(h.household_head)] || 0) > 1).length,
     }),
-    [households, dupCountByName]
+    [households, dupCountByName, activity]
   )
 
   const filtered = useMemo(() => {
@@ -618,6 +638,8 @@ export default function BeneficiaryRegistryTab() {
     return households
       .filter((h) => {
         if (filter === 'eligible') return !h.last_aid_within_30_days
+        if (filter === 'active') return daysSinceLogin(h) <= 7
+        if (filter === 'inactive') return daysSinceLogin(h) >= 30
         if (filter === 'recent') return !!h.last_aid_within_30_days
         if (filter === '4ps') return !!h.is_4ps_beneficiary
         if (filter === 'dupes') return (dupCountByName[normName(h.household_head)] || 0) > 1
@@ -630,13 +652,13 @@ export default function BeneficiaryRegistryTab() {
             .filter(Boolean)
             .some((v) => String(v).toLowerCase().includes(q))
       )
-  }, [households, filter, search, dupCountByName])
+  }, [households, filter, search, dupCountByName, activity])
 
   const summary = [
     { label: 'Total households', value: counts.all, accent: '#0e7490', icon: 'users' },
     { label: 'Eligible for aid', value: counts.eligible, accent: '#2f855a', icon: 'check' },
-    { label: 'Recent aid · review', value: counts.recent, accent: '#b45309', icon: 'clock' },
-    { label: 'Possible duplicates', value: counts.dupes, accent: '#A32D2D', icon: 'copy' },
+    { label: 'Active accounts (7d)', value: counts.active, accent: '#2f855a', icon: 'check' },
+    { label: 'Inactive 30+ days', value: counts.inactive, accent: '#A32D2D', icon: 'clock' },
   ]
 
   return (
@@ -644,7 +666,7 @@ export default function BeneficiaryRegistryTab() {
       {/* ── Header ── */}
       <PageBanner
         title="Beneficiary registry"
-        description="Search households and check for duplicate aid."
+        description="Search households, check account activity, and spot duplicate aid."
         icon={<Icon path={icons.users} className="h-6 w-6 sm:h-7 sm:w-7" />}
         className="mb-3"
       />
@@ -742,6 +764,10 @@ export default function BeneficiaryRegistryTab() {
           const recent = !!h.last_aid_within_30_days
           const dupe = isDupe(h)
           const members = h.family_members || []
+          const act = accountActivity(
+            activity[h.id]?.last_sign_in_at,
+            activity[h.id]?.signed_up_at
+          )
 
           if (editing) {
             return (
@@ -801,6 +827,12 @@ export default function BeneficiaryRegistryTab() {
                       >
                         {recent ? 'Recent aid · review' : 'Eligible'}
                       </span>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${ACTIVITY_TONES[act.tone]}`}
+                        title={act.at ? `Last login: ${new Date(act.at).toLocaleString()}` : 'No login recorded'}
+                      >
+                        {act.label}
+                      </span>
                       {h.is_4ps_beneficiary && (
                         <span className="rounded-full bg-donor-light px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-donor-dark">
                           4Ps
@@ -835,6 +867,16 @@ export default function BeneficiaryRegistryTab() {
                     </div>
                     <div>
                       <span className="font-semibold text-ink">Contact:</span> {h.contact_number || '—'}
+                    </div>
+                    <div>
+                      <span className="font-semibold text-ink">Last online:</span>{' '}
+                      {act.at ? new Date(act.at).toLocaleString() : 'No login recorded'} ({act.label})
+                    </div>
+                    <div>
+                      <span className="font-semibold text-ink">Account activity:</span>{' '}
+                      {act.days == null
+                        ? 'Never logged in'
+                        : `${act.days} day${act.days === 1 ? '' : 's'} since last login`}
                     </div>
                   </div>
 

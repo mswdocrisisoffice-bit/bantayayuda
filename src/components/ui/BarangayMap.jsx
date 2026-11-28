@@ -135,7 +135,11 @@ export default function BarangayMap({ height = '320px' }) {
       const [donationsRes, beneficiariesRes, distributionsRes] = await Promise.all([
         supabase.from('donations').select('barangay, status, donor_name, item, quantity, unit, created_at').neq('status', 'archived'),
         supabase.from('beneficiaries').select('barangay, household_size'),
-        supabase.from('distributions').select('barangay, household_head, serial_number').is('archived_at', null),
+        supabase
+          .from('distributions')
+          .select('barangay, household_head, household_id, contact_primary')
+          .is('archived_at', null)
+          .or('status.eq.confirmed,status.is.null'),
       ])
 
       const stats = {}
@@ -192,7 +196,7 @@ export default function BarangayMap({ height = '320px' }) {
         const key = (d.barangay || 'Unspecified').trim().toLowerCase()
         const s = ensure(key)
         s.distributedCount += 1
-        const id = d.serial_number || d.household_head
+        const id = d.household_id || d.household_head || d.contact_primary
         if (id) s.householdsServedSet.add(id)
       })
 

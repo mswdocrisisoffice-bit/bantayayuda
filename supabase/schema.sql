@@ -56,6 +56,7 @@ create table donations (
   quantity text,
   barangay text,
   is_private boolean default false,
+  claim_list_visible boolean default false,
   status text default 'pending' check (status in ('pending', 'confirmed', 'archived')),
   archived_at timestamptz,
   created_at timestamptz default now()

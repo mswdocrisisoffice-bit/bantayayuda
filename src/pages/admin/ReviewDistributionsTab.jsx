@@ -6,6 +6,7 @@ import ClaimQr from '../../components/ClaimQr.jsx'
 import QrScanField from '../../components/QrScanField.jsx'
 import { supabase } from '../../lib/supabase.js'
 import { parseClaimCode } from '../../lib/claimQr.js'
+import { donorDisplayLabel } from '../../lib/donorDisplay.js'
 
 const inputClass =
   'w-full rounded-lg border border-line bg-white px-3 py-2.5 text-sm text-ink outline-none transition focus:border-admin focus:ring-2 focus:ring-admin/15'
@@ -48,8 +49,9 @@ const toneFor = (status) =>
  * claim with a QR reference from their dashboard; staff only review and
  * approve or reject it here.
  */
-export default function RecordDistributionTab() {
+export default function ReviewDistributionsTab() {
   const [rows, setRows] = useState([])
+  const [donorNames, setDonorNames] = useState({})
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -61,19 +63,30 @@ export default function RecordDistributionTab() {
   async function load() {
     setLoading(true)
     setError('')
-    const { data, error: loadError } = await supabase
-      .from('distributions')
-      .select('*')
-      .or('status.eq.pending,serial_number.ilike.BA-%')
-      .order('created_at', { ascending: false })
-      .limit(300)
+    const [claimsRes, donationsRes] = await Promise.all([
+      supabase
+        .from('distributions')
+        .select('*')
+        .or('status.eq.pending,serial_number.ilike.BA-%')
+        .order('created_at', { ascending: false })
+        .limit(300),
+      supabase
+        .from('donations')
+        .select('id, donor_name, is_private')
+        .neq('status', 'archived'),
+    ])
 
-    if (loadError) {
+    if (claimsRes.error) {
       setError('Could not load claims. Check your connection and try again.')
       setRows([])
     } else {
-      setRows(data || [])
+      setRows(claimsRes.data || [])
     }
+    setDonorNames(
+      Object.fromEntries(
+        (donationsRes.data || []).map((d) => [d.id, donorDisplayLabel(d)])
+      )
+    )
     setLoading(false)
   }
 
@@ -236,6 +249,9 @@ export default function RecordDistributionTab() {
                       <div className="text-[11px] text-faint">
                         {row.item || 'Item'} · {row.quantity ?? '—'} {row.unit || ''}
                         {' · '}Brgy. {row.barangay || '—'}
+                        {row.donation_id && (
+                          <> · Donor: {donorNames[row.donation_id] || 'Linked donation'}</>
+                        )}
                         {' · '}{fmtDate(row.created_at)}
                       </div>
                       <div className="mt-1 font-mono text-[10px] font-bold text-beneficiary-dark">
@@ -256,6 +272,10 @@ export default function RecordDistributionTab() {
                           <Detail label="Barangay" value={row.barangay ? `Brgy. ${row.barangay}` : '—'} />
                           <Detail label="Item" value={row.item || '—'} />
                           <Detail label="Quantity" value={`${row.quantity ?? '—'} ${row.unit || ''}`.trim()} />
+                          <Detail
+                            label="Donor"
+                            value={row.donation_id ? donorNames[row.donation_id] || 'Linked donation' : 'Not linked'}
+                          />
                           <Detail label="Contact" value={row.contact_primary || '—'} />
                           <Detail label="Submitted" value={fmtDate(row.created_at)} />
                           <Detail label="Address" value={row.permanent_address || '—'} />

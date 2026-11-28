@@ -235,7 +235,7 @@ export default function StaffProfileTab() {
                   <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-admin-light text-admin-dark">
                     <Icon path={icons.truck} className="h-3.5 w-3.5" />
                   </span>
-                  <span><b className="text-ink">Record distribution</b> — shows “Recording as verified staff” on the form.</span>
+                  <span><b className="text-ink">Review distributions</b> — use your verified staff account when approving or rejecting claims.</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-admin-light text-admin-dark">

@@ -83,8 +83,13 @@ export default function DonorRegistry({ donors = [], donations = [] }) {
     donations.forEach((d) => {
       if (d.status === 'archived') return
       if (!d.donor_id) {
-        const k = nameKey(d.donor_name)
-        if (k) unlinkedByName[k] = (unlinkedByName[k] || 0) + 1
+        // Donors who donated without creating an account still belong in the
+        // donor list. Group them by the name typed on the donation record.
+        const k = nameKey(d.donor_name) || 'anonymous'
+        const entry = unlinkedByName[k] || (unlinkedByName[k] = { count: 0, last: null, list: [] })
+        entry.count += 1
+        entry.list.push(d)
+        if (!entry.last || new Date(d.created_at) > new Date(entry.last)) entry.last = d.created_at
         return
       }
       const e = byDonor[d.donor_id] || (byDonor[d.donor_id] = { count: 0, last: null, list: [] })
@@ -99,33 +104,58 @@ export default function DonorRegistry({ donors = [], donations = [] }) {
       const k = nameKey(nm)
       if (k) nameCounts[k] = (nameCounts[k] || 0) + 1
     })
+    Object.keys(unlinkedByName).forEach((k) => {
+      if (k !== 'anonymous') nameCounts[k] = (nameCounts[k] || 0) + 1
+    })
 
     const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000
+    const sortByNewest = (a, b) => {
+      const ta = a.last ? new Date(a.last).getTime() : a.registered ? new Date(a.registered).getTime() : 0
+      const tb = b.last ? new Date(b.last).getTime() : b.registered ? new Date(b.registered).getTime() : 0
+      return tb - ta || a.name.localeCompare(b.name)
+    }
 
-    return donors
-      .map((d) => {
-        const info = byDonor[d.id] || { count: 0, last: null, list: [] }
-        const name = d.full_name || (d.email ? d.email.split('@')[0] : 'Unnamed donor')
-        return {
-          id: d.id,
-          name,
-          email: d.email || '',
-          registered: d.created_at || null,
-          type: d.donor_type || '',
-          barangay: d.barangay || '',
-          donations: info.count,
-          last: info.last,
-          list: [...info.list].sort((a, b) => new Date(b.created_at) - new Date(a.created_at)),
-          unlinked: unlinkedByName[nameKey(name)] || 0,
-          isNew: d.created_at ? new Date(d.created_at).getTime() >= weekAgo : false,
-          sameName: nameCounts[nameKey(name)] > 1,
-        }
-      })
-      .sort((a, b) => {
-        const ta = a.registered ? new Date(a.registered).getTime() : 0
-        const tb = b.registered ? new Date(b.registered).getTime() : 0
-        return tb - ta || a.name.localeCompare(b.name)
-      })
+    const accountRows = donors.map((d) => {
+      const info = byDonor[d.id] || { count: 0, last: null, list: [] }
+      const name = d.full_name || (d.email ? d.email.split('@')[0] : 'Unnamed donor')
+      return {
+        id: d.id,
+        name,
+        email: d.email || '',
+        registered: d.created_at || null,
+        type: d.donor_type || '',
+        barangay: d.barangay || '',
+        donations: info.count,
+        last: info.last,
+        list: [...info.list].sort((a, b) => new Date(b.created_at) - new Date(a.created_at)),
+        unlinked: unlinkedByName[nameKey(name)]?.count || 0,
+        isNew: d.created_at ? new Date(d.created_at).getTime() >= weekAgo : false,
+        sameName: nameCounts[nameKey(name)] > 1,
+        noAccount: false,
+      }
+    })
+
+    const noAccountRows = Object.entries(unlinkedByName).map(([k, info]) => {
+      const named = info.list.find((d) => String(d.donor_name || '').trim())
+      const name = named?.donor_name || 'Anonymous donor'
+      return {
+        id: `noacct:${k}`,
+        name,
+        email: '',
+        registered: null,
+        type: info.list[0]?.donor_type || '',
+        barangay: info.list[0]?.barangay || '',
+        donations: info.count,
+        last: info.last,
+        list: [...info.list].sort((a, b) => new Date(b.created_at) - new Date(a.created_at)),
+        unlinked: 0,
+        isNew: info.list.some((d) => new Date(d.created_at).getTime() >= weekAgo),
+        sameName: k !== 'anonymous' && nameCounts[k] > 1,
+        noAccount: true,
+      }
+    })
+
+    return [...accountRows, ...noAccountRows].sort(sortByNewest)
   }, [donors, donations])
 
   const stats = useMemo(
@@ -155,11 +185,13 @@ export default function DonorRegistry({ donors = [], donations = [] }) {
     const csv = toCsv(
       visible.map((r) => ({
         ...r,
+        account: r.noAccount ? 'No account' : 'Registered',
         registered: r.registered ? fmtDateTime(r.registered) : '',
         last: r.last ? fmtDateTime(r.last) : '',
       })),
       [
         { key: 'name', label: 'Name' },
+        { key: 'account', label: 'Account' },
         { key: 'email', label: 'Email' },
         { key: 'registered', label: 'Registered' },
         { key: 'donations', label: 'Donations' },
@@ -170,7 +202,7 @@ export default function DonorRegistry({ donors = [], donations = [] }) {
   }
 
   const tiles = [
-    { label: 'Registered donors', value: stats.total, accent: '#1d5fa8' },
+    { label: 'Donors in list', value: stats.total, accent: '#1d5fa8' },
     { label: 'Has donated', value: stats.with, accent: '#2f855a' },
     { label: 'No donation yet', value: stats.none, accent: '#718096' },
     { label: 'New this week', value: stats.fresh, accent: '#0e7490' },
@@ -179,13 +211,13 @@ export default function DonorRegistry({ donors = [], donations = [] }) {
   return (
     <Card className="mb-4 p-5">
       <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-bold text-ink">Donor registry</h2>
+        <h2 className="text-sm font-bold text-ink">Donor list</h2>
         <button onClick={exportCsv} className="no-print text-xs font-semibold text-admin-dark">
           Export CSV ↓
         </button>
       </div>
       <p className="mb-4 text-[11px] text-faint">
-        Everyone who registered a donor account, newest first. Tap a donor to see what they donated and when. Not affected by the date filter above.
+        Registered donor accounts and guests who donated without an account, newest first. Tap a donor to see the items they donated and when. Not affected by the date filter above.
       </p>
 
       <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -255,6 +287,11 @@ export default function DonorRegistry({ donors = [], donations = [] }) {
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="truncate text-sm font-bold capitalize text-ink">{r.name}</span>
+                        {r.noAccount && (
+                          <span className="rounded-full bg-admin-light px-2 py-0.5 text-[10px] font-bold text-admin-dark">
+                            NO ACCOUNT
+                          </span>
+                        )}
                         {r.isNew && (
                           <span className="rounded-full bg-[#ECFEFF] px-2 py-0.5 text-[10px] font-bold text-[#0e7490]">NEW</span>
                         )}
@@ -264,9 +301,13 @@ export default function DonorRegistry({ donors = [], donations = [] }) {
                           </span>
                         )}
                       </div>
-                      <div className="truncate text-[11px] text-faint">{r.email}</div>
+                      <div className="truncate text-[11px] text-faint">
+                        {r.noAccount ? 'No account — recorded as a guest donor' : r.email}
+                      </div>
                       <div className="text-[11px] text-faint">
-                        Registered: {r.registered ? fmtDateTime(r.registered) : '—'}
+                        {r.noAccount
+                          ? 'First donation: ' + (r.last ? fmtDate(r.last) : '—')
+                          : 'Registered: ' + (r.registered ? fmtDateTime(r.registered) : '—')}
                       </div>
                     </div>
                   </div>
@@ -349,9 +390,9 @@ export default function DonorRegistry({ donors = [], donations = [] }) {
 
                     {r.unlinked > 0 && (
                       <p className="mt-3 rounded-lg bg-warn-bg px-3 py-2 text-[11px] text-warn-text">
-                        ⚠ {r.unlinked} donation{r.unlinked === 1 ? ' was' : 's were'} recorded under the name “{r.name}” but
-                        {r.unlinked === 1 ? ' is' : ' are'} not linked to any account, so {r.unlinked === 1 ? 'it' : 'they'} won't
-                        show here or on the donor's dashboard.
+                        ⚠ {r.unlinked} donation{r.unlinked === 1 ? ' was' : 's were'} recorded under the name “{r.name}”
+                        without an account. {r.unlinked === 1 ? 'It is' : 'They are'} listed separately as a NO ACCOUNT
+                        donor and won't appear on an account dashboard.
                       </p>
                     )}
                   </div>

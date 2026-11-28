@@ -4,6 +4,7 @@ import Card from '../../components/ui/Card.jsx'
 import Button from '../../components/ui/Button.jsx'
 import PasswordInput from '../../components/ui/PasswordInput.jsx'
 import { supabase } from '../../lib/supabase.js'
+import { rememberRole } from '../../lib/portalRole.js'
 
 function Icon({ path, className = 'h-4 w-4' }) {
   return (
@@ -91,6 +92,8 @@ export default function BeneficiaryRegister() {
       setError(authError.message)
       return
     }
+
+    if (data?.user?.id) rememberRole(data.user.id, 'beneficiary')
 
     // When email confirmation is on, Supabase returns no session yet. The
     // household row can only be inserted after the user signs in, so let the

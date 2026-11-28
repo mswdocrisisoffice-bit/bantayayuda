@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { Routes, Route, useLocation } from 'react-router-dom'
 
 import LandingPage from './pages/LandingPage.jsx'
+import PortalGuard from './components/PortalGuard.jsx'
 
 import DonorLogin from './pages/donor/DonorLogin.jsx'
 import DonorDashboard from './pages/donor/DonorDashboard.jsx'
@@ -13,7 +14,7 @@ import AdminDashboard from './pages/admin/AdminDashboard.jsx'
 import AdminManual from './pages/admin/AdminManual.jsx'
 import DonationsTab from './pages/admin/DonationsTab.jsx'
 import BeneficiaryRegistryTab from './pages/admin/BeneficiaryRegistryTab.jsx'
-import RecordDistributionTab from './pages/admin/RecordDistributionTab.jsx'
+import ReviewDistributionsTab from './pages/admin/ReviewDistributionsTab.jsx'
 import InventoryTab from './pages/admin/InventoryTab.jsx'
 import ReportsTab from './pages/admin/ReportsTab.jsx'
 import RisTab from './pages/admin/RisTab.jsx'
@@ -47,19 +48,32 @@ export default function App() {
 
         {/* Donor */}
         <Route path="/donor/login" element={<DonorLogin />} />
-        <Route path="/donor/dashboard" element={<DonorDashboard />} />
+        <Route
+          path="/donor/dashboard"
+          element={
+            <PortalGuard role="donor" login="/donor/login">
+              <DonorDashboard />
+            </PortalGuard>
+          }
+        />
         <Route path="/donor/status" element={<DistributionStatus />} />
 
         {/* Administrator login stays outside the layout (no tabs/background needed there) */}
         <Route path="/admin/login" element={<AdminLogin />} />
 
         {/* Administrator — all pages inside share the background photo + tab bar */}
-        <Route element={<AdminLayout />}>
+        <Route
+          element={
+            <PortalGuard role="admin" login="/admin/login">
+              <AdminLayout />
+            </PortalGuard>
+          }
+        >
           <Route path="/admin/dashboard" element={<AdminDashboard />} />
           <Route path="/admin/manual" element={<AdminManual />} />
           <Route path="/admin/donations" element={<DonationsTab />} />
           <Route path="/admin/beneficiaries" element={<BeneficiaryRegistryTab />} />
-          <Route path="/admin/distribution" element={<RecordDistributionTab />} />
+          <Route path="/admin/distribution" element={<ReviewDistributionsTab />} />
           <Route path="/admin/inventory" element={<InventoryTab />} />
           <Route path="/admin/reports" element={<ReportsTab />} />
           <Route path="/admin/ris" element={<RisTab />} />
@@ -71,8 +85,22 @@ export default function App() {
         {/* Beneficiary: households register themselves, then file claims here */}
         <Route path="/beneficiary/login" element={<BeneficiaryLogin />} />
         <Route path="/beneficiary/register" element={<BeneficiaryRegister />} />
-        <Route path="/beneficiary/dashboard" element={<BeneficiaryDashboard />} />
-        <Route path="/beneficiary/history" element={<AidHistory />} />
+        <Route
+          path="/beneficiary/dashboard"
+          element={
+            <PortalGuard role="beneficiary" login="/beneficiary/login">
+              <BeneficiaryDashboard />
+            </PortalGuard>
+          }
+        />
+        <Route
+          path="/beneficiary/history"
+          element={
+            <PortalGuard role="beneficiary" login="/beneficiary/login">
+              <AidHistory />
+            </PortalGuard>
+          }
+        />
       </Routes>
     </>
   )

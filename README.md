@@ -22,6 +22,26 @@ npm install
    cleanup, donation/beneficiary archive columns, public dashboard totals,
    beneficiary comments, and — in `20261128_beneficiary_claims.sql` — the
    `serial_number` claim code, beneficiary claim RLS, and staff review access.
+   `20261128_no_claim_stock_deduction.sql` removes old triggers that reduced
+   inventory when a donation or claim was recorded; stock now changes only for
+   confirmed whole-number donations and their corrections, never for claims.
+   It also backs up and repairs inventory from valid confirmed donations.
+   `20261128_private_donor_claim_visibility.sql` lets an admin show a private
+   donation in the beneficiary donor picker using only the first letter of the
+   donor's name.
+   `20261128_beneficiary_last_seen.sql` adds an admin-only function so the
+   beneficiary registry can show each account's last login and how many days,
+   weeks, or months it has been inactive. No email or phone number is exposed.
+   `20261128_portal_role_separation.sql` keeps the portals separate: a donor
+   (or admin) account can no longer log in to the beneficiary portal or create
+   a household row, and claims/messages require the matching account role.
+   `20261128_admin_registration.sql` adds the Admin login → Register form for
+   MSWDO staff, guarded by one reusable MSWDO code (seeded in the migration).
+   There is no code generator and no code manager UI — only that single code
+   works. The database validates it, so signup metadata alone cannot grant
+   admin access. Never display the code in the app.
+   If the SQL Editor shows an RLS dialog, choose **Run and enable RLS** rather
+   than Run without RLS.
 4. Go to **Project Settings → API** and copy your **Project URL** and
    **anon public key**.
 5. Copy `.env.example` to `.env` and fill in those two values:
@@ -74,8 +94,12 @@ supabase/schema.sql              # full DB schema + RLS policies
   records them (`DonationsTab.jsx`) — matches the capstone's duplicate-aid
   prevention design, where the backend registry is the source of truth.
 - Beneficiaries self-register from the beneficiary login page and file their
-  own claim in **Dashboard → Record distribution**: item, quantity, and a
-  generated QR code. There is no e-signature step.
+  own claim in **Dashboard → Record distribution**: item, donor/source, quantity,
+  and a generated QR code. There is no e-signature step.
+- A private donation can be enabled by an admin from **Reports → Donor registry
+  tab → Private donor list**. The donor list and private donor list sit side by
+  side. Enabled donors appear in the claim picker and staff review with only
+  the first letter of the name; the full name stays in the admin donation record.
 - Claims are saved as `pending`. Staff only **Review distributions**: scan or
   type the claim code, then Approve (`confirmed`) or Reject (`rejected`).
   The claim code is also the record's `serial_number`; the QR encodes

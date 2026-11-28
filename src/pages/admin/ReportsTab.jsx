@@ -6,6 +6,7 @@ import PageBanner from '../../components/ui/PageBanner.jsx'
 import { CATEGORIES, UNITS } from './DonationsTab.jsx'
 import ReportCharts from './ReportCharts.jsx'
 import DonorRegistry from './DonorRegistry.jsx'
+import PrivateDonorList from './PrivateDonorList.jsx'
 import { BARANGAY_POSITIONS } from '../../components/ui/BarangayMap.jsx'
 import { supabase } from '../../lib/supabase.js'
 
@@ -971,6 +972,9 @@ export default function ReportsTab() {
 
   const dateFilteredDistributions = useMemo(() => {
     return distributions.filter((d) => {
+      // Pending and rejected claims stay in Review distributions. Only aid that
+      // staff actually approved counts as given out in reports and stock status.
+      if ((d.status || 'confirmed') !== 'confirmed') return false
       const created = d.created_at?.slice(0, 10)
       if (dateFrom && created < dateFrom) return false
       if (dateTo && created > dateTo) return false
@@ -1095,7 +1099,7 @@ export default function ReportsTab() {
      quick-jump suggestions so staff don't have to guess which day to open. */
   const activeDates = useMemo(() => {
     const map = {}
-    distributions.forEach((d) => {
+    dateFilteredDistributions.forEach((d) => {
       const day = d.created_at?.slice(0, 10)
       if (!day) return
       map[day] = (map[day] || 0) + 1
@@ -1103,7 +1107,7 @@ export default function ReportsTab() {
     return Object.entries(map)
       .sort((a, b) => b[0].localeCompare(a[0]))
       .slice(0, 8)
-  }, [distributions])
+  }, [dateFilteredDistributions])
 
   function formatDayLabel(isoDay) {
     const d = new Date(`${isoDay}T00:00:00`)
@@ -1640,7 +1644,8 @@ export default function ReportsTab() {
               <div>
                 <h2 className="text-sm font-bold text-ink">Stock status</h2>
                 <p className="text-[11px] text-faint">
-                  Big number = stock remaining now. "Given out" only counts the selected date range.
+                  Big number = stock remaining now. "Given out" counts approved claims in the selected date range;
+                  pending and rejected claims are not deducted.
                   <span className="no-print"> Tap an item to see who received it.</span>
                 </p>
               </div>
@@ -1927,9 +1932,12 @@ export default function ReportsTab() {
           </Card>
           </div>
 
-          {/* ── Donor registry: every donor account, including those who haven't donated yet ── */}
+          {/* ── Registry: donor list and private donor list side by side ── */}
           <div className={`rounded-card print:hidden tab-fade ${activeTab === 'registry' ? 'block' : 'hidden'}`}>
-            <DonorRegistry donors={donors} donations={donations} />
+            <div className="grid gap-3 lg:grid-cols-2 [&>*]:mb-0">
+              <DonorRegistry donors={donors} donations={donations} />
+              <PrivateDonorList />
+            </div>
           </div>
         </>
       )}

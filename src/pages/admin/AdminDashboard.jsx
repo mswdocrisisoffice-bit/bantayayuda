@@ -3,7 +3,6 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import Card from '../../components/ui/Card.jsx'
 import BarangayMap, { BARANGAY_POSITIONS } from '../../components/ui/BarangayMap.jsx'
 import { supabase } from '../../lib/supabase.js'
-import { DateRangeFilter, DonationBox, inDates, formatDateTime } from './DonationsTab.jsx'
 import bantayayudaSeal from '../../assets/bantayayuda-seal.png'
 
 /* ── Small inline icons (no external icon library installed) ── */
@@ -30,7 +29,6 @@ export const icons = {
   logout: <><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><path d="M16 17l5-5-5-5" /><path d="M21 12H9" /></>,
   chevronLeft: <path d="m15 6-6 6 6 6" />,
   chevronRight: <path d="m9 6 6 6-6 6" />,
-  chevronDown: <path d="m6 9 6 6 6-6" />,
 }
 
 export const TABS = [
@@ -52,9 +50,8 @@ export const TABS = [
 ]
 
 export function AdminTabs({ collapsed, setCollapsed, mobileOpen, setMobileOpen }) {
-  const { pathname, search } = useLocation()
+  const { pathname } = useLocation()
   const navigate = useNavigate()
-  const [openMenu, setOpenMenu] = useState(null)
   /* On a phone the drawer always shows full labels, even if it was collapsed on desktop. */
   const showLabels = !collapsed || mobileOpen
 
@@ -108,48 +105,6 @@ export function AdminTabs({ collapsed, setCollapsed, mobileOpen, setMobileOpen }
               <div className="space-y-0.5">
                 {g.items.map((t) => {
                   const active = pathname === t.to
-                  const hasChildren = !!t.children
-
-                  if (hasChildren && showLabels) {
-                    const isOpen = openMenu === t.to || active
-                    return (
-                      <div key={t.to}>
-                        <button
-                          onClick={() => setOpenMenu((m) => (m === t.to ? null : t.to))}
-                          className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2.5 text-xs font-bold transition-colors ${
-                            active ? 'bg-admin text-white' : 'text-white/65 hover:bg-white/10 hover:text-white'
-                          }`}
-                        >
-                          <Icon path={icons[t.icon]} className="h-4 w-4 shrink-0" />
-                          <span className="flex-1 truncate text-left">{t.label}</span>
-                          <Icon
-                            path={isOpen ? icons.chevronDown : icons.chevronRight}
-                            className="h-3.5 w-3.5 shrink-0 opacity-70"
-                          />
-                        </button>
-                        {isOpen && (
-                          <div className="ml-4 mt-0.5 space-y-0.5 border-l border-white/10 pl-2.5">
-                            {t.children.map((c) => {
-                              const childActive = pathname + search === c.to
-                              return (
-                                <Link
-                                  key={c.to}
-                                  to={c.to}
-                                  onClick={() => setMobileOpen(false)}
-                                  className={`block rounded-lg px-2.5 py-2 text-[11px] font-semibold transition-colors ${
-                                    childActive ? 'bg-white/15 text-white' : 'text-white/55 hover:bg-white/10 hover:text-white'
-                                  }`}
-                                >
-                                  {c.label}
-                                </Link>
-                              )
-                            })}
-                          </div>
-                        )}
-                      </div>
-                    )
-                  }
-
                   return (
                     <Link
                       key={t.to}
@@ -263,64 +218,51 @@ function canonicalBarangay(raw) {
   }
 }
 
-/* One list of households: the beneficiary registry PLUS families that only exist in
-   distribution records (e.g. added by staff), merged by serial number or name so
-   nobody is counted twice. */
+/* Only registered households belong in the registry. Claims are matched back to
+   them by household id (with name/contact fallbacks for older records). Pending
+   and rejected claims stay in Review distributions, not in "given aid" totals. */
+const normName = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ')
+const contactKey = (v) => (v ? `contact:${String(v).trim()}` : '')
+
+function keysForBeneficiary(b) {
+  return [
+    b?.id ? `id:${b.id}` : '',
+    b?.household_head ? `name:${normName(b.household_head)}` : '',
+    contactKey(b?.contact_number),
+    contactKey(b?.phone),
+  ].filter(Boolean)
+}
+
+function keysForDistribution(d) {
+  return [
+    d?.household_id ? `id:${d.household_id}` : '',
+    d?.household_head ? `name:${normName(d.household_head)}` : '',
+    contactKey(d?.contact_primary),
+  ].filter(Boolean)
+}
+
 function buildHouseholds(beneficiaries, distributions) {
-  const list = []
-  const bySerial = new Map()
-  const byName = new Map()
-  const nameKey = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ')
+  const confirmed = distributions
+    .filter((d) => d.status === 'confirmed' || d.status == null)
+    .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
 
-  function add({ serial, name, barangay, createdAt, fromRegistry, id }) {
-    const serialClean = serial ? String(serial).trim() : ''
-    const nKey = nameKey(name)
-
-    let h =
-      (serialClean && bySerial.get(serialClean)) ||
-      (nKey && byName.get(nKey)) ||
-      null
-
-    if (!h) {
-      h = { id: serialClean || nKey || id, name: '', serial: '', barangay: '', latest: '', registered: false, items: 0 }
-      list.push(h)
-    }
-    if (name && (!h.name || fromRegistry)) h.name = name
-    if (serialClean && !h.serial) h.serial = serialClean
-    if (barangay && !h.barangay) h.barangay = barangay
-    if (fromRegistry) h.registered = true
-    if (createdAt && (!h.latest || new Date(createdAt) > new Date(h.latest))) h.latest = createdAt
-
-    if (serialClean) bySerial.set(serialClean, h)
-    if (nKey) byName.set(nKey, h)
-    return h
-  }
-
-  beneficiaries.forEach((b) =>
-    add({
-      serial: b.serial_number,
-      name: b.full_name || b.household_head,
-      barangay: b.barangay,
-      createdAt: b.created_at,
-      fromRegistry: true,
-      id: b.id,
+  return beneficiaries
+    .map((b) => {
+      const keys = keysForBeneficiary(b)
+      const matched = confirmed.filter((d) =>
+        keysForDistribution(d).some((key) => keys.includes(key))
+      )
+      return {
+        id: b.id,
+        name: b.full_name || b.household_head,
+        barangay: b.barangay,
+        latest: b.created_at,
+        registered: true,
+        items: matched.length,
+        serial: matched[0]?.serial_number || '',
+      }
     })
-  )
-
-  distributions.forEach((d) => {
-    if (!d.serial_number && !d.household_head) return
-    const h = add({
-      serial: d.serial_number,
-      name: d.household_head,
-      barangay: d.barangay,
-      createdAt: d.created_at,
-      fromRegistry: false,
-      id: d.id,
-    })
-    h.items += 1
-  })
-
-  return list.sort((a, b) => new Date(b.latest || 0) - new Date(a.latest || 0))
+    .sort((a, b) => new Date(b.latest || 0) - new Date(a.latest || 0))
 }
 
 export default function AdminDashboard() {
@@ -330,18 +272,12 @@ export default function AdminDashboard() {
   const [loading, setLoading] = useState(true)
   const [lastUpdated, setLastUpdated] = useState(null)
   const [mapKey, setMapKey] = useState(0) // bump to reload the map's own data
-  const [openPanel, setOpenPanel] = useState(null) // 'donations' | 'beneficiaries' | 'barangays' | null
-
-  // "All donations" panel state
-  const [dateFrom, setDateFrom] = useState('')
-  const [dateTo, setDateTo] = useState('')
-  const [openDonationId, setOpenDonationId] = useState(null)
 
   const loadStats = useCallback(async () => {
     const [donationsRes, beneficiariesRes, distributionsRes] = await Promise.all([
       supabase.from('donations').select('*').neq('status', 'archived').order('created_at', { ascending: false }),
       supabase.from('beneficiaries').select('*').order('created_at', { ascending: false }),
-      supabase.from('distributions').select('*').order('created_at', { ascending: false }),
+      supabase.from('distributions').select('*').is('archived_at', null).order('created_at', { ascending: false }),
     ])
     setDonations(donationsRes.data || [])
     setBeneficiaries(beneficiariesRes.data || [])
@@ -368,6 +304,10 @@ export default function AdminDashboard() {
   function refreshNow() {
     loadStats()
     setMapKey((k) => k + 1)
+  }
+
+  function scrollToMap() {
+    document.getElementById('barangay-map')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
   const households = useMemo(
@@ -398,16 +338,6 @@ export default function AdminDashboard() {
   }, [donations, households])
 
   const coveredCount = barangayCards.filter((c) => c.official).length
-  const unofficialCards = barangayCards.filter((c) => !c.official && c.key !== 'unspecified')
-
-  const visibleDonations = useMemo(
-    () => donations.filter((d) => inDates(d.created_at, dateFrom, dateTo)),
-    [donations, dateFrom, dateTo]
-  )
-
-  function togglePanel(panel) {
-    setOpenPanel((current) => (current === panel ? null : panel))
-  }
 
   const confirmedCount = donations.filter((d) => d.status === 'confirmed').length
   const aidedHouseholds = households.filter((h) => h.items > 0).length
@@ -416,17 +346,17 @@ export default function AdminDashboard() {
   const statCards = [
     {
       key: 'donations', label: 'Total donations recorded', short: 'Donations', value: donations.length,
-      sub: `${confirmedCount} confirmed`, icon: 'donations',
+      sub: `${confirmedCount} confirmed`, icon: 'donations', to: '/admin/donations',
       accent: '#A32D2D', tone: 'bg-admin-light text-admin-dark',
     },
     {
       key: 'beneficiaries', label: 'Registered beneficiary households', short: 'Households', value: households.length,
-      sub: `${aidedHouseholds} given aid`, icon: 'beneficiaries',
+      sub: `${aidedHouseholds} given aid`, icon: 'beneficiaries', to: '/admin/beneficiaries',
       accent: '#4A7A2E', tone: 'bg-donor-light text-donor-dark',
     },
     {
       key: 'barangays', label: 'Barangays covered', short: 'Barangays', value: `${coveredCount} / 22`,
-      sub: `${coveragePct}% of Manolo Fortich`, icon: 'barangay', progress: coveragePct,
+      sub: `${coveragePct}% of Manolo Fortich`, icon: 'barangay', progress: coveragePct, map: true,
       accent: '#2563A8', tone: 'bg-beneficiary-light text-beneficiary-dark',
     },
   ]
@@ -481,14 +411,12 @@ export default function AdminDashboard() {
         </div>
       </div>
 
-      {/* ── Stat cards (3 compact tiles in a row on phones) ── */}
+      {/* ── Stat cards: shortcuts to the real pages, not duplicate panels ── */}
       <div className="grid grid-cols-3 gap-2 sm:gap-4">
-        {statCards.map((s) => (
-          <button key={s.key} onClick={() => togglePanel(s.key)} className="group text-left">
+        {statCards.map((s) => {
+          const card = (
             <div
-              className={`relative h-full overflow-hidden rounded-card bg-white p-3 pt-4 shadow-[0_2px_8px_rgba(0,0,0,0.1)] transition group-hover:-translate-y-0.5 group-hover:shadow-[0_8px_20px_rgba(0,0,0,0.16)] sm:p-5 sm:pt-6 ${
-                openPanel === s.key ? 'ring-2 ring-admin/60' : ''
-              }`}
+              className="relative h-full overflow-hidden rounded-card bg-white p-3 pt-4 shadow-[0_2px_8px_rgba(0,0,0,0.1)] transition group-hover:-translate-y-0.5 group-hover:shadow-[0_8px_20px_rgba(0,0,0,0.16)] sm:p-5 sm:pt-6"
             >
               <div className="absolute inset-x-0 top-0 h-1.5" style={{ background: s.accent }} />
               <div className="flex items-start justify-between gap-2">
@@ -514,144 +442,27 @@ export default function AdminDashboard() {
               )}
 
               <div className="mt-2 flex items-center justify-between text-[10px] font-bold text-admin-dark sm:mt-3">
-                <span className="hidden sm:inline">{openPanel === s.key ? 'Hide details' : 'View details'}</span>
-                <span className="sm:hidden" style={{ color: s.accent }}>{loading ? '' : s.sub.replace(' of Manolo Fortich', '').replace(' given aid', ' aided').replace(' confirmed', ' ok')}</span>
-                <span>{openPanel === s.key ? '▲' : '▼'}</span>
+                <span className="sm:hidden" style={{ color: s.accent }}>
+                  {loading ? '' : s.sub.replace(' of Manolo Fortich', '').replace(' given aid', ' aided').replace(' confirmed', ' ok')}
+                </span>
+                <span className="hidden sm:inline">{s.map ? 'View map' : 'Open page'}</span>
+                <span aria-hidden="true">→</span>
               </div>
             </div>
-          </button>
-        ))}
+          )
+
+          return s.to ? (
+            <Link key={s.key} to={s.to} className="group block">{card}</Link>
+          ) : (
+            <button key={s.key} type="button" onClick={scrollToMap} className="group block w-full text-left">
+              {card}
+            </button>
+          )
+        })}
       </div>
-      <p className="mt-2 text-center text-[11px] text-faint sm:hidden">Tap a card to see the details.</p>
+      <p className="mt-2 text-center text-[11px] text-faint sm:hidden">Tap a card to open its page or the aid map.</p>
 
-      {/* ── All donations: compact boxes with date & time, calendar filter ── */}
-      {openPanel === 'donations' && (
-        <Card className="mt-4 p-4 sm:p-5">
-          <h2 className="mb-3 text-sm font-bold text-ink">All donations</h2>
-          {donations.length === 0 && <p className="text-xs text-faint">No donations recorded yet.</p>}
-
-          {donations.length > 0 && (
-            <>
-              <DateRangeFilter
-                donations={donations}
-                dateFrom={dateFrom}
-                dateTo={dateTo}
-                setDateFrom={setDateFrom}
-                setDateTo={setDateTo}
-                shown={visibleDonations.length}
-              />
-              {visibleDonations.length === 0 && (
-                <p className="text-xs text-faint">No donations in this period.</p>
-              )}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {visibleDonations.map((d) => (
-                  <DonationBox
-                    key={d.id}
-                    d={d}
-                    isOpen={openDonationId === d.id}
-                    onToggle={() => setOpenDonationId((cur) => (cur === d.id ? null : d.id))}
-                  />
-                ))}
-              </div>
-            </>
-          )}
-        </Card>
-      )}
-
-      {/* ── Registered households: registry + families registered through distribution ── */}
-      {openPanel === 'beneficiaries' && (
-        <Card className="mt-4 p-4 sm:p-5">
-          <h2 className="mb-1 text-sm font-bold text-ink">Registered beneficiary households</h2>
-          <p className="mb-3 text-[11px] text-faint">
-            Includes families registered in the Beneficiary registry and those found in distribution claims.
-          </p>
-          {households.length === 0 && <p className="text-xs text-faint">No beneficiaries registered yet.</p>}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {households.map((h) => (
-              <div
-                key={h.id}
-                className="rounded-card border-t-4 bg-white p-3 shadow-[0_2px_6px_rgba(0,0,0,0.08)]"
-                style={{ borderTopColor: '#4A7A2E' }}
-              >
-                <div className="truncate text-sm font-bold text-ink">{tidy(h.name) || 'Unnamed household'}</div>
-                <div className="truncate text-[11px] text-faint">
-                  Brgy. {canonicalBarangay(h.barangay).label}
-                  {h.latest ? ` · ${formatDateTime(h.latest)}` : ''}
-                </div>
-                <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                  {h.serial ? (
-                    <span className="rounded bg-admin-light px-2 py-1 font-mono text-[10px] font-bold text-admin-dark">
-                      {h.serial}
-                    </span>
-                  ) : (
-                    <span className="text-[10px] text-faint">No serial yet</span>
-                  )}
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                      h.items > 0 ? 'bg-beneficiary-light text-beneficiary-dark' : 'bg-line-soft text-muted'
-                    }`}
-                  >
-                    {h.items > 0 ? `${h.items} item${h.items === 1 ? '' : 's'} received` : 'No aid yet'}
-                  </span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </Card>
-      )}
-
-      {/* ── Barangay coverage: one card per barangay ── */}
-      {openPanel === 'barangays' && (
-        <Card className="mt-4 p-4 sm:p-5">
-          <h2 className="mb-1 text-sm font-bold text-ink">Barangays with recorded activity</h2>
-          <p className="mb-3 text-[11px] text-faint">
-            {coveredCount} of 22 official barangays. Different spellings of the same barangay are combined.
-          </p>
-
-          {unofficialCards.length > 0 && (
-            <div className="mb-3 rounded-lg bg-warn-bg px-3 py-2 text-[11px] text-warn-text">
-              ⚠ {unofficialCards.map((c) => c.label).join(', ')}{' '}
-              {unofficialCards.length === 1 ? "isn't" : "aren't"} in the official list of 22 barangays. Possible spelling
-              differences, so counted separately and not included in {coveredCount} / 22.
-            </div>
-          )}
-
-          {barangayCards.length === 0 && <p className="text-xs text-faint">No barangays recorded yet.</p>}
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            {barangayCards.map((c) => (
-              <div
-                key={c.key}
-                className="overflow-hidden rounded-card border-t-4 bg-white p-3 shadow-[0_2px_6px_rgba(0,0,0,0.08)]"
-                style={{ borderTopColor: c.official ? '#4A7A2E' : '#E8A33D' }}
-              >
-                <div className="text-sm font-bold leading-tight text-ink">
-                  {c.official ? `Brgy. ${c.label}` : c.label}
-                </div>
-                {!c.official && c.key !== 'unspecified' && (
-                  <div className="mt-0.5 text-[10px] font-semibold text-warn-text">⚠ Not in official list</div>
-                )}
-                <div className="mt-3 grid grid-cols-2 gap-2">
-                  <div className="rounded-lg bg-donor-light p-2 text-center">
-                    <div className="text-xl font-bold leading-none text-donor-dark">{c.donations}</div>
-                    <div className="mt-1 text-[10px] font-semibold text-muted">donations</div>
-                  </div>
-                  <div className="rounded-lg bg-beneficiary-light p-2 text-center">
-                    <div className="text-xl font-bold leading-none text-beneficiary-dark">{c.households}</div>
-                    <div className="mt-1 text-[10px] font-semibold text-muted">households</div>
-                  </div>
-                </div>
-                {c.households > 0 && (
-                  <div className="mt-2 text-center text-[10px] text-faint">
-                    {c.aided} of {c.households} given aid
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        </Card>
-      )}
-
-      <Card className="mt-4 p-4 sm:p-5">
+      <Card id="barangay-map" className="mt-4 p-4 sm:p-5">
         <div className="mb-3 flex items-center gap-2.5 text-sm font-bold text-ink">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-admin-light text-admin-dark">
             <Icon path={icons.barangay} className="h-4 w-4" />
@@ -659,7 +470,7 @@ export default function AdminDashboard() {
           Barangay aid map — Manolo Fortich, Bukidnon
         </div>
         <BarangayMap key={mapKey} height="280px" />
-        <p className="mt-2 text-[11px] text-faint">Tap a pin to see registered households, donations, and how many households have received aid so far.</p>
+        <p className="mt-2 text-[11px] text-faint">Tap a pin to see registered households, donations, and confirmed aid. Pending claims are not counted here.</p>
       </Card>
     </>
   )
