@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import Card from '../../components/ui/Card.jsx'
 import Badge from '../../components/ui/Badge.jsx'
+import ClaimQr from '../../components/ClaimQr.jsx'
 import { supabase } from '../../lib/supabase.js'
 import { fetchBeneficiaryAid } from '../../lib/beneficiaryAid.js'
 
@@ -14,6 +15,7 @@ function Icon({ path, className = 'h-4 w-4' }) {
 }
 const icons = {
   gift: <><rect x="3" y="8" width="18" height="4" rx="1" /><path d="M12 8v13" /><path d="M5 12v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8" /><path d="M7.5 8a2.5 2.5 0 0 1 0-5C10 3 12 8 12 8s2-5 4.5-5a2.5 2.5 0 0 1 0 5" /></>,
+  qr: <><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><path d="M14 14h3v3h-3zM19 19h2v2h-2z" /></>,
   calendar: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></>,
   search: <><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></>,
   inbox: <><path d="M3 13l3-8h12l3 8" /><path d="M3 13v6h18v-6h-5l-1 2h-6l-1-2z" /></>,
@@ -30,6 +32,14 @@ const ACCENTS = ['#1d5fa8', '#2f855a', '#0e7490', '#b7791f']
 function fmtDate(iso) {
   if (!iso) return '—'
   return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+}
+
+function statusOf(row) {
+  const status = String(row?.status || '').toLowerCase()
+  if (status === 'pending') return { label: 'Pending review', tone: 'pending' }
+  if (status === 'rejected') return { label: 'Rejected', tone: 'rejected' }
+  if (row?.archived_at) return { label: 'Archived', tone: 'neutral' }
+  return { label: 'Confirmed', tone: 'confirmed' }
 }
 
 export default function AidHistory() {
@@ -64,9 +74,14 @@ export default function AidHistory() {
     load()
   }, [])
 
-  const filtered = records.filter((r) =>
-    r.item?.toLowerCase().includes(search.toLowerCase())
-  )
+  const filtered = records.filter((r) => {
+    const q = search.trim().toLowerCase()
+    return (
+      !q ||
+      r.item?.toLowerCase().includes(q) ||
+      r.serial_number?.toLowerCase().includes(q)
+    )
+  })
 
   const lastDate = records[0]?.created_at ? fmtDate(records[0].created_at) : '—'
 
@@ -90,6 +105,9 @@ export default function AidHistory() {
           </Link>
           <Link to="/beneficiary/history" className={navItem(true)}>
             <Icon path={icons.history} className="h-4 w-4" /> Aid history
+          </Link>
+          <Link to="/beneficiary/dashboard?tab=claim" className={navItem(false)}>
+            <Icon path={icons.qr} className="h-4 w-4" /> Record distribution
           </Link>
           <Link to="/beneficiary/dashboard?tab=profile" className={navItem(false)}>
             <Icon path={icons.user} className="h-4 w-4" /> My profile
@@ -126,18 +144,24 @@ export default function AidHistory() {
                   <p className="text-xs font-semibold text-white/75">Beneficiary · Aid history</p>
                   <h1 className="truncate text-lg font-extrabold sm:text-2xl">My aid history</h1>
                   <p className="text-xs text-white/70 sm:text-sm">
-                    Every relief item you have received, confirmed with your e-signature.
+                    Every relief item you claimed, with a QR reference staff use to review it.
                   </p>
                 </div>
               </div>
               <div className="flex flex-col items-end gap-1.5 text-right">
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-[10px] font-bold text-white/90">
                   <Icon path={icons.gift} className="h-3 w-3" />
-                  {loading ? 'Loading…' : `${records.length} distribution${records.length === 1 ? '' : 's'}`}
+                  {loading ? 'Loading…' : `${records.length} claim${records.length === 1 ? '' : 's'}`}
                 </span>
                 {lastDate !== '—' && (
-                  <span className="text-[10px] text-white/55">Last received {lastDate}</span>
+                  <span className="text-[10px] text-white/55">Last reported {lastDate}</span>
                 )}
+                <Link
+                  to="/beneficiary/dashboard?tab=claim"
+                  className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-[10px] font-bold text-[#0b2545] hover:bg-white/90"
+                >
+                  <Icon path={icons.qr} className="h-3 w-3" /> Record distribution
+                </Link>
               </div>
             </div>
           </div>
@@ -147,7 +171,7 @@ export default function AidHistory() {
             <Card className="p-3 pt-4 sm:p-5" style={{ borderTop: '4px solid #1d5fa8' }}>
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="text-[10px] font-semibold leading-tight text-faint sm:text-xs">Total distributions</div>
+                  <div className="text-[10px] font-semibold leading-tight text-faint sm:text-xs">Total claims</div>
                   <div className="mt-1 text-lg font-bold text-ink sm:text-2xl">{loading ? '…' : records.length}</div>
                 </div>
                 <div className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-black/5 sm:flex" style={{ color: '#1d5fa8' }}>
@@ -158,7 +182,7 @@ export default function AidHistory() {
             <Card className="p-3 pt-4 sm:p-5" style={{ borderTop: '4px solid #2f855a' }}>
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="text-[10px] font-semibold leading-tight text-faint sm:text-xs">Last received</div>
+                  <div className="text-[10px] font-semibold leading-tight text-faint sm:text-xs">Last reported</div>
                   <div className="mt-1 truncate text-sm font-bold text-ink sm:text-base">{loading ? '…' : lastDate}</div>
                 </div>
                 <div className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-black/5 sm:flex" style={{ color: '#2f855a' }}>
@@ -172,8 +196,8 @@ export default function AidHistory() {
           <Card className="mt-4 p-4 sm:p-5">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="text-sm font-bold text-ink">All distributions</h2>
-                <p className="text-xs text-faint">Search by item name</p>
+                <h2 className="text-sm font-bold text-ink">All claims</h2>
+                <p className="text-xs text-faint">Search by item name or claim code</p>
               </div>
               <span className="rounded-full bg-beneficiary-light px-2.5 py-1 text-[10px] font-bold text-beneficiary-dark">
                 {loading ? '…' : `${filtered.length} shown`}
@@ -184,7 +208,7 @@ export default function AidHistory() {
                 <Icon path={icons.search} className="h-4 w-4" />
               </span>
               <input
-                placeholder="Search by item name"
+                placeholder="Search by item or claim code"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="input-base py-3 pl-10"
@@ -202,10 +226,10 @@ export default function AidHistory() {
                 <Icon path={icons.inbox} className="h-6 w-6" />
               </span>
               <p className="text-sm font-bold text-ink">
-                {search ? 'No items match your search' : 'No distributions on record yet'}
+                {search ? 'No claims match your search' : 'No claims on record yet'}
               </p>
               <p className="text-xs text-faint">
-                {search ? 'Try a different item name.' : 'Aid you receive will appear here once it is confirmed.'}
+                {search ? 'Try a different item or claim code.' : 'Report aid from your dashboard to see it here with its QR code.'}
               </p>
             </Card>
           )}
@@ -214,6 +238,7 @@ export default function AidHistory() {
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             {filtered.map((r, i) => {
               const accent = ACCENTS[i % ACCENTS.length]
+              const status = statusOf(r)
               return (
                 <Card key={r.id} className="p-4 sm:p-5" style={{ borderTop: `4px solid ${accent}` }}>
                   <div className="flex items-start justify-between gap-3">
@@ -229,10 +254,22 @@ export default function AidHistory() {
                         <div className="mt-0.5 text-sm font-semibold" style={{ color: accent }}>
                           {r.quantity} {r.unit || ''}
                         </div>
+                        {r.serial_number && (
+                          <div className="mt-0.5 truncate font-mono text-[10px] text-faint">
+                            {r.serial_number}
+                          </div>
+                        )}
                       </div>
                     </div>
-                    <Badge tone="confirmed">Confirmed</Badge>
+                    <Badge tone={status.tone}>{status.label}</Badge>
                   </div>
+
+                  {r.serial_number && (
+                    <div className="mt-4 flex flex-col items-center rounded-xl border border-line-soft bg-white/60 p-3">
+                      <p className="mb-2 text-[10px] font-bold uppercase tracking-wide text-faint">Claim QR</p>
+                      <ClaimQr code={r.serial_number} size={104} compact />
+                    </div>
+                  )}
 
                   <div className="mt-4 flex items-center gap-2 border-t border-line-soft pt-3 text-xs text-faint">
                     <Icon path={icons.calendar} className="h-3.5 w-3.5" />

@@ -15,12 +15,13 @@ npm install
 
 1. Create a project at [supabase.com](https://supabase.com) (Singapore region recommended).
 2. Open **SQL Editor** in your Supabase dashboard, paste the contents of
-   `supabase/schema.sql`, and run it. This creates all tables, RLS policies,
-   and the `signatures` storage bucket.
+   `supabase/schema.sql`, and run it. This creates the tables, RLS policies,
+   and public dashboard functions. No signature storage bucket is needed.
 3. Also run every file in `supabase/migrations/` in the SQL Editor, in
    filename order. They add the archive/restore functions, archived-record
    cleanup, donation/beneficiary archive columns, public dashboard totals,
-   and beneficiary comments.
+   beneficiary comments, and — in `20261128_beneficiary_claims.sql` — the
+   `serial_number` claim code, beneficiary claim RLS, and staff review access.
 4. Go to **Project Settings → API** and copy your **Project URL** and
    **anon public key**.
 5. Copy `.env.example` to `.env` and fill in those two values:
@@ -52,12 +53,15 @@ src/
 ├── pages/
 │   ├── LandingPage.jsx          # role selection + public donation feed
 │   ├── donor/                   # login, dashboard, distribution status
-│   ├── admin/                   # login, dashboard, donations/registry/distribution tabs
-│   └── beneficiary/             # register, dashboard, aid history
+│   ├── admin/                   # login, dashboard, donations/registry/review tabs
+│   └── beneficiary/             # register, claim form, dashboard, aid history
 ├── components/
-│   ├── ui/                      # Button, Card, Badge
-│   └── ESignatureCanvas.jsx     # HTML5 canvas signature capture (mouse + touch)
-├── lib/supabase.js              # Supabase client
+│   ├── ui/                      # Button, Card, Badge, PasswordInput
+│   ├── ClaimQr.jsx              # QR + claim code shown to staff
+│   └── QrScanField.jsx          # camera/manual claim-code lookup
+├── lib/
+│   ├── claimQr.js               # claim code + QR payload helpers
+│   └── supabase.js              # Supabase client
 └── App.jsx                      # routes
 supabase/schema.sql              # full DB schema + RLS policies
 ```
@@ -69,6 +73,15 @@ supabase/schema.sql              # full DB schema + RLS policies
 - Donations are logged by donors but only become `confirmed` once an admin
   records them (`DonationsTab.jsx`) — matches the capstone's duplicate-aid
   prevention design, where the backend registry is the source of truth.
+- Beneficiaries self-register from the beneficiary login page and file their
+  own claim in **Dashboard → Record distribution**: item, quantity, and a
+  generated QR code. There is no e-signature step.
+- Claims are saved as `pending`. Staff only **Review distributions**: scan or
+  type the claim code, then Approve (`confirmed`) or Reject (`rejected`).
+  The claim code is also the record's `serial_number`; the QR encodes
+  `BANTAYAYUDA-CLAIM:<code>`.
+- Claims saved while offline are queued on the device and appear in staff
+  review after the beneficiary's device syncs.
 - The barangay aid map (`AdminDashboard.jsx`) is a placeholder — plug in your
   SVG/GeoJSON map of the 22 barangays where indicated.
 - Admin accounts should be created directly in Supabase (Auth → Users) with

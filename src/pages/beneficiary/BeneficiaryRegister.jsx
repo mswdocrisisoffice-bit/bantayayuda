@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import Card from '../../components/ui/Card.jsx'
 import Button from '../../components/ui/Button.jsx'
+import PasswordInput from '../../components/ui/PasswordInput.jsx'
 import { supabase } from '../../lib/supabase.js'
 
 function Icon({ path, className = 'h-4 w-4' }) {
@@ -38,10 +39,12 @@ export default function BeneficiaryRegister() {
     contactNumber: '',
     email: '',
     password: '',
+    confirmPassword: '',
     is4Ps: false,
   })
   const [familyMembers, setFamilyMembers] = useState([{ ...emptyMember }])
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
   const [loading, setLoading] = useState(false)
   const navigate = useNavigate()
 
@@ -64,6 +67,17 @@ export default function BeneficiaryRegister() {
   async function handleSubmit(e) {
     e.preventDefault()
     setError('')
+    setNotice('')
+
+    if (form.password.length < 6) {
+      setError('Password must be at least 6 characters.')
+      return
+    }
+    if (form.password !== form.confirmPassword) {
+      setError('Passwords do not match. Check both password fields.')
+      return
+    }
+
     setLoading(true)
 
     const { data, error: authError } = await supabase.auth.signUp({
@@ -75,6 +89,15 @@ export default function BeneficiaryRegister() {
     if (authError) {
       setLoading(false)
       setError(authError.message)
+      return
+    }
+
+    // When email confirmation is on, Supabase returns no session yet. The
+    // household row can only be inserted after the user signs in, so let the
+    // dashboard's "Finish registration" step take care of it.
+    if (!data?.session) {
+      setLoading(false)
+      setNotice('Account created. Check your email to confirm it, then log in to finish your household profile.')
       return
     }
 
@@ -224,24 +247,50 @@ export default function BeneficiaryRegister() {
               className={inputClass}
             />
 
-            <input
+            <PasswordInput
               required
-              type="password"
               minLength={6}
-              placeholder="Create a password"
+              autoComplete="new-password"
+              placeholder="Create a password (min. 6 characters)"
+              label="Create a password"
               value={form.password}
               onChange={(e) => update('password', e.target.value)}
               className={inputClass}
             />
 
+            <PasswordInput
+              required
+              minLength={6}
+              autoComplete="new-password"
+              placeholder="Confirm your password"
+              label="Confirm your password"
+              value={form.confirmPassword}
+              onChange={(e) => update('confirmPassword', e.target.value)}
+              className={inputClass}
+            />
+            <p className="text-[11px] text-faint">
+              Tap the eye icon to view what you typed before registering. Both passwords must match.
+            </p>
+
             {error && <p className="text-xs font-semibold text-admin">{error}</p>}
+            {notice && (
+              <p className="rounded-lg border border-beneficiary-border bg-beneficiary-light px-3 py-2 text-xs font-semibold text-beneficiary-dark">
+                {notice}
+              </p>
+            )}
 
             <Button type="submit" variant="beneficiary" disabled={loading}>
               {loading ? 'Please wait…' : 'Register household'}
             </Button>
           </form>
 
-          <Link to="/" className="mt-4 block text-center text-xs text-faint">
+          <p className="mt-4 text-center text-xs text-muted">
+            Already have an account?{' '}
+            <Link to="/beneficiary/login" className="font-bold text-beneficiary-dark hover:underline">
+              Log in
+            </Link>
+          </p>
+          <Link to="/" className="mt-3 block text-center text-xs text-faint">
             ← Back to home
           </Link>
         </Card>

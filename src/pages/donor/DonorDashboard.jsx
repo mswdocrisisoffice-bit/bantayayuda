@@ -152,7 +152,7 @@ const GUIDE_STEPS = [
   { icon: 'user', title: '1. Your account', text: 'Your donor account keeps every donation, receipt and delivery update in one place.' },
   { icon: 'gift', title: '2. Donation recorded', text: 'MSWDO staff log the donation you gave — the item, quantity, category and barangay.' },
   { icon: 'shield', title: '3. Verified & prepared', text: 'Staff check the items and prepare them for registered households in the barangay.' },
-  { icon: 'check', title: '4. Delivered & signed', text: 'Families receive the aid and e-sign. The delivery then appears in your history.' },
+  { icon: 'check', title: '4. Delivered & claimed', text: 'Families report the aid and get a QR code; staff approve it before it appears in your history.' },
 ]
 
 const GUIDE_FAQ = [

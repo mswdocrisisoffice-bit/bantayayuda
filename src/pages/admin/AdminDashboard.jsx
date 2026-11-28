@@ -38,13 +38,9 @@ export const TABS = [
   { label: 'Donations', to: '/admin/donations', icon: 'donations' },
   { label: 'Beneficiary registry', to: '/admin/beneficiaries', icon: 'beneficiaries' },
   {
-    label: 'Record distribution',
+    label: 'Review distributions',
     to: '/admin/distribution',
     icon: 'distribution',
-    children: [
-      { label: 'Register new family', to: '/admin/distribution?mode=new' },
-      { label: 'Existing beneficiary', to: '/admin/distribution?mode=existing' },
-    ],
   },
   { label: 'Inventory', to: '/admin/inventory', icon: 'inventory' },
   { label: 'Reports', to: '/admin/reports', icon: 'reports' },
@@ -268,8 +264,8 @@ function canonicalBarangay(raw) {
 }
 
 /* One list of households: the beneficiary registry PLUS families that only exist in
-   distribution records (e.g. registered through "Record distribution"), merged by
-   serial number or name so nobody is counted twice. */
+   distribution records (e.g. added by staff), merged by serial number or name so
+   nobody is counted twice. */
 function buildHouseholds(beneficiaries, distributions) {
   const list = []
   const bySerial = new Map()
@@ -567,7 +563,7 @@ export default function AdminDashboard() {
         <Card className="mt-4 p-4 sm:p-5">
           <h2 className="mb-1 text-sm font-bold text-ink">Registered beneficiary households</h2>
           <p className="mb-3 text-[11px] text-faint">
-            Includes families registered in the Beneficiary registry and those added through Record distribution.
+            Includes families registered in the Beneficiary registry and those found in distribution claims.
           </p>
           {households.length === 0 && <p className="text-xs text-faint">No beneficiaries registered yet.</p>}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">

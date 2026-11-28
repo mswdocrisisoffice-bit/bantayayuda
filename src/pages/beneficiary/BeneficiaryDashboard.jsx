@@ -5,6 +5,8 @@ import Avatar from '../../components/ui/Avatar.jsx'
 import Badge from '../../components/ui/Badge.jsx'
 import Faq from '../../components/ui/Faq.jsx'
 import PasswordSecurityCard from '../../components/PasswordSecurityCard.jsx'
+import ClaimQr from '../../components/ClaimQr.jsx'
+import BeneficiaryClaimForm from './BeneficiaryClaimForm.jsx'
 import { supabase } from '../../lib/supabase.js'
 import { getLocalUser } from '../../lib/offlineQueue.js'
 import { fetchBeneficiaryAid } from '../../lib/beneficiaryAid.js'
@@ -35,6 +37,7 @@ const icons = {
   book: <><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" /><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" /></>,
   chevronRight: <path d="m9 6 6 6-6 6" />,
   inbox: <><path d="M3 13l3-8h12l3 8" /><path d="M3 13v6h18v-6h-5l-1 2h-6l-1-2z" /></>,
+  qr: <><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><path d="M14 14h3v3h-3zM19 19h2v2h-2z" /></>,
 }
 
 const PH_MOBILE = /^(09|\+639)\d{9}$/
@@ -56,7 +59,8 @@ const HELP_STEPS = [
   { icon: 'history', title: 'Check your aid history', text: 'Every item you received should appear in Aid history with the date it was confirmed.' },
   { icon: 'phone', title: 'Report a missing item', text: 'If an item is not listed, tell your barangay office or the MSWDO so they can check the record.' },
   { icon: 'user', title: 'Keep your details current', text: 'An updated mobile number and address helps staff reach you when aid is available.' },
-  { icon: 'lock', title: 'Protect your account', text: 'Change the password given to you and never share it with anyone.' },
+  { icon: 'lock', title: 'Protect your account', text: 'Use your own password and never share it with anyone.' },
+  { icon: 'qr', title: 'Show your claim QR', text: 'After you report aid received, show the QR to the MSWDO so they can approve it.' },
 ]
 
 const HELP_FAQ = [
@@ -65,8 +69,8 @@ const HELP_FAQ = [
     a: 'Report it to your barangay office or the MSWDO. Tell them the item, the approximate date, and the name of the household head on the record. They can check whether the distribution was recorded under a different name or contact number.',
   },
   {
-    q: 'Why do I need to e-sign when I receive aid?',
-    a: 'The e-signature confirms that you actually received the items. It protects both your household and the staff — every distribution is matched to a signature and a date.',
+    q: 'Why do I get a QR code when I receive aid?',
+    a: 'The QR is your claim reference. Show it to the MSWDO so staff can find your record and approve it — every distribution is matched to a date and a verified code.',
   },
   {
     q: 'Can I change my household head or barangay here?',
@@ -83,12 +87,13 @@ const HELP_FAQ = [
 ]
 
 const STATUS_GUIDE = [
-  { title: 'Confirmed', text: 'The distribution was recorded and signed for. This is the status shown on your aid history.' },
+  { title: 'Confirmed', text: 'The claim was checked against your QR reference and approved by staff.' },
   { title: 'Pending', text: 'An entry is still being checked or completed by staff. It may not appear on your dashboard yet.' },
 ]
 
 const tabTitles = {
   overview: 'Beneficiary dashboard',
+  claim: 'Record distribution',
   profile: 'My profile',
   security: 'Security & sign-in',
   help: 'Help & guide',
@@ -106,8 +111,8 @@ export default function BeneficiaryDashboard() {
   const [flags, setFlags] = useState([]) // notes the household sent to the MSWDO
   const [loading, setLoading] = useState(true)
   const [tab, setTab] = useState(
-    ['profile', 'security', 'help'].includes(initialTab) ? initialTab : 'overview'
-  ) // 'overview' | 'profile' | 'security' | 'help'
+    ['claim', 'profile', 'security', 'help'].includes(initialTab) ? initialTab : 'overview'
+  ) // 'overview' | 'claim' | 'profile' | 'security' | 'help'
   const [form, setForm] = useState({ username: '', phone: '', address: '', alt_name: '', alt_phone: '' })
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState(false)
@@ -128,6 +133,31 @@ export default function BeneficiaryDashboard() {
       alt_name: h?.alt_contact_name || '',
       alt_phone: h?.alt_contact_phone || '',
     })
+  }
+
+  async function refreshAid(id = userId, house = household) {
+    if (!id) return
+    setAidLoading(true)
+    try {
+      const rows = await fetchBeneficiaryAid(id, house)
+      setAid(rows)
+    } catch {
+      setAid([])
+    } finally {
+      setAidLoading(false)
+    }
+  }
+
+  async function refreshHousehold() {
+    if (!userId) return null
+    const { data } = await supabase
+      .from('beneficiaries')
+      .select('*')
+      .eq('id', userId)
+      .maybeSingle()
+    setHousehold(data)
+    fillForm(data)
+    return data
   }
 
   useEffect(() => {
@@ -152,15 +182,7 @@ export default function BeneficiaryDashboard() {
       setLoading(false)
 
       await loadFlags(localUser.id)
-
-      try {
-        const rows = await fetchBeneficiaryAid(localUser.id, householdData)
-        setAid(rows)
-      } catch {
-        setAid([])
-      } finally {
-        setAidLoading(false)
-      }
+      await refreshAid(localUser.id, householdData)
     }
     load()
   }, [])
@@ -276,8 +298,10 @@ export default function BeneficiaryDashboard() {
   const hour = new Date().getHours()
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
   const memberSince = household?.created_at
-  const latestAid = aid[0]
-  const totalAid = aid.length
+  const confirmedAid = aid.filter((r) => (r.status || 'confirmed') === 'confirmed')
+  const pendingClaims = aid.filter((r) => r.status === 'pending')
+  const latestAid = confirmedAid[0]
+  const totalAid = confirmedAid.length
 
   function AvatarView({ xl = false }) {
     return household?.avatar_url ? (
@@ -293,9 +317,9 @@ export default function BeneficiaryDashboard() {
 
   const statCards = [
     { label: 'Aid received', value: aidLoading ? '…' : totalAid, icon: 'gift', accent: '#1d5fa8' },
-    { label: 'Last received', value: aidLoading ? '…' : latestAid?.created_at ? fmtDate(latestAid.created_at) : '—', icon: 'clock', accent: '#2f855a', small: true },
+    { label: 'Pending claims', value: aidLoading ? '…' : pendingClaims.length, icon: 'clock', accent: '#b7791f', small: true },
     { label: 'Household members', value: household?.household_size ?? '—', icon: 'users', accent: '#0e7490' },
-    { label: 'Barangay', value: household?.barangay || '—', icon: 'pin', accent: '#b7791f', small: true },
+    { label: 'Barangay', value: household?.barangay || '—', icon: 'pin', accent: '#2f855a', small: true },
   ]
 
   const navItem = (active) =>
@@ -319,6 +343,9 @@ export default function BeneficiaryDashboard() {
           <Link to="/beneficiary/history" className={navItem(false)}>
             <Icon path={icons.history} className="h-4 w-4" /> Aid history
           </Link>
+          <button className={navItem(tab === 'claim')} onClick={() => setTab('claim')}>
+            <Icon path={icons.qr} className="h-4 w-4" /> Record distribution
+          </button>
           <button className={navItem(tab === 'profile')} onClick={() => setTab('profile')}>
             <Icon path={icons.user} className="h-4 w-4" /> My profile
           </button>
@@ -409,7 +436,7 @@ export default function BeneficiaryDashboard() {
                   <div className="flex items-center justify-between gap-3 border-b border-line-soft px-4 py-3 sm:px-5 sm:py-4">
                     <div>
                       <h2 className="text-sm font-bold text-ink">Recent aid</h2>
-                      <p className="text-xs text-faint">The latest items confirmed on your record</p>
+                      <p className="text-xs text-faint">The latest items and claims on your record</p>
                     </div>
                     <Link to="/beneficiary/history" className="shrink-0 text-xs font-bold text-beneficiary hover:underline">
                       View all →
@@ -454,9 +481,14 @@ export default function BeneficiaryDashboard() {
                                 <span>·</span>
                                 <span>{fmtDate(r.created_at)}</span>
                               </div>
+                              {r.serial_number && (
+                                <div className="mt-0.5 font-mono text-[10px] text-faint">{r.serial_number}</div>
+                              )}
                             </div>
                           </div>
-                          <Badge tone="confirmed">Confirmed</Badge>
+                          <Badge tone={r.status === 'pending' ? 'pending' : r.status === 'rejected' ? 'rejected' : 'confirmed'}>
+                            {r.status || 'confirmed'}
+                          </Badge>
                         </div>
                       ))}
                     </div>
@@ -477,6 +509,15 @@ export default function BeneficiaryDashboard() {
                         </span>
                         <Icon path={icons.chevronRight} className="h-3.5 w-3.5 text-faint" />
                       </Link>
+                      <button
+                        onClick={() => setTab('claim')}
+                        className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-2 text-xs font-semibold text-ink transition hover:bg-black/5"
+                      >
+                        <span className="flex items-center gap-2">
+                          <Icon path={icons.qr} className="h-4 w-4 text-beneficiary" /> Record a distribution
+                        </span>
+                        <Icon path={icons.chevronRight} className="h-3.5 w-3.5 text-faint" />
+                      </button>
                       <button
                         onClick={() => setTab('profile')}
                         className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-2 text-xs font-semibold text-ink transition hover:bg-black/5"
@@ -553,8 +594,8 @@ export default function BeneficiaryDashboard() {
                   </div>
                   <p className="text-xs leading-relaxed text-faint">
                     {totalAid > 0
-                      ? `${totalAid} distribution${totalAid === 1 ? '' : 's'} on file, each confirmed with an e-signature.`
-                      : 'Aid you receive will appear here together with the e-signature that confirms it.'}
+                      ? `${totalAid} distribution${totalAid === 1 ? '' : 's'} on file, each matched to a QR claim reference checked by staff.`
+                      : 'Report the aid you receive here — a QR reference is generated for each claim.'}
                   </p>
                   {memberSince && (
                     <div className="mt-3 border-t border-line-soft pt-3 text-xs text-faint">
@@ -580,6 +621,68 @@ export default function BeneficiaryDashboard() {
                   </button>
                 </Card>
               </div>
+              {pendingClaims.length > 0 && (
+                <Card className="mt-4 p-4 sm:p-5">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="text-sm font-bold text-ink">Your pending claim QR</h2>
+                      <p className="text-xs text-faint">Show this to the MSWDO so they can approve your claim.</p>
+                    </div>
+                    <button
+                      onClick={() => setTab('claim')}
+                      className="text-xs font-bold text-beneficiary-dark hover:underline"
+                    >
+                      Record another →
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-4">
+                    {pendingClaims.slice(0, 3).map((r) => (
+                      <div key={r.id} className="rounded-xl border border-line-soft p-2">
+                        <ClaimQr code={r.serial_number} size={104} />
+                        <div className="mt-1 text-center text-[10px] text-faint">{r.item}</div>
+                      </div>
+                    ))}
+                  </div>
+                </Card>
+              )}
+            </>
+          )}
+
+          {/* ───────── Record distribution ───────── */}
+          {tab === 'claim' && (
+            <>
+              {!household && !loading && (
+                <FinishRegistration
+                  userId={userId}
+                  email={email}
+                  onDone={async () => {
+                    const saved = await refreshHousehold()
+                    if (saved) notify('ok', 'Household profile saved. You can now record a claim.')
+                  }}
+                />
+              )}
+              <BeneficiaryClaimForm
+                household={household}
+                userId={userId}
+                onSubmitted={() => refreshAid()}
+              />
+              {pendingClaims.length > 0 && (
+                <Card className="p-4 sm:p-6">
+                  <h2 className="text-sm font-bold text-ink">Your claims</h2>
+                  <p className="mb-3 text-xs text-faint">Pending claims are reviewed by the MSWDO before they become confirmed aid.</p>
+                  <div className="space-y-2">
+                    {pendingClaims.map((r) => (
+                      <div key={r.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line-soft p-3">
+                        <div>
+                          <div className="text-sm font-bold text-ink">{r.item} · {r.quantity} {r.unit || ''}</div>
+                          <div className="font-mono text-[10px] text-faint">{r.serial_number} · {fmtDate(r.created_at)}</div>
+                        </div>
+                        <Badge tone="pending">Pending review</Badge>
+                      </div>
+                    ))}
+                  </div>
+                </Card>
+              )}
             </>
           )}
 
@@ -904,6 +1007,16 @@ export default function BeneficiaryDashboard() {
         </div>
       </main>
 
+      {/* Quick way to file a claim on a phone (same action is in the desktop sidebar). */}
+      {tab !== 'claim' && (
+        <button
+          onClick={() => setTab('claim')}
+          className="no-print fixed bottom-20 right-4 z-30 flex items-center gap-2 rounded-full bg-[#1d5fa8] px-4 py-3 text-xs font-bold text-white shadow-lg transition hover:bg-[#174a85] lg:hidden"
+        >
+          <Icon path={icons.qr} className="h-4 w-4" /> Record claim
+        </button>
+      )}
+
       {/* ── Phone bottom navigation ── */}
       <nav className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white/95 shadow-[0_-2px_10px_rgba(0,0,0,0.06)] backdrop-blur lg:hidden">
         <div className="mx-auto flex max-w-lg items-stretch" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
@@ -1034,5 +1147,77 @@ function BeneficiaryCommentForm({ userId, onSubmitted }) {
       {error && <p className="mt-2 text-xs font-semibold text-red-600">{error}</p>}
       {sent && <p className="mt-2 text-xs font-semibold text-beneficiary-dark">Message sent. The MSWDO will reply here.</p>}
     </form>
+  )
+}
+
+/* Household profile was not created yet — possible when Supabase requires
+   email confirmation, or when an older account has no registry row yet. */
+const BARANGAYS = [
+  'Alae', 'Damilag', 'Dahilayan', 'Dicklum', 'Guilang-guilang', 'Kalugmanan',
+  'Lindaban', 'Lingion', 'Lunocan', 'Maluko', 'Mambatangan', 'Mampayag',
+  'Minsuro', 'San Miguel', 'Sankanan', 'Santiago', 'Sinaad', 'Tankulan',
+  'Ticala', 'Mantibugao', 'Agusan Canyon', 'Sampiano',
+]
+
+function FinishRegistration({ userId, email, onDone }) {
+  const [form, setForm] = useState({
+    lastName: '', firstName: '', middleName: '', barangay: BARANGAYS[0],
+    contactNumber: '', householdSize: '',
+  })
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+
+  async function submit(e) {
+    e.preventDefault()
+    setError('')
+    if (!userId) return
+    setSaving(true)
+    const householdHead = [form.lastName, form.firstName, form.middleName].filter(Boolean).join(', ')
+    const { error: saveError } = await supabase.from('beneficiaries').insert({
+      id: userId,
+      household_head: householdHead,
+      last_name: form.lastName,
+      first_name: form.firstName,
+      middle_name: form.middleName,
+      barangay: form.barangay,
+      contact_number: form.contactNumber,
+      household_size: Number(form.householdSize) || 1,
+    })
+    setSaving(false)
+    if (saveError) {
+      setError(saveError.message || 'Could not save your household profile. Try again.')
+      return
+    }
+    onDone?.()
+  }
+
+  return (
+    <Card className="mt-4 p-4 sm:p-6">
+      <h2 className="text-sm font-bold text-ink">Finish your registration</h2>
+      <p className="mb-4 text-xs text-faint">
+        Your login ({email || 'your email'}) is ready, but your household details are still missing.
+        Fill these in once to file your first claim.
+      </p>
+      <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
+        <input required placeholder="Last name" value={form.lastName}
+          onChange={(e) => setForm({ ...form, lastName: e.target.value })} className="input-base" />
+        <input required placeholder="First name" value={form.firstName}
+          onChange={(e) => setForm({ ...form, firstName: e.target.value })} className="input-base" />
+        <input placeholder="Middle name" value={form.middleName}
+          onChange={(e) => setForm({ ...form, middleName: e.target.value })} className="input-base" />
+        <select value={form.barangay} onChange={(e) => setForm({ ...form, barangay: e.target.value })} className="input-base">
+          {BARANGAYS.map((b) => <option key={b} value={b}>Brgy. {b}</option>)}
+        </select>
+        <input required placeholder="Contact number (09XXXXXXXXX)" value={form.contactNumber}
+          onChange={(e) => setForm({ ...form, contactNumber: e.target.value })} className="input-base" />
+        <input required type="number" min="1" placeholder="Household size" value={form.householdSize}
+          onChange={(e) => setForm({ ...form, householdSize: e.target.value })} className="input-base" />
+        {error && <p className="text-xs font-semibold text-admin sm:col-span-2">{error}</p>}
+        <button type="submit" disabled={saving}
+          className="rounded-lg bg-[#1d5fa8] px-5 py-2.5 text-sm font-bold text-white transition hover:bg-[#174a85] disabled:opacity-60 sm:col-span-2">
+          {saving ? 'Saving…' : 'Save household profile'}
+        </button>
+      </form>
+    </Card>
   )
 }

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import AuthLayout from '../../components/AuthLayout.jsx'
 import Button from '../../components/ui/Button.jsx'
+import PasswordInput from '../../components/ui/PasswordInput.jsx'
 import { supabase } from '../../lib/supabase.js'
 
 const inputClass =
@@ -19,13 +20,30 @@ export default function BeneficiaryLogin() {
     setError('')
     setLoading(true)
 
-    const { error: authError } = await supabase.auth.signInWithPassword({ email, password })
-    setLoading(false)
+    const { data, error: authError } = await supabase.auth.signInWithPassword({ email, password })
 
     if (authError) {
+      setLoading(false)
       setError(authError.message)
       return
     }
+
+    // Keep the portals separate: a donor/admin account should not open a
+    // beneficiary dashboard. A failed role lookup does not block sign-in.
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('role')
+      .eq('id', data.user.id)
+      .maybeSingle()
+
+    if (profile?.role && profile.role !== 'beneficiary') {
+      await supabase.auth.signOut()
+      setLoading(false)
+      setError('This portal is for beneficiary accounts only. Please use your role\'s login page.')
+      return
+    }
+
+    setLoading(false)
     navigate('/beneficiary/dashboard')
   }
 
@@ -33,7 +51,7 @@ export default function BeneficiaryLogin() {
     <AuthLayout
       role="beneficiary"
       title="Beneficiary login"
-      subtitle="View your household's aid history"
+      subtitle="Record your aid with a QR reference"
     >
       <form onSubmit={handleSubmit} className="space-y-3">
         <div>
@@ -50,11 +68,11 @@ export default function BeneficiaryLogin() {
         </div>
         <div>
           <label className="mb-1 block text-xs font-semibold text-muted">Password</label>
-          <input
-            type="password"
+          <PasswordInput
             required
             autoComplete="current-password"
             placeholder="Password"
+            label="Password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             className={inputClass}
@@ -68,8 +86,11 @@ export default function BeneficiaryLogin() {
         </Button>
       </form>
 
-      <p className="mt-4 text-center text-[11px] leading-relaxed text-faint">
-        No account yet? Please ask your barangay office or the MSWDO.
+      <p className="mt-4 text-center text-xs text-muted">
+        No account yet?{' '}
+        <Link to="/beneficiary/register" className="font-bold text-beneficiary-dark hover:underline">
+          Register your household
+        </Link>
       </p>
 
       <Link to="/" className="mt-3 block text-center text-xs text-faint sm:hidden">

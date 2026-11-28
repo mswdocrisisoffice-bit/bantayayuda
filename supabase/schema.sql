@@ -62,17 +62,17 @@ create table donations (
 );
 
 -- ─────────────────────────────────────────────
--- 4. Distributions (aid handed to a household, e-signed)
+-- 4. Distributions (aid claimed by a household, approved by staff)
 -- ─────────────────────────────────────────────
 create table distributions (
   id uuid primary key default gen_random_uuid(),
   household_id uuid references beneficiaries(id),
   household_head text,
+  serial_number text unique,
   donation_id uuid references donations(id),
   item text not null,
   quantity text,
-  signature_path text,
-  status text default 'confirmed',
+  status text default 'pending',
   stock_returned_at timestamptz,
   stock_returned_for uuid,
   archived_at timestamptz,
@@ -236,11 +236,5 @@ $$;
 
 grant execute on function public.public_stats() to anon, authenticated;
 
--- ─────────────────────────────────────────────
--- 6. Storage bucket for e-signatures
--- ─────────────────────────────────────────────
-insert into storage.buckets (id, name, public) values ('signatures', 'signatures', false)
-on conflict (id) do nothing;
-
-create policy "admin manages signatures" on storage.objects
-  for all using (bucket_id = 'signatures' and public.is_admin());
+-- No signature storage is needed: beneficiaries file a claim and receive a QR
+-- code, which staff scan or type when they review the claim.

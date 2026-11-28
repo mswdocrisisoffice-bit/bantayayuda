@@ -17,7 +17,7 @@ function Icon({ path, className = 'h-4 w-4' }) {
    Everything else stays one tap away behind Menu. */
 const MOBILE_NAV = [
   { label: 'Overview', to: '/admin/dashboard', icon: 'overview' },
-  { label: 'Distribute', to: '/admin/distribution', icon: 'distribution' },
+  { label: 'Review', to: '/admin/distribution', icon: 'distribution' },
   { label: 'Registry', to: '/admin/beneficiaries', icon: 'beneficiaries' },
   { label: 'Reports', to: '/admin/reports', icon: 'reports' },
 ]

@@ -46,8 +46,8 @@ const QUICK_START = [
   { label: 'Sign in', hint: 'Staff email and password, then set your PIN.' },
   { label: 'Verify your name', hint: 'Staff profile → Verify my name.' },
   { label: 'Record a donation', hint: 'Donations → Record donation.' },
-  { label: 'Register a family', hint: 'Record distribution → Register new family.' },
-  { label: 'Record the aid', hint: 'Signature, then Confirm distribution.' },
+  { label: 'Guide registration', hint: 'Beneficiary login → Create account.' },
+  { label: 'Approve their claim', hint: 'Review distributions → scan QR → Approve.' },
 ]
 
 const SECTIONS = [
@@ -127,22 +127,22 @@ const SECTIONS = [
   },
   {
     id: 'distribution',
-    title: 'Registering families and recording aid',
+    title: 'Reviewing beneficiary claims',
     icon: 'distribution',
-    summary: 'The main field page: register a household, capture proof, and release the aid.',
+    summary: 'Check each claim’s QR and approve or reject it.',
     steps: [
-      'Open Record distribution and choose a mode: Register new family, Existing beneficiary, or Create pending login.',
-      'For a fast release to a family already in the list, use Quick distribution.',
-      'Use Find record to search for a household that is already registered.',
-      'Fill in the family details, then capture the beneficiary signature and thumbmark.',
-      'Tap Confirm distribution to save the release. Stock is deducted from Inventory automatically.',
-      'Entries that could not be uploaded appear in the waiting list. Tap Try now to retry them.',
+      'Beneficiaries now register themselves and file their own claim in the beneficiary dashboard.',
+      'Open Review distributions and search by claim code or household name, or scan the QR the beneficiary shows you.',
+      'Open the claim to see the item, quantity, and household details.',
+      'Tap Approve to confirm the claim, or Reject if the details are wrong.',
+      'Approved claims appear in the household’s aid history with the same QR code.',
     ],
     tips: [
-      'Create pending login lets you register a household now and let them activate their own account later.',
-      'The offline confirmation hint tells you when an entry is queued instead of saved online.',
+      'A pending claim stays out of confirmed totals until you approve it.',
+      'The QR contains the claim code, so typing the code also works if the camera cannot scan it.',
+      'Claims filed offline appear here once the beneficiary’s device syncs.',
     ],
-    warn: 'An offline entry is not in the online database yet. Confirm the status pill says it was uploaded before you leave the site.',
+    warn: 'Do not approve a claim until the item and quantity match what was actually released.',
   },
   {
     id: 'inventory',
@@ -243,7 +243,7 @@ const SECTIONS = [
     tips: [
       'The page lists where your name is used, so you can check before saving.',
     ],
-    warn: 'Your staff name appears on donations and distributions. Verify it before you record anything official.',
+    warn: 'Your staff name appears on donations and official reports. Verify it before you record anything official.',
   },
   {
     id: 'offline',
@@ -252,7 +252,7 @@ const SECTIONS = [
     summary: 'Keep working without signal and upload once the connection returns.',
     steps: [
       'When there is no signal, the status pill says Offline — entries are saved on this device.',
-      'Keep recording donations and distributions as usual. They are stored in a queue on the device.',
+      'Keep recording donations as usual. Beneficiaries can file claims offline too; both are stored in a queue on the device.',
       'Tap Upload now to sync immediately, or wait — the app retries every 30 seconds.',
       'If an upload fails, the pill shows the failed count and the error. Fix the connection and retry.',
     ],
@@ -489,7 +489,7 @@ export default function AdminManual() {
           <Card className="p-5 text-center">
             <p className="text-sm font-semibold text-ink">No topic matched “{query}”.</p>
             <p className="mt-1 text-xs text-faint">
-              Try a simpler word like archive, donation, distribution, stock, or offline.
+              Try a simpler word like archive, donation, claim, stock, or offline.
             </p>
             <button
               type="button"

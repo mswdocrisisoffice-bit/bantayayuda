@@ -73,16 +73,7 @@ async function insertWithId(table, id, row) {
 }
 
 async function sendDistribution(item) {
-  const { signatureBlob, fileName, row, rowId } = item
-  if (signatureBlob && !item.signatureDone) {
-    const { error } = await supabase.storage
-      .from('signatures')
-      .upload(fileName, signatureBlob, { contentType: 'image/png' })
-    if (error && !/already exists|duplicate/i.test(error.message || '')) {
-      return { error, networkError: isNetworkError(error) }
-    }
-    item.signatureDone = true
-  }
+  const { row, rowId } = item
   return insertWithId('distributions', rowId, row)
 }
 
@@ -124,9 +115,9 @@ function withTimeout(promise, ms = 12000) {
   ])
 }
 
-/** args: { row, signatureBlob, fileName, account }  → { ok } | { queued } | { error } */
-export async function submitDistribution({ row, signatureBlob, fileName, account }) {
-  const item = { type: 'distribution', row, rowId: newId(), signatureBlob, fileName, account: account || null }
+/** args: { row, account }  → { ok } | { queued } | { error } */
+export async function submitDistribution({ row, account }) {
+  const item = { type: 'distribution', row, rowId: newId(), account: account || null }
   if (navigator.onLine) {
     try {
       const r = await withTimeout(sendDistribution(item))

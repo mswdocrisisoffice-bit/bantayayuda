@@ -43,11 +43,11 @@ const STEPS = [
   { icon: 'edit', title: 'Donation recorded', text: 'DSWD/LGU staff log every donation received.' },
   { icon: 'shield', title: 'Verified', text: 'The donor and items are checked before release.' },
   { icon: 'truck', title: 'Distributed', text: 'Goods reach registered households by barangay.' },
-  { icon: 'check', title: 'Confirmed', text: 'Each family e-signs to confirm what they received.' },
+  { icon: 'check', title: 'Confirmed', text: 'Each family gets a QR claim code that staff verify before approval.' },
 ]
 
 const TRUST = [
-  { icon: 'shield', label: 'Every aid e-signed' },
+  { icon: 'shield', label: 'Every claim QR-verified' },
   { icon: 'pin', label: 'All 22 barangays' },
   { icon: 'lock', label: 'Donor privacy protected' },
 ]
