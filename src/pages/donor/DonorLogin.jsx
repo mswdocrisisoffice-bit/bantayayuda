@@ -65,7 +65,7 @@ export default function DonorLogin() {
       email,
       password,
       options: {
-        emailRedirectTo: window.location.origin,
+        emailRedirectTo: `${window.location.origin}/donor/dashboard`,
         data: {
           role: 'donor',
           full_name: fullName,

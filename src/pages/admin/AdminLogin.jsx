@@ -70,6 +70,7 @@ export default function AdminLogin() {
       email,
       password,
       options: {
+        emailRedirectTo: `${window.location.origin}/admin/dashboard`,
         data: {
           role: 'admin',
           full_name: fullName.trim(),
