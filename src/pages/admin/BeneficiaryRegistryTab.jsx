@@ -561,7 +561,7 @@ export default function BeneficiaryRegistryTab() {
         .order('household_head'),
       supabase
         .from('profiles')
-        .select('id, email, full_name, role, created_at')
+        .select('id, email, full_name, username, role, created_at')
         .eq('role', 'beneficiary'),
       supabase.rpc('beneficiary_account_activity'),
     ])
@@ -578,6 +578,7 @@ export default function BeneficiaryRegistryTab() {
         id: p.id,
         household_head: p.full_name || p.email || 'Pending registration',
         email: p.email,
+        username: p.username || null,
         barangay: '',
         contact_number: '',
         permanent_address: '',
@@ -679,7 +680,7 @@ export default function BeneficiaryRegistryTab() {
       .filter(
         (h) =>
           !q ||
-          [h.household_head, h.email, h.barangay, h.contact_number, h.permanent_address]
+          [h.household_head, h.username, h.email, h.barangay, h.contact_number, h.permanent_address]
             .filter(Boolean)
             .some((v) => String(v).toLowerCase().includes(q))
       )
@@ -838,6 +839,9 @@ export default function BeneficiaryRegistryTab() {
                     <div className="text-sm font-bold leading-snug text-ink [overflow-wrap:anywhere]">
                       {tidy(h.household_head) || 'Unnamed household'}
                     </div>
+                    {h.username && (
+                      <div className="text-[11px] font-semibold text-beneficiary-dark">@{h.username}</div>
+                    )}
                     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-faint">
                       <span className="inline-flex items-center gap-1">
                         <Icon path={icons.pin} className="h-3 w-3" />

@@ -105,6 +105,7 @@ export default function BeneficiaryDashboard() {
   const [household, setHousehold] = useState(null)
   const [userId, setUserId] = useState(null)
   const [email, setEmail] = useState('')
+  const [signupUsername, setSignupUsername] = useState('')
   const [lastSignIn, setLastSignIn] = useState(null)
   const [aid, setAid] = useState([])
   const [aidLoading, setAidLoading] = useState(true)
@@ -170,6 +171,7 @@ export default function BeneficiaryDashboard() {
       }
       setUserId(localUser.id)
       setEmail(localUser.email || '')
+      setSignupUsername(localUser.user_metadata?.username || '')
       setLastSignIn(localUser.last_sign_in_at || null)
 
       const { data: householdData } = await supabase
@@ -294,7 +296,7 @@ export default function BeneficiaryDashboard() {
     notify('ok', 'Photo updated.')
   }
 
-  const displayName = household?.username || household?.household_head || 'My household'
+  const displayName = household?.username || signupUsername || household?.household_head || 'My household'
   const hour = new Date().getHours()
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
   const memberSince = household?.created_at
@@ -655,6 +657,7 @@ export default function BeneficiaryDashboard() {
                 <FinishRegistration
                   userId={userId}
                   email={email}
+                  username={signupUsername}
                   onDone={async () => {
                     const saved = await refreshHousehold()
                     if (saved) notify('ok', 'Household profile saved. You can now record a claim.')
@@ -1159,8 +1162,9 @@ const BARANGAYS = [
   'Ticala', 'Mantibugao', 'Agusan Canyon', 'Sampiano',
 ]
 
-function FinishRegistration({ userId, email, onDone }) {
+function FinishRegistration({ userId, email, username, onDone }) {
   const [form, setForm] = useState({
+    username: username || '',
     lastName: '', firstName: '', middleName: '', barangay: BARANGAYS[0],
     contactNumber: '', householdSize: '',
   })
@@ -1181,6 +1185,7 @@ function FinishRegistration({ userId, email, onDone }) {
       middle_name: form.middleName,
       barangay: form.barangay,
       contact_number: form.contactNumber,
+      username: form.username.trim() || username || null,
       household_size: Number(form.householdSize) || 1,
     })
     setSaving(false)
@@ -1199,6 +1204,8 @@ function FinishRegistration({ userId, email, onDone }) {
         Fill these in once to file your first claim.
       </p>
       <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
+        <input placeholder="Username (shown on your dashboard)" value={form.username}
+          onChange={(e) => setForm({ ...form, username: e.target.value })} className="input-base" />
         <input required placeholder="Last name" value={form.lastName}
           onChange={(e) => setForm({ ...form, lastName: e.target.value })} className="input-base" />
         <input required placeholder="First name" value={form.firstName}

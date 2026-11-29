@@ -38,6 +38,7 @@ export default function BeneficiaryRegister() {
     permanentAddress: '',
     householdSize: '',
     contactNumber: '',
+    username: '',
     email: '',
     password: '',
     confirmPassword: '',
@@ -83,6 +84,10 @@ export default function BeneficiaryRegister() {
       setError('Passwords do not match. Check both password fields.')
       return
     }
+    if (form.username.trim() && form.username.trim().length < 3) {
+      setError('Username must be at least 3 characters.')
+      return
+    }
 
     setLoading(true)
 
@@ -91,7 +96,7 @@ export default function BeneficiaryRegister() {
       password: form.password,
       options: {
         emailRedirectTo: `${window.location.origin}/beneficiary/dashboard`,
-        data: { role: 'beneficiary' },
+        data: { role: 'beneficiary', username: form.username.trim() || null },
       },
     })
 
@@ -130,6 +135,7 @@ export default function BeneficiaryRegister() {
       permanent_address: form.permanentAddress,
       household_size: Number(form.householdSize),
       contact_number: form.contactNumber,
+      username: form.username.trim() || null,
       is_4ps_beneficiary: form.is4Ps,
       family_members: familyMembers.filter((m) => m.name.trim() !== ''),
     })
@@ -255,6 +261,13 @@ export default function BeneficiaryRegister() {
               <Icon path={icons.lock} className="h-4 w-4" />
               Account
             </div>
+            <input
+              placeholder="Username (shown on your dashboard)"
+              value={form.username}
+              onChange={(e) => update('username', e.target.value)}
+              maxLength={30}
+              className={inputClass}
+            />
             <input
               required
               type="email"

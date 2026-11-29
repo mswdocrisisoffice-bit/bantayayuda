@@ -8,6 +8,7 @@ create table profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   email text,
   full_name text,
+  username text,
   role text not null check (role in ('donor', 'admin', 'beneficiary')),
   created_at timestamptz default now()
 );
@@ -16,12 +17,13 @@ create table profiles (
 create function public.handle_new_user()
 returns trigger as $$
 begin
-  insert into public.profiles (id, email, full_name, role)
+  insert into public.profiles (id, email, full_name, role, username)
   values (
     new.id,
     new.email,
     new.raw_user_meta_data->>'full_name',
-    coalesce(new.raw_user_meta_data->>'role', 'donor')
+    coalesce(new.raw_user_meta_data->>'role', 'donor'),
+    nullif(btrim(coalesce(new.raw_user_meta_data->>'username', '')), '')
   );
   return new;
 end;
@@ -40,6 +42,7 @@ create table beneficiaries (
   barangay text not null,
   household_size int not null,
   contact_number text,
+  username text,
   status text not null default 'active',
   archived_at timestamptz,
   created_at timestamptz default now()
