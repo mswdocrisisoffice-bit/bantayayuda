@@ -109,3 +109,47 @@ export async function checkPortalRole(requiredRole) {
   // online check will verify it. Data access stays protected by RLS.
   return { ok: true, user, role: null, unverified: true }
 }
+
+/**
+ * A confirmation link clicked on another device cannot move a session into
+ * this browser. Keep trying the password sign-in with the credentials the
+ * user just typed, so this page continues automatically once the email is
+ * confirmed anywhere. Returns a cancel function; the caller must call it on
+ * unmount or after a successful sign-in.
+ */
+export function watchEmailConfirmation({
+  email,
+  password,
+  role,
+  onSignedIn,
+  intervalMs = 10000,
+  timeoutMs = 5 * 60 * 1000,
+}) {
+  let active = true
+  let timer = null
+  const startedAt = Date.now()
+
+  async function attempt() {
+    if (!active || !email || !password) return
+    const { user, error } = await signInToPortal({ email, password, role })
+    if (!active) return
+
+    if (!error && user) {
+      stop()
+      onSignedIn?.(user)
+      return
+    }
+
+    if (Date.now() - startedAt >= timeoutMs) stop()
+  }
+
+  function stop() {
+    active = false
+    if (timer) clearInterval(timer)
+    timer = null
+  }
+
+  attempt()
+  timer = setInterval(attempt, intervalMs)
+  return stop
+}

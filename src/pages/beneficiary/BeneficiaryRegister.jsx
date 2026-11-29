@@ -1,10 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import Card from '../../components/ui/Card.jsx'
 import Button from '../../components/ui/Button.jsx'
 import PasswordInput from '../../components/ui/PasswordInput.jsx'
 import { supabase } from '../../lib/supabase.js'
-import { rememberRole } from '../../lib/portalRole.js'
+import { rememberRole, watchEmailConfirmation } from '../../lib/portalRole.js'
 
 function Icon({ path, className = 'h-4 w-4' }) {
   return (
@@ -47,7 +47,10 @@ export default function BeneficiaryRegister() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [loading, setLoading] = useState(false)
+  const stopWatching = useRef(null)
   const navigate = useNavigate()
+
+  useEffect(() => () => stopWatching.current?.(), [])
 
   function update(field, value) {
     setForm((f) => ({ ...f, [field]: value }))
@@ -67,6 +70,8 @@ export default function BeneficiaryRegister() {
 
   async function handleSubmit(e) {
     e.preventDefault()
+    stopWatching.current?.()
+    stopWatching.current = null
     setError('')
     setNotice('')
 
@@ -103,7 +108,13 @@ export default function BeneficiaryRegister() {
     // dashboard's "Finish registration" step take care of it.
     if (!data?.session) {
       setLoading(false)
-      setNotice('Account created. Check your email and click the confirmation link to finish your household profile.')
+      setNotice('Account created. Check your email and click the confirmation link — this page will continue automatically once it is confirmed.')
+      stopWatching.current = watchEmailConfirmation({
+        email: form.email,
+        password: form.password,
+        role: 'beneficiary',
+        onSignedIn: () => navigate('/beneficiary/dashboard'),
+      })
       return
     }
 

@@ -1,10 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import AuthLayout from '../../components/AuthLayout.jsx'
 import Button from '../../components/ui/Button.jsx'
 import PasswordInput from '../../components/ui/PasswordInput.jsx'
 import { supabase } from '../../lib/supabase.js'
-import { forgetRole, rememberRole, signInToPortal } from '../../lib/portalRole.js'
+import { forgetRole, rememberRole, signInToPortal, watchEmailConfirmation } from '../../lib/portalRole.js'
 
 const inputClass =
   'w-full rounded-lg border border-line bg-white px-4 py-3 text-sm outline-none transition focus:border-admin focus:ring-2 focus:ring-admin/15'
@@ -19,10 +19,15 @@ export default function AdminLogin() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [loading, setLoading] = useState(false)
+  const stopWatching = useRef(null)
   const navigate = useNavigate()
+
+  useEffect(() => () => stopWatching.current?.(), [])
 
   async function handleSubmit(e) {
     e.preventDefault()
+    stopWatching.current?.()
+    stopWatching.current = null
     setError('')
     setNotice('')
     setLoading(true)
@@ -108,7 +113,13 @@ export default function AdminLogin() {
 
     setLoading(false)
     if (!data?.session) {
-      setNotice('Account created. Check your email to confirm it, then log in here.')
+      setNotice('Account created. Check your email and click the confirmation link — this page will continue automatically once it is confirmed.')
+      stopWatching.current = watchEmailConfirmation({
+        email,
+        password,
+        role: 'admin',
+        onSignedIn: () => navigate('/admin/dashboard'),
+      })
       return
     }
     navigate('/admin/dashboard')
@@ -204,6 +215,8 @@ export default function AdminLogin() {
       <button
         type="button"
         onClick={() => {
+          stopWatching.current?.()
+          stopWatching.current = null
           setIsRegister((v) => !v)
           setError('')
           setNotice('')

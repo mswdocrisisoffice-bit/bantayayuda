@@ -1,11 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import AuthLayout from '../../components/AuthLayout.jsx'
 import Button from '../../components/ui/Button.jsx'
 import PasswordInput from '../../components/ui/PasswordInput.jsx'
 import { AVATAR_PRESETS, PresetAvatarIcon } from '../../components/ui/AvatarPresets.jsx'
 import { supabase } from '../../lib/supabase.js'
-import { rememberRole, signInToPortal } from '../../lib/portalRole.js'
+import { rememberRole, signInToPortal, watchEmailConfirmation } from '../../lib/portalRole.js'
 
 const inputClass =
   'w-full rounded-lg border border-line bg-white px-4 py-3 text-sm outline-none transition focus:border-donor focus:ring-2 focus:ring-donor/15'
@@ -24,7 +24,10 @@ export default function DonorLogin() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [loading, setLoading] = useState(false)
+  const stopWatching = useRef(null)
   const navigate = useNavigate()
+
+  useEffect(() => () => stopWatching.current?.(), [])
 
   function handleFileChange(e) {
     const file = e.target.files?.[0]
@@ -35,6 +38,8 @@ export default function DonorLogin() {
 
   async function handleSubmit(e) {
     e.preventDefault()
+    stopWatching.current?.()
+    stopWatching.current = null
     setError('')
     setNotice('')
     setLoading(true)
@@ -86,7 +91,13 @@ export default function DonorLogin() {
     // confirms the email and signs in — same as the admin/beneficiary portals.
     if (!data?.session) {
       setLoading(false)
-      setNotice('Account created. Check your email to confirm it, then log in here.')
+      setNotice('Account created. Check your email and click the confirmation link — this page will continue automatically once it is confirmed.')
+      stopWatching.current = watchEmailConfirmation({
+        email,
+        password,
+        role: 'donor',
+        onSignedIn: () => navigate('/donor/dashboard'),
+      })
       return
     }
 
@@ -220,7 +231,7 @@ export default function DonorLogin() {
         </Button>
       </form>
 
-      <button onClick={() => { setIsRegister((v) => !v); setError(''); setNotice('') }} className="mt-4 w-full text-center text-sm font-semibold text-donor-dark hover:underline">
+      <button onClick={() => { stopWatching.current?.(); stopWatching.current = null; setIsRegister((v) => !v); setError(''); setNotice('') }} className="mt-4 w-full text-center text-sm font-semibold text-donor-dark hover:underline">
         {isRegister ? 'Already have an account? Log in' : "Don't have an account? Register"}
       </button>
 
