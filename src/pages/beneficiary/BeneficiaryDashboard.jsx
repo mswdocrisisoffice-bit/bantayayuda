@@ -219,6 +219,15 @@ export default function BeneficiaryDashboard() {
     if (altPhone && !altName) return notify('err', 'Enter the name of your emergency contact.')
 
     setSaving(true)
+
+    // Save the display name in the auth user metadata as well. This needs no
+    // database column, so the dashboard shows it even before the Supabase
+    // migration is applied. RLS still protects all household data.
+    const { error: metaError } = await supabase.auth.updateUser({
+      data: { username: username || null },
+    })
+    if (!metaError) setSignupUsername(username)
+
     let usernameSkipped = false
     const baseFields = {
       username: username || null,
@@ -279,12 +288,13 @@ export default function BeneficiaryDashboard() {
 
     if (error) return notify('err', 'Could not save changes. Try again.')
     setHousehold(data)
-    fillForm(data)
+    if (data) fillForm(data)
+    else setForm((f) => ({ ...f, username }))
     if (usernameSkipped) setForm((f) => ({ ...f, username }))
     notify(
       usernameSkipped ? 'err' : 'ok',
       usernameSkipped
-        ? 'Other details saved. Username needs the Supabase update first.'
+        ? 'Saved. Your username is now shown on the dashboard.'
         : 'Profile updated.'
     )
   }
@@ -680,7 +690,8 @@ export default function BeneficiaryDashboard() {
                   userId={userId}
                   email={email}
                   username={signupUsername}
-                  onDone={async () => {
+                  onDone={async (savedUsername) => {
+                    if (savedUsername) setSignupUsername(savedUsername)
                     const saved = await refreshHousehold()
                     if (saved) notify('ok', 'Household profile saved. You can now record a claim.')
                   }}
@@ -1198,8 +1209,9 @@ function FinishRegistration({ userId, email, username, onDone }) {
     setError('')
     if (!userId) return
     setSaving(true)
+    const chosenUsername = (form.username.trim() || username || '').trim()
     const householdHead = [form.lastName, form.firstName, form.middleName].filter(Boolean).join(', ')
-    const { error: saveError } = await supabase.from('beneficiaries').insert({
+    const row = {
       id: userId,
       household_head: householdHead,
       last_name: form.lastName,
@@ -1207,15 +1219,29 @@ function FinishRegistration({ userId, email, username, onDone }) {
       middle_name: form.middleName,
       barangay: form.barangay,
       contact_number: form.contactNumber,
-      username: form.username.trim() || username || null,
       household_size: Number(form.householdSize) || 1,
-    })
+    }
+
+    let { error: saveError } = await supabase
+      .from('beneficiaries')
+      .insert({ ...row, username: chosenUsername || null })
+
+    // Column not added in Supabase yet — still allow the household to finish.
+    if (saveError?.code === '42703') {
+      ;({ error: saveError } = await supabase.from('beneficiaries').insert(row))
+    }
+
+    // This needs no database column, so the username shows on the dashboard.
+    if (chosenUsername) {
+      await supabase.auth.updateUser({ data: { username: chosenUsername } })
+    }
+
     setSaving(false)
     if (saveError) {
       setError(saveError.message || 'Could not save your household profile. Try again.')
       return
     }
-    onDone?.()
+    onDone?.(chosenUsername)
   }
 
   return (

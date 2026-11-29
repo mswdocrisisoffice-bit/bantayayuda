@@ -125,7 +125,7 @@ export default function BeneficiaryRegister() {
 
     const householdHead = [form.lastName, form.firstName, form.middleName].filter(Boolean).join(', ')
 
-    const { error: dbError } = await supabase.from('beneficiaries').insert({
+    const row = {
       id: data.user.id,
       household_head: householdHead,
       last_name: form.lastName,
@@ -135,10 +135,19 @@ export default function BeneficiaryRegister() {
       permanent_address: form.permanentAddress,
       household_size: Number(form.householdSize),
       contact_number: form.contactNumber,
-      username: form.username.trim() || null,
       is_4ps_beneficiary: form.is4Ps,
       family_members: familyMembers.filter((m) => m.name.trim() !== ''),
-    })
+    }
+
+    let { error: dbError } = await supabase
+      .from('beneficiaries')
+      .insert({ ...row, username: form.username.trim() || null })
+
+    // Column not added in Supabase yet — the signup metadata still keeps the
+    // username, so retry without the database column.
+    if (dbError?.code === '42703') {
+      ;({ error: dbError } = await supabase.from('beneficiaries').insert(row))
+    }
 
     setLoading(false)
 
