@@ -219,6 +219,7 @@ export default function BeneficiaryDashboard() {
     if (altPhone && !altName) return notify('err', 'Enter the name of your emergency contact.')
 
     setSaving(true)
+    let usernameSkipped = false
     const baseFields = {
       username: username || null,
       alt_contact_name: altName || null,
@@ -259,12 +260,33 @@ export default function BeneficiaryDashboard() {
         .maybeSingle())
     }
 
+    // The username column comes from a Supabase migration. If it has not been
+    // applied yet, still let the household save their other details.
+    if (error?.code === '42703') {
+      ;({ data, error } = await supabase
+        .from('beneficiaries')
+        .update({
+          contact_number: phone || null,
+          permanent_address: address || null,
+        })
+        .eq('id', userId)
+        .select()
+        .maybeSingle())
+      if (!error) usernameSkipped = true
+    }
+
     setSaving(false)
 
     if (error) return notify('err', 'Could not save changes. Try again.')
     setHousehold(data)
     fillForm(data)
-    notify('ok', 'Profile updated.')
+    if (usernameSkipped) setForm((f) => ({ ...f, username }))
+    notify(
+      usernameSkipped ? 'err' : 'ok',
+      usernameSkipped
+        ? 'Other details saved. Username needs the Supabase update first.'
+        : 'Profile updated.'
+    )
   }
 
   async function handleAvatar(e) {
