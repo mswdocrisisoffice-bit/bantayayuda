@@ -22,6 +22,7 @@ export default function DonorLogin() {
   const [avatarFile, setAvatarFile] = useState(null)
   const [avatarPreview, setAvatarPreview] = useState('')
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
   const [loading, setLoading] = useState(false)
   const navigate = useNavigate()
 
@@ -35,6 +36,7 @@ export default function DonorLogin() {
   async function handleSubmit(e) {
     e.preventDefault()
     setError('')
+    setNotice('')
     setLoading(true)
 
     if (!isRegister) {
@@ -63,6 +65,7 @@ export default function DonorLogin() {
       email,
       password,
       options: {
+        emailRedirectTo: window.location.origin,
         data: {
           role: 'donor',
           full_name: fullName,
@@ -78,15 +81,26 @@ export default function DonorLogin() {
       return
     }
 
+    // When email confirmation is on, Supabase creates the user but returns no
+    // session yet. Do not let the browser into the dashboard until the donor
+    // confirms the email and signs in — same as the admin/beneficiary portals.
+    if (!data?.session) {
+      setLoading(false)
+      setNotice('Account created. Check your email to confirm it, then log in here.')
+      return
+    }
+
     const userId = data?.user?.id
-    if (userId) rememberRole(userId, 'donor')
-    if (userId && avatarMode === 'upload' && avatarFile) {
-      const ext = avatarFile.name.split('.').pop()
-      const path = `${userId}/avatar.${ext}`
-      const { error: uploadError } = await supabase.storage.from('avatars').upload(path, avatarFile, { upsert: true })
-      if (!uploadError) {
-        const { data: publicUrlData } = supabase.storage.from('avatars').getPublicUrl(path)
-        await supabase.from('profiles').update({ avatar_url: publicUrlData.publicUrl }).eq('id', userId)
+    if (userId) {
+      rememberRole(userId, 'donor')
+      if (avatarMode === 'upload' && avatarFile) {
+        const ext = avatarFile.name.split('.').pop()
+        const path = `${userId}/avatar.${ext}`
+        const { error: uploadError } = await supabase.storage.from('avatars').upload(path, avatarFile, { upsert: true })
+        if (!uploadError) {
+          const { data: publicUrlData } = supabase.storage.from('avatars').getPublicUrl(path)
+          await supabase.from('profiles').update({ avatar_url: publicUrlData.publicUrl }).eq('id', userId)
+        }
       }
     }
 
@@ -200,12 +214,13 @@ export default function DonorLogin() {
           </>
         )}
         {error && <p className="rounded-lg bg-admin-light px-3 py-2 text-xs font-semibold text-admin-dark">{error}</p>}
+        {notice && <p className="rounded-lg bg-beneficiary-light px-3 py-2 text-xs font-semibold text-beneficiary-dark">{notice}</p>}
         <Button type="submit" variant="donor" disabled={loading}>
           {loading ? 'Please wait…' : isRegister ? 'Create account' : 'Log in to my account'}
         </Button>
       </form>
 
-      <button onClick={() => setIsRegister((v) => !v)} className="mt-4 w-full text-center text-sm font-semibold text-donor-dark hover:underline">
+      <button onClick={() => { setIsRegister((v) => !v); setError(''); setNotice('') }} className="mt-4 w-full text-center text-sm font-semibold text-donor-dark hover:underline">
         {isRegister ? 'Already have an account? Log in' : "Don't have an account? Register"}
       </button>
 
