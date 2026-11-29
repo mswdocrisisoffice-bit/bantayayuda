@@ -84,7 +84,10 @@ export default function BeneficiaryRegister() {
     const { data, error: authError } = await supabase.auth.signUp({
       email: form.email,
       password: form.password,
-      options: { data: { role: 'beneficiary' } },
+      options: {
+        emailRedirectTo: `${window.location.origin}/beneficiary/dashboard`,
+        data: { role: 'beneficiary' },
+      },
     })
 
     if (authError) {
@@ -100,7 +103,7 @@ export default function BeneficiaryRegister() {
     // dashboard's "Finish registration" step take care of it.
     if (!data?.session) {
       setLoading(false)
-      setNotice('Account created. Check your email to confirm it, then log in to finish your household profile.')
+      setNotice('Account created. Check your email and click the confirmation link to finish your household profile.')
       return
     }
 
