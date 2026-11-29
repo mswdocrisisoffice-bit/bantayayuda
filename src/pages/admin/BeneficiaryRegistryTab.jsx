@@ -530,6 +530,7 @@ function ArchiveHouseholdModal({ household, onClose, onArchived }) {
 
 const FILTER_CHIPS = [
   { key: 'all', label: 'All' },
+  { key: 'pending', label: 'Pending profile' },
   { key: 'eligible', label: 'Eligible' },
   { key: 'active', label: 'Active 7 days' },
   { key: 'inactive', label: 'Inactive 30+ days' },
@@ -552,15 +553,43 @@ export default function BeneficiaryRegistryTab() {
 
   async function load(showSpinner = false) {
     if (showSpinner) setLoading(true)
-    const [householdsRes, activityRes] = await Promise.all([
+    const [householdsRes, profilesRes, activityRes] = await Promise.all([
       supabase
         .from('beneficiaries')
         .select('*')
         .neq('status', 'archived')
         .order('household_head'),
+      supabase
+        .from('profiles')
+        .select('id, email, full_name, role, created_at')
+        .eq('role', 'beneficiary'),
       supabase.rpc('beneficiary_account_activity'),
     ])
-    setHouseholds(householdsRes.data || [])
+
+    const householdRows = householdsRes.data || []
+    const householdIds = new Set(householdRows.map((h) => h.id))
+
+    // A confirmed beneficiary account can exist before its household profile
+    // is saved. Show those registrations too, so staff can see everyone who
+    // signed up instead of only completed household records.
+    const pendingRows = (profilesRes.data || [])
+      .filter((p) => !householdIds.has(p.id))
+      .map((p) => ({
+        id: p.id,
+        household_head: p.full_name || p.email || 'Pending registration',
+        email: p.email,
+        barangay: '',
+        contact_number: '',
+        permanent_address: '',
+        household_size: 0,
+        is_4ps_beneficiary: false,
+        family_members: [],
+        status: 'pending-profile',
+        profile_incomplete: true,
+        created_at: p.created_at,
+      }))
+
+    setHouseholds([...householdRows, ...pendingRows])
     setActivity(
       Object.fromEntries(
         (activityRes.data || []).map((row) => [row.id, row])
@@ -623,6 +652,7 @@ export default function BeneficiaryRegistryTab() {
   const counts = useMemo(
     () => ({
       all: households.length,
+      pending: households.filter((h) => h.profile_incomplete).length,
       eligible: households.filter((h) => !h.last_aid_within_30_days).length,
       active: households.filter((h) => daysSinceLogin(h) <= 7).length,
       inactive: households.filter((h) => daysSinceLogin(h) >= 30).length,
@@ -637,6 +667,7 @@ export default function BeneficiaryRegistryTab() {
     const q = search.trim().toLowerCase()
     return households
       .filter((h) => {
+        if (filter === 'pending') return !!h.profile_incomplete
         if (filter === 'eligible') return !h.last_aid_within_30_days
         if (filter === 'active') return daysSinceLogin(h) <= 7
         if (filter === 'inactive') return daysSinceLogin(h) >= 30
@@ -648,7 +679,7 @@ export default function BeneficiaryRegistryTab() {
       .filter(
         (h) =>
           !q ||
-          [h.household_head, h.barangay, h.contact_number, h.permanent_address]
+          [h.household_head, h.email, h.barangay, h.contact_number, h.permanent_address]
             .filter(Boolean)
             .some((v) => String(v).toLowerCase().includes(q))
       )
@@ -833,6 +864,11 @@ export default function BeneficiaryRegistryTab() {
                       >
                         {act.label}
                       </span>
+                      {h.profile_incomplete && (
+                        <span className="rounded-full bg-warn-bg px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-warn-text">
+                          Pending profile
+                        </span>
+                      )}
                       {h.is_4ps_beneficiary && (
                         <span className="rounded-full bg-donor-light px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-donor-dark">
                           4Ps
@@ -914,25 +950,32 @@ export default function BeneficiaryRegistryTab() {
                     )}
                   </div>
 
-                  <div className="mt-4 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-                    <button
-                      onClick={() => setEditingId(h.id)}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-white px-3.5 py-2 text-[11px] font-bold text-ink shadow-sm hover:bg-line-soft"
-                    >
-                      <Icon path={icons.edit} className="h-3.5 w-3.5" />
-                      Edit
-                    </button>
-                    <button
-                      onClick={() => {
-                        setNotice('')
-                        setArchiveTarget(h)
-                      }}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-admin px-3.5 py-2 text-[11px] font-bold text-white hover:bg-admin-dark"
-                    >
-                      <Icon path={icons.archive} className="h-3.5 w-3.5" />
-                      Archive
-                    </button>
-                  </div>
+                  {h.profile_incomplete ? (
+                    <p className="mt-4 rounded-lg bg-warn-bg px-3 py-2 text-[11px] font-semibold text-warn-text">
+                      This account is registered ({h.email || 'email not on file'}) but has not saved
+                      household details yet. Ask them to finish registration in the beneficiary app.
+                    </p>
+                  ) : (
+                    <div className="mt-4 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+                      <button
+                        onClick={() => setEditingId(h.id)}
+                        className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-white px-3.5 py-2 text-[11px] font-bold text-ink shadow-sm hover:bg-line-soft"
+                      >
+                        <Icon path={icons.edit} className="h-3.5 w-3.5" />
+                        Edit
+                      </button>
+                      <button
+                        onClick={() => {
+                          setNotice('')
+                          setArchiveTarget(h)
+                        }}
+                        className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-admin px-3.5 py-2 text-[11px] font-bold text-white hover:bg-admin-dark"
+                      >
+                        <Icon path={icons.archive} className="h-3.5 w-3.5" />
+                        Archive
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
