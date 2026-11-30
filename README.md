@@ -125,8 +125,11 @@ supabase/schema.sql              # full DB schema + RLS policies
   source, and the QR appears in the household's **My aid & QR** tab right away.
   No e-signature step.
 - **Batch Management** (admin only) is the only place to assign aid to multiple
-  households. It plans a distribution event with confirmed donations, verified
-  households, a date and a barangay, then creates one QR per household per item.
+  households. It plans a distribution event with confirmed donations, a date and
+  a barangay, then lists the registered beneficiary accounts in that barangay
+  (with their barangay shown) and creates one QR per household per item.
+  Unverified accounts can be selected and are verified automatically; accounts
+  with unreleased aid or another active batch are shown as disabled.
   Staff scan them in Release aid and move the batch through Pending → Ongoing
   → Completed. Active batches reject a donation or household that is already
   planned elsewhere, and quantities are checked against both the donation

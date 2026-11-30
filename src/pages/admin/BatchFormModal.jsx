@@ -20,8 +20,21 @@ const inputClass =
 
 const norm = (value) => String(value || '').trim().toLowerCase().replace(/\s+/g, ' ')
 
+const displayName = (h) =>
+  h?.household_head ||
+  [h?.first_name, h?.last_name].filter(Boolean).join(' ') ||
+  'Unnamed household'
+
+function loadErrorMessage(message) {
+  const text = String(message || '')
+  if (/batches|batch_|batch_id|verification_status|permission denied|is_admin/i.test(text)) {
+    return `One-time database setup needed. Run 20261201_verified_assigned_aid.sql and ${MIGRATION} in the Supabase SQL Editor, then try again. (${text})`
+  }
+  return `Could not load donations or households: ${text}`
+}
+
 function migrationError(message) {
-  return /relation .*batches|relation .*batch_|column .*batch_id|function is_admin|permission denied/i.test(String(message || ''))
+  return /relation .*batches|relation .*batch_|column .*batch_id|function is_admin|verify_household|permission denied/i.test(String(message || ''))
     ? `One-time database setup needed. Run ${MIGRATION} in the Supabase SQL Editor, then try again.`
     : message || 'Could not save the batch. Check your connection and try again.'
 }
@@ -53,7 +66,7 @@ export default function BatchFormModal({ onClose, onCreated }) {
   const [form, setForm] = useState({
     name: '',
     batchNumber: suggestedNumber(),
-    barangay: BARANGAYS[0],
+    barangay: '',
     date: new Date().toISOString().slice(0, 10),
     status: 'pending',
     notes: '',
@@ -65,6 +78,7 @@ export default function BatchFormModal({ onClose, onCreated }) {
   const [quantities, setQuantities] = useState({})
   const [selectedHouseholds, setSelectedHouseholds] = useState(() => new Set())
   const [search, setSearch] = useState('')
+  const [householdBarangay, setHouseholdBarangay] = useState('')
   const [adminId, setAdminId] = useState(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -83,8 +97,7 @@ export default function BatchFormModal({ onClose, onCreated }) {
           .order('created_at', { ascending: false }),
         supabase
           .from('beneficiaries')
-          .select('id, household_head, last_name, first_name, middle_name, barangay, contact_number, permanent_address, address, phone, family_members, is_4ps_beneficiary, verification_status')
-          .eq('verification_status', 'verified')
+          .select('id, household_head, last_name, first_name, middle_name, barangay, household_size, contact_number, permanent_address, address, phone, family_members, is_4ps_beneficiary, verification_status')
           .neq('status', 'archived')
           .order('household_head'),
         supabase.from('inventory').select('item, quantity_on_hand, unit'),
@@ -99,6 +112,16 @@ export default function BatchFormModal({ onClose, onCreated }) {
           .is('archived_at', null),
       ])
       if (!alive) return
+
+      const failed = [
+        donRes.error, hhRes.error, invRes.error, batchesRes.error,
+        bdRes.error, bbRes.error, distRes.error,
+      ].find(Boolean)
+      if (failed) {
+        setError(loadErrorMessage(failed.message))
+        setLoading(false)
+        return
+      }
 
       const activeBatches = new Set((batchesRes.data || []).map((b) => b.id))
       const usedDonations = new Set(
@@ -115,8 +138,17 @@ export default function BatchFormModal({ onClose, onCreated }) {
 
       setAdminId(user?.id || null)
       setDonations((donRes.data || []).filter((d) => !usedDonations.has(d.id)))
+      // Registered accounts stay visible even when still unverified. Mark the
+      // ones that cannot be planned so staff can see why instead of guessing.
       setHouseholds(
-        (hhRes.data || []).filter((h) => !usedHouseholds.has(h.id) && !holdingAid.has(h.id))
+        (hhRes.data || []).map((h) => ({
+          ...h,
+          unavailableReason: usedHouseholds.has(h.id)
+            ? 'In another active batch'
+            : holdingAid.has(h.id)
+              ? 'Has unreleased aid'
+              : '',
+        }))
       )
       setInventory(invRes.data || [])
       setLoading(false)
@@ -135,15 +167,27 @@ export default function BatchFormModal({ onClose, onCreated }) {
 
   function update(field, value) {
     setForm((f) => ({ ...f, [field]: value }))
+    // Picking a barangay at the top narrows the household list to that barangay.
+    if (field === 'barangay') setHouseholdBarangay(value)
   }
+
+  const barangayOptions = useMemo(
+    () => [...new Set([...BARANGAYS, ...households.map((h) => h.barangay).filter(Boolean)])],
+    [households]
+  )
 
   const filteredHouseholds = useMemo(() => {
     const term = norm(search)
-    if (!term) return households
-    return households.filter((h) =>
-      norm(h.household_head).includes(term) || norm(h.barangay).includes(term)
-    )
-  }, [households, search])
+    const barangay = norm(householdBarangay)
+    return households.filter((h) => {
+      if (barangay && norm(h.barangay) !== barangay) return false
+      if (!term) return true
+      return norm(displayName(h)).includes(term) || norm(h.barangay).includes(term)
+    })
+  }, [households, search, householdBarangay])
+
+  const selectableShown = filteredHouseholds.filter((h) => !h.unavailableReason)
+  const unverifiedShown = selectableShown.filter((h) => h.verification_status !== 'verified')
 
   const pickedDonations = donations.filter((d) => selectedDonations.has(d.id))
   const householdCount = selectedHouseholds.size
@@ -175,7 +219,7 @@ export default function BatchFormModal({ onClose, onCreated }) {
   }
 
   function toggleAllShown() {
-    const ids = filteredHouseholds.map((h) => h.id)
+    const ids = selectableShown.map((h) => h.id)
     const allShown = ids.length > 0 && ids.every((id) => selectedHouseholds.has(id))
     setSelectedHouseholds((prev) => {
       const next = new Set(prev)
@@ -244,6 +288,20 @@ export default function BatchFormModal({ onClose, onCreated }) {
       if (linkDonationsError) throw linkDonationsError
 
       const chosenHouseholds = households.filter((h) => selectedHouseholds.has(h.id))
+
+      // Newly registered accounts are still unverified. Selecting one in a
+      // batch verifies it, matching the old bulk-assignment behaviour.
+      const unverifiedIds = chosenHouseholds
+        .filter((h) => h.verification_status !== 'verified')
+        .map((h) => h.id)
+      for (const householdId of unverifiedIds) {
+        const { error: verifyError } = await supabase.rpc('verify_household', {
+          p_household_id: householdId,
+          p_verified: true,
+        })
+        if (verifyError) throw verifyError
+      }
+
       const { data: linkedHouseholds, error: linkHouseholdsError } = await supabase
         .from('batch_beneficiaries')
         .insert(chosenHouseholds.map((h) => ({ batch_id: batch.id, household_id: h.id })))
@@ -261,7 +319,7 @@ export default function BatchFormModal({ onClose, onCreated }) {
             serial_number: code,
             household_id: h.id,
             donation_id: d.id,
-            household_head: h.household_head,
+            household_head: displayName(h),
             barangay: h.barangay,
             contact_primary: h.contact_number || h.phone || null,
             permanent_address: h.permanent_address || h.address || null,
@@ -363,8 +421,8 @@ export default function BatchFormModal({ onClose, onCreated }) {
             <div>
               <label className="mb-1 block text-xs font-bold text-ink">Barangay</label>
               <select className={inputClass} value={form.barangay} onChange={(e) => update('barangay', e.target.value)}>
-                <option value="">No specific barangay</option>
-                {BARANGAYS.map((b) => <option key={b} value={b}>Brgy. {b}</option>)}
+                <option value="">All barangays</option>
+                {barangayOptions.map((b) => <option key={b} value={b}>Brgy. {b}</option>)}
               </select>
             </div>
             <div>
@@ -440,33 +498,77 @@ export default function BatchFormModal({ onClose, onCreated }) {
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <p className="text-xs font-bold text-ink">Select eligible households ({selectedHouseholds.size})</p>
-                <p className="text-[11px] text-faint">Verified households with no unreleased aid and no active batch.</p>
+                <p className="text-[11px] text-faint">
+                  Registered beneficiary accounts in the chosen barangay, with their barangay shown. Unverified accounts are verified automatically; those with unreleased aid or another active batch are disabled.
+                </p>
               </div>
-              <button type="button" onClick={toggleAllShown}
-                className="rounded-lg border border-line bg-white px-2.5 py-1 text-[11px] font-bold text-admin-dark hover:border-admin">
-                {filteredHouseholds.length > 0 && filteredHouseholds.every((h) => selectedHouseholds.has(h.id))
-                  ? 'Deselect shown' : `Select shown (${filteredHouseholds.length})`}
+              <button type="button" onClick={toggleAllShown} disabled={selectableShown.length === 0}
+                className="rounded-lg border border-line bg-white px-2.5 py-1 text-[11px] font-bold text-admin-dark hover:border-admin disabled:opacity-40">
+                {selectableShown.length > 0 && selectableShown.every((h) => selectedHouseholds.has(h.id))
+                  ? 'Deselect shown' : `Select shown (${selectableShown.length})`}
               </button>
             </div>
-            <input className={`${inputClass} mb-2`} placeholder="Search household or barangay"
-              value={search} onChange={(e) => setSearch(e.target.value)} />
+            <div className="mb-2 grid gap-2 sm:grid-cols-2">
+              <label className="block">
+                <span className="mb-1 block text-[10px] font-bold text-muted">Barangay</span>
+                <select className={inputClass} value={householdBarangay}
+                  onChange={(e) => setHouseholdBarangay(e.target.value)}>
+                  <option value="">All barangays</option>
+                  {barangayOptions.map((b) => <option key={b} value={b}>Brgy. {b}</option>)}
+                </select>
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-[10px] font-bold text-muted">Search household</span>
+                <input className={inputClass} placeholder="Name or barangay"
+                  value={search} onChange={(e) => setSearch(e.target.value)} />
+              </label>
+            </div>
             {loading ? (
               <p className="text-xs text-faint">Loading households…</p>
             ) : filteredHouseholds.length === 0 ? (
-              <p className="text-xs text-faint">No eligible households found.</p>
+              <div className="rounded-lg bg-line-soft/30 px-3 py-3">
+                <p className="text-xs font-semibold text-ink">
+                  No registered households{householdBarangay ? ` in Brgy. ${householdBarangay}` : ''}.
+                </p>
+                <p className="mt-1 text-[10px] text-faint">
+                  Beneficiaries appear here after they register and choose their barangay. If accounts already exist, check that 20261201_verified_assigned_aid.sql was run in Supabase.
+                </p>
+              </div>
             ) : (
-              <div className="max-h-52 space-y-1.5 overflow-y-auto">
-                {filteredHouseholds.map((h) => (
-                  <label key={h.id} className="flex items-center gap-2 rounded-lg bg-line-soft/30 px-3 py-2 text-xs font-semibold text-ink">
-                    <input type="checkbox" checked={selectedHouseholds.has(h.id)} onChange={() => toggleHousehold(h.id)} className="h-4 w-4 accent-[#1d5fa8]" />
-                    <span className="min-w-0 truncate">{h.household_head || 'Unnamed household'}</span>
-                    <span className="ml-auto shrink-0 text-[10px] font-normal text-faint">
-                      {h.barangay ? `Brgy. ${h.barangay}` : 'No barangay'} · {h.household_size || 0} members
-                    </span>
-                  </label>
-                ))}
+              <div className="max-h-64 space-y-1.5 overflow-y-auto">
+                {filteredHouseholds.map((h) => {
+                  const unavailable = !!h.unavailableReason
+                  const verified = h.verification_status === 'verified'
+                  return (
+                    <label key={h.id}
+                      className={`flex items-center gap-2 rounded-lg px-3 py-2 text-xs ${unavailable ? 'bg-line-soft/20 opacity-60' : 'bg-line-soft/30'}`}>
+                      <input type="checkbox" disabled={unavailable}
+                        checked={selectedHouseholds.has(h.id)}
+                        onChange={() => toggleHousehold(h.id)}
+                        className="h-4 w-4 accent-[#1d5fa8]" />
+                      <span className="min-w-0">
+                        <span className="block truncate font-semibold text-ink">{displayName(h)}</span>
+                        <span className="block text-[10px] font-normal text-faint">
+                          Brgy. {h.barangay || 'not set'} · {h.household_size || 0} member{Number(h.household_size) === 1 ? '' : 's'}
+                        </span>
+                      </span>
+                      <span className={`ml-auto shrink-0 rounded-full px-2 py-0.5 text-[9px] font-bold ${
+                        unavailable ? 'bg-line-soft text-muted'
+                          : verified ? 'bg-donor-light text-donor-dark'
+                            : 'bg-warn-bg text-warn-text'
+                      }`}>
+                        {unavailable ? h.unavailableReason : verified ? 'Verified' : 'For verification'}
+                      </span>
+                    </label>
+                  )
+                })}
               </div>
             )}
+            <p className="mt-2 text-[10px] text-faint">
+              Showing {filteredHouseholds.length} of {households.length} registered household{households.length === 1 ? '' : 's'}
+              {householdBarangay ? ` in Brgy. ${householdBarangay}` : ''}.
+              {unverifiedShown.length > 0 && ` ${unverifiedShown.length} will be verified when the batch is created.`}
+            </p>
           </section>
 
           <div className="rounded-xl border-2 border-beneficiary-border bg-beneficiary-light/50 px-3 py-2 text-xs font-semibold text-beneficiary-dark">

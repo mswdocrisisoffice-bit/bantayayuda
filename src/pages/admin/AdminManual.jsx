@@ -150,7 +150,7 @@ const SECTIONS = [
       'Open Batch Management from the Admin menu (or the Batch button on a phone) and tap New batch.',
       'Enter the batch name and number, distribution date, barangay, status and any notes.',
       'Tick confirmed donations. Each one shows its recorded quantity and current stock; set the quantity given to each household.',
-      'Tick verified households. Households with unreleased aid or an active batch do not appear, so records cannot be planned twice.',
+      'Choose the barangay (or All barangays) in Select eligible households. Every registered beneficiary account in that barangay is listed with its name and barangay. Tick the households to include — unverified ones are verified automatically. Accounts with unreleased aid or another active batch are shown disabled so records cannot be planned twice.',
       'Tap Create batch & QRs. One QR is created per household per selected item and appears in that household’s My aid & QR tab.',
       'Open a batch’s Details to see its donations, households, QR codes and release progress. Change its status to Ongoing, then Completed when the hand-over is finished.',
       'Scan each QR in Release aid to record the actual hand-over; the batch progress updates with the released count.',
