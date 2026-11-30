@@ -470,10 +470,19 @@ function BeneficiarySection({
             {tidy(group.household_head) || 'Unnamed household'}
           </div>
           <div className="mt-0.5 text-[11px] text-faint">
-            Brgy. {tidy(group.barangay) || '—'} · Last: {formatDateTime(group.latest)}
+            Brgy. {tidy(group.barangay) || '—'} ·{' '}
+            {group.items.length > 0
+              ? `Last: ${formatDateTime(group.latest)}`
+              : `Registered: ${formatDateTime(group.latest)}`}
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            <SerialChip serial={group.serial} />
+            {group.items.length > 0 ? (
+              <SerialChip serial={group.serial} />
+            ) : (
+              <span className="rounded bg-warn-bg px-2 py-1 text-[10px] font-bold text-warn-text">
+                No aid yet
+              </span>
+            )}
             <span className="flex items-center gap-1">
               {categories.map((cat) => (
                 <span
@@ -488,43 +497,68 @@ function BeneficiarySection({
         </div>
 
         <div className="flex shrink-0 flex-col items-center">
-          <span className="rounded-lg bg-admin-light px-3 py-1.5 text-center text-admin-dark">
-            <span className="block text-xl font-bold leading-none">{group.items.length}</span>
-            <span className="text-[10px] font-semibold">item{group.items.length === 1 ? '' : 's'}</span>
-          </span>
+          {group.items.length > 0 ? (
+            <span className="rounded-lg bg-admin-light px-3 py-1.5 text-center text-admin-dark">
+              <span className="block text-xl font-bold leading-none">{group.items.length}</span>
+              <span className="text-[10px] font-semibold">item{group.items.length === 1 ? '' : 's'}</span>
+            </span>
+          ) : (
+            <span className="rounded-lg bg-line-soft px-3 py-1.5 text-center text-muted">
+              <span className="block text-[10px] font-bold leading-tight">Not yet</span>
+              <span className="text-[10px] font-semibold">given aid</span>
+            </span>
+          )}
           <span className="no-print mt-1 text-xs text-faint">{isOpen ? '▲' : '▼'}</span>
         </div>
       </div>
 
       {isOpen && (
         <div className="space-y-2 border-t border-line-soft bg-line-soft/30 p-4">
-          <div className="no-print flex flex-wrap items-center justify-between gap-2 pb-1">
-            <span className="text-[11px] font-bold uppercase tracking-wide text-muted">
-              {group.items.length} distribution record{group.items.length === 1 ? '' : 's'}
-            </span>
-            <button
-              onClick={() => onArchiveGroup?.(group)}
-              disabled={archiveBusy === `group-${group.key}`}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-admin/40 bg-white px-3 py-1.5 text-[11px] font-bold text-admin-dark hover:bg-admin-light disabled:opacity-50"
-            >
-              <Icon path={icons.archive} className="h-3.5 w-3.5" />
-              {archiveBusy === `group-${group.key}` ? 'Archiving…' : 'Archive all records'}
-            </button>
-          </div>
-          {group.items.map((d) => (
-            <DistributionRow
-              key={d.id}
-              dist={d}
-              isOpen={openDistId === d.id}
-              onToggle={() => setOpenDistId((cur) => (cur === d.id ? null : d.id))}
-              isEditing={editingDistId === d.id}
-              onEdit={() => setEditingDistId(d.id)}
-              onCancelEdit={() => setEditingDistId(null)}
-              onSaved={onSaved}
-              onArchive={onArchiveRecord}
-              archiving={archiveBusy === `record-${d.id}`}
-            />
-          ))}
+          {group.items.length === 0 ? (
+            <div className="rounded-lg border border-line bg-white px-3 py-2.5 text-xs text-muted">
+              Registered household with no aid assigned yet. Give aid in{' '}
+              <span className="font-bold text-admin-dark">Batch Management → Individual aid</span>{' '}
+              or plan it in <span className="font-bold text-admin-dark">Batch distribution</span>.
+              {group.household_size > 0 && (
+                <span className="mt-1 block text-[11px] text-faint">
+                  Household size: {group.household_size}
+                  {group.verification_status && group.verification_status !== 'verified'
+                    ? ` · ${group.verification_status === 'pending' ? 'For verification' : group.verification_status}`
+                    : ''}
+                </span>
+              )}
+            </div>
+          ) : (
+            <>
+              <div className="no-print flex flex-wrap items-center justify-between gap-2 pb-1">
+                <span className="text-[11px] font-bold uppercase tracking-wide text-muted">
+                  {group.items.length} distribution record{group.items.length === 1 ? '' : 's'}
+                </span>
+                <button
+                  onClick={() => onArchiveGroup?.(group)}
+                  disabled={archiveBusy === `group-${group.key}`}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-admin/40 bg-white px-3 py-1.5 text-[11px] font-bold text-admin-dark hover:bg-admin-light disabled:opacity-50"
+                >
+                  <Icon path={icons.archive} className="h-3.5 w-3.5" />
+                  {archiveBusy === `group-${group.key}` ? 'Archiving…' : 'Archive all records'}
+                </button>
+              </div>
+              {group.items.map((d) => (
+                <DistributionRow
+                  key={d.id}
+                  dist={d}
+                  isOpen={openDistId === d.id}
+                  onToggle={() => setOpenDistId((cur) => (cur === d.id ? null : d.id))}
+                  isEditing={editingDistId === d.id}
+                  onEdit={() => setEditingDistId(d.id)}
+                  onCancelEdit={() => setEditingDistId(null)}
+                  onSaved={onSaved}
+                  onArchive={onArchiveRecord}
+                  archiving={archiveBusy === `record-${d.id}`}
+                />
+              ))}
+            </>
+          )}
         </div>
       )}
     </div>
@@ -856,7 +890,11 @@ export default function ReportsTab() {
       supabase.from('distributions').select('*').order('created_at', { ascending: false }),
       supabase.from('inventory').select('*').order('category', { ascending: true }).order('item', { ascending: true }),
       supabase.from('profiles').select('*').eq('role', 'donor'),
-      supabase.from('beneficiaries').select('id, household_head, barangay, contact_number'),
+      supabase
+        .from('beneficiaries')
+        .select('id, household_head, barangay, contact_number, household_size, verification_status, created_at')
+        .neq('status', 'archived')
+        .order('household_head'),
       supabase
         .from('donation_flags')
         .select('*')
@@ -995,9 +1033,9 @@ export default function ReportsTab() {
     })
   }, [dateFilteredDistributions, search])
 
-  /* Group distribution records by beneficiary NAME (not serial number) — the same
-     person is often re-registered with a new serial each visit if staff don't look
-     them up first, so matching by name keeps one card per real household. */
+  /* One card per real household. Registered beneficiaries appear even when no
+     aid has been assigned yet; older walk-in records without a registry row are
+     still grouped by name so nothing disappears from the report. */
   function normName(s) {
     return String(s || '').trim().toLowerCase().replace(/\s+/g, ' ')
   }
@@ -1010,8 +1048,38 @@ export default function ReportsTab() {
 
   const beneficiaryGroups = useMemo(() => {
     const map = {}
+    const names = {}
+
+    // 1. Every registered household gets a card, aided or not.
+    beneficiaries.forEach((b) => {
+      const key = `registered:${b.id}`
+      map[key] = {
+        key,
+        household_head: b.household_head,
+        barangay: b.barangay,
+        latest: b.created_at,
+        earliest: b.created_at,
+        serial: '',
+        items: [],
+        registered: true,
+        household_size: b.household_size,
+        verification_status: b.verification_status,
+      }
+      const nameKey = normName(b.household_head)
+      if (nameKey) {
+        if (!names[nameKey]) names[nameKey] = []
+        names[nameKey].push(key)
+      }
+    })
+
+    // 2. Attach aid records to their registered household (id first, name next).
     beneficiaryDistributions.forEach((d) => {
-      const key = normName(d.household_head) || `no-name-${d.id}`
+      const nameKey = normName(d.household_head)
+      const key =
+        (d.household_id && map[`registered:${d.household_id}`]
+          ? `registered:${d.household_id}`
+          : names[nameKey]?.[0]) || `walkin:${nameKey || `no-name-${d.id}`}`
+
       if (!map[key]) {
         map[key] = {
           key,
@@ -1021,24 +1089,44 @@ export default function ReportsTab() {
           earliest: d.created_at,
           serial: d.serial_number || '',
           items: [],
+          registered: false,
         }
       }
       map[key].items.push(d)
-      if (new Date(d.created_at) > new Date(map[key].latest)) {
+      if (new Date(d.created_at || 0) > new Date(map[key].latest || 0)) {
         map[key].latest = d.created_at
-        map[key].household_head = d.household_head
-        map[key].barangay = d.barangay
+        if (!map[key].registered) {
+          map[key].household_head = d.household_head
+          map[key].barangay = d.barangay
+        }
       }
-      // Keep the serial from this person's very first visit as their one, canonical number.
-      if (new Date(d.created_at) < new Date(map[key].earliest)) {
+      // Keep the serial from this person's very first visit as their canonical number.
+      if (new Date(d.created_at || 0) < new Date(map[key].earliest || 0)) {
         map[key].earliest = d.created_at
         if (d.serial_number) map[key].serial = d.serial_number
       }
     })
-    return Object.values(map).sort((a, b) => new Date(b.latest) - new Date(a.latest))
-  }, [beneficiaryDistributions])
 
-  const beneficiariesRegisteredCount = beneficiaryGroups.length
+    const q = search.trim().toLowerCase()
+    return Object.values(map)
+      .filter((g) => {
+        // A tapped stock item only shows households that received that item.
+        if (itemFilter && g.items.length === 0) return false
+        // Aid records were already filtered by the search box. Apply it here
+        // only to registered households that have no records of their own.
+        if (!q || g.items.length > 0) return true
+        return [g.household_head, g.barangay, g.serial]
+          .filter(Boolean)
+          .some((v) => String(v).toLowerCase().includes(q))
+      })
+      .sort(
+        (a, b) =>
+          Number(a.items.length === 0) - Number(b.items.length === 0) ||
+          new Date(b.latest || 0) - new Date(a.latest || 0)
+      )
+  }, [beneficiaries, beneficiaryDistributions, itemFilter, search])
+
+  const beneficiariesRegisteredCount = beneficiaries.length
 
   /* Total quantity given out per (category, item, unit) within the filtered range */
   const givenOutByKey = useMemo(() => {
@@ -1777,7 +1865,9 @@ export default function ReportsTab() {
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-sm font-bold text-ink">Beneficiaries &amp; what they received</h2>
-                <p className="no-print text-[11px] text-faint">Tap a household to see everything they received. Archived records move to the Archive tab.</p>
+                <p className="no-print text-[11px] text-faint">
+                  All registered households are listed, including those not given aid yet. Tap one to see its records; archived records move to the Archive tab.
+                </p>
                 {itemFilter && (
                   <button
                     onClick={() => setItemFilter('')}
@@ -1811,7 +1901,7 @@ export default function ReportsTab() {
 
             {beneficiaryGroups.length === 0 ? (
               <Card className="p-5">
-                <p className="text-xs text-faint">No distributions match your filters.</p>
+                <p className="text-xs text-faint">No registered households or distributions match your filters.</p>
               </Card>
             ) : (
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2 print:grid-cols-1">

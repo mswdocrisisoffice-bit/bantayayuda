@@ -214,6 +214,7 @@ const SECTIONS = [
       'Click Reports in the blue Admin menu to reveal its hidden branches: Report generator and Requisition (RIS).',
       'Pick a quick date range or set your own dates. Days with activity shows how busy each day was.',
       'Switch between Charts & insights, Stock status, Beneficiaries, Barangay summary, Donors & comments, and Donor registry.',
+      'In the Beneficiaries tab, every registered household is listed — including those that have not been given aid yet. They show a No aid yet badge; tap one to see its details. Households that received aid show their serial and distribution records.',
       'Tap Export CSV to download the tab you are looking at, or Print report for a paper copy.',
       'In Donors & comments, use Reply to answer a donor or beneficiary, and Archive to hide an inappropriate comment.',
       'In the Donor registry tab, the Donor list and Private donor list sit side by side. The Donor list includes guests who donated without an account and shows the items they gave. Use the Private donor list to Enable or Disable a private donor as an aid source. Enabled donors appear in the staff assignment list with only the first letter of the name.',

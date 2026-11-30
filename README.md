@@ -143,7 +143,10 @@ supabase/schema.sql              # full DB schema + RLS policies
   whenever the household selection changes, and any odd remainder is shown.
 - **Reports** is also a branch in the blue Admin sidebar: clicking it reveals
   the hidden **Report generator** and **Requisition (RIS)** items underneath.
-  Direct links to either child auto-open the Reports branch.
+  Direct links to either child auto-open the Reports branch. The Reports →
+  Beneficiaries tab lists **all registered households**, including those with
+  no aid assigned yet (marked "No aid yet"); older walk-in aid records without
+  a registry row are still shown.
 - The beneficiary dashboard refreshes via Supabase realtime when aid is assigned
   or released.
 - Assigned aid is saved as `confirmed` (so donor reports keep working) with
