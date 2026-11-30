@@ -118,7 +118,7 @@ export function AdminTabs({ collapsed, setCollapsed, mobileOpen, setMobileOpen }
           {groups.map((g, i) => (
             <div key={i}>
               {g.title && showLabels && (
-                <div className="mb-1.5 px-2.5 text-[10px] font-bold uppercase tracking-wider text-white/35">
+                <div className="mb-2 rounded-md border border-white/10 bg-white/5 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white/60">
                   {g.title}
                 </div>
               )}
@@ -489,12 +489,12 @@ export default function AdminDashboard() {
         {statCards.map((s) => {
           const card = (
             <div
-              className="relative h-full overflow-hidden rounded-card bg-white p-3 pt-4 shadow-[0_2px_8px_rgba(0,0,0,0.1)] transition group-hover:-translate-y-0.5 group-hover:shadow-[0_8px_20px_rgba(0,0,0,0.16)] sm:p-5 sm:pt-6"
+              className="relative h-full overflow-hidden rounded-card border border-line bg-white p-3 pt-4 shadow-[0_2px_8px_rgba(0,0,0,0.1)] transition group-hover:-translate-y-0.5 group-hover:shadow-[0_8px_20px_rgba(0,0,0,0.16)] sm:p-5 sm:pt-6"
             >
               <div className="absolute inset-x-0 top-0 h-1.5" style={{ background: s.accent }} />
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="text-[11px] font-semibold leading-tight text-faint sm:text-xs">
+                  <div className="text-[11px] font-semibold leading-tight text-muted sm:text-xs">
                     <span className="sm:hidden">{s.short}</span>
                     <span className="hidden sm:inline">{s.label}</span>
                   </div>
@@ -533,11 +533,13 @@ export default function AdminDashboard() {
           )
         })}
       </div>
-      <p className="mt-2 text-center text-[11px] text-faint sm:hidden">Tap a card to open its page or the aid map.</p>
+      <div className="mx-auto mt-2 w-fit rounded-lg border border-line bg-white/85 px-3 py-1 text-center text-[11px] font-semibold text-muted sm:hidden">
+        Tap a card to open its page or the aid map.
+      </div>
 
       {/* ── Stock alerts: same ≤10 cutoff as the Inventory and Reports pages ── */}
       <Card className="mt-4 p-4 sm:p-5">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-line-soft pb-3">
           <div className="flex items-center gap-2.5 text-sm font-bold text-ink">
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-warn-bg text-warn-text">
               <Icon path={icons.inventory} className="h-4 w-4" />
@@ -558,27 +560,29 @@ export default function AdminDashboard() {
         </div>
 
         {loading ? (
-          <p className="text-xs text-faint">Loading stock…</p>
+          <div className="rounded-lg border border-line bg-cream/60 px-3 py-2.5 text-xs font-semibold text-muted">
+            Loading stock…
+          </div>
         ) : stockAlerts.length === 0 && expiringItems.length === 0 ? (
-          <p className="text-xs text-faint">
+          <div className="rounded-lg border border-donor-border bg-donor-light px-3 py-2.5 text-xs font-semibold text-donor-dark">
             All items are stocked above {LOW_STOCK_THRESHOLD} units and none are expiring soon.
-          </p>
+          </div>
         ) : (
           <>
             {stockAlerts.length > 0 && (
               <>
                 <div className="mb-3 grid grid-cols-2 gap-2 sm:max-w-sm">
-                  <div className="rounded-lg bg-warn-bg px-3 py-2">
+                  <div className="rounded-lg border border-warn-border bg-warn-bg px-3 py-2">
                     <div className="text-[11px] font-semibold text-warn-text">Low stock (≤ {LOW_STOCK_THRESHOLD})</div>
                     <div className="mt-1 text-xl font-bold leading-none text-warn-text">{lowStockItems.length}</div>
                   </div>
-                  <div className="rounded-lg bg-admin-light px-3 py-2">
+                  <div className="rounded-lg border border-admin-border bg-admin-light px-3 py-2">
                     <div className="text-[11px] font-semibold text-admin-dark">Out of stock</div>
                     <div className="mt-1 text-xl font-bold leading-none text-admin-dark">{outOfStockItems.length}</div>
                   </div>
                 </div>
 
-                <div className="divide-y divide-line-soft">
+                <div className="divide-y divide-line-soft rounded-lg border border-line-soft bg-white/70">
                   {stockAlerts.slice(0, 5).map((i) => {
                     const out = i.status === 'out'
                     return (
@@ -606,7 +610,7 @@ export default function AdminDashboard() {
                 {stockAlerts.length > 5 && (
                   <Link
                     to="/admin/inventory"
-                    className="mt-2 inline-block text-[11px] font-semibold text-admin-dark hover:underline"
+                    className="mt-2 inline-block rounded-lg border border-line bg-white px-3 py-1.5 text-[11px] font-bold text-admin-dark transition hover:border-admin hover:bg-admin-light"
                   >
                     +{stockAlerts.length - 5} more in Inventory →
                   </Link>
@@ -625,8 +629,8 @@ export default function AdminDashboard() {
                     return (
                       <span
                         key={i.id}
-                        className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-[11px] font-semibold ${
-                          info.expired ? 'bg-admin-light text-admin-dark' : 'bg-warn-bg text-warn-text'
+                        className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-[11px] font-semibold ${
+                          info.expired ? 'border-admin-border bg-admin-light text-admin-dark' : 'border-warn-border bg-warn-bg text-warn-text'
                         }`}
                       >
                         <span className="font-bold">{i.item}</span>
@@ -638,7 +642,7 @@ export default function AdminDashboard() {
                 {expiringItems.length > 5 && (
                   <Link
                     to="/admin/inventory"
-                    className="mt-2 inline-block text-[11px] font-semibold text-admin-dark hover:underline"
+                    className="mt-2 inline-block rounded-lg border border-line bg-white px-3 py-1.5 text-[11px] font-bold text-admin-dark transition hover:border-admin hover:bg-admin-light"
                   >
                     +{expiringItems.length - 5} more in Inventory →
                   </Link>
@@ -650,14 +654,16 @@ export default function AdminDashboard() {
       </Card>
 
       <Card id="barangay-map" className="mt-4 p-4 sm:p-5">
-        <div className="mb-3 flex items-center gap-2.5 text-sm font-bold text-ink">
+        <div className="mb-3 flex items-center gap-2.5 border-b border-line-soft pb-3 text-sm font-bold text-ink">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-admin-light text-admin-dark">
             <Icon path={icons.barangay} className="h-4 w-4" />
           </span>
           Barangay aid map — Manolo Fortich, Bukidnon
         </div>
         <BarangayMap key={mapKey} height="280px" privacy="full" />
-        <p className="mt-2 text-[11px] text-faint">Tap a pin to see registered households, donations, and aid assigned by staff. Old pending claims are not counted here.</p>
+        <div className="mt-3 rounded-lg border border-beneficiary-border bg-beneficiary-light/70 px-3 py-2 text-[11px] font-semibold text-beneficiary-dark">
+          Tap a pin to see registered households, donations, and aid assigned by staff. Old pending claims are not counted here.
+        </div>
       </Card>
     </>
   )
