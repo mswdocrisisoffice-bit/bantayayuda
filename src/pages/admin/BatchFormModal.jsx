@@ -106,7 +106,7 @@ export default function BatchFormModal({ onClose, onCreated }) {
         supabase.from('batch_beneficiaries').select('household_id, batch_id'),
         supabase
           .from('distributions')
-          .select('household_id')
+          .select('id, household_id, serial_number, item, quantity, unit, donation_id, batch_id')
           .eq('status', 'confirmed')
           .is('released_at', null)
           .is('archived_at', null),
@@ -134,7 +134,11 @@ export default function BatchFormModal({ onClose, onCreated }) {
           .filter((r) => activeBatches.has(r.batch_id))
           .map((r) => r.household_id)
       )
-      const holdingAid = new Set((distRes.data || []).map((r) => r.household_id))
+      const unreleasedByHousehold = (distRes.data || []).reduce((acc, d) => {
+        if (!acc[d.household_id]) acc[d.household_id] = []
+        acc[d.household_id].push(d)
+        return acc
+      }, {})
 
       setAdminId(user?.id || null)
       setDonations((donRes.data || []).filter((d) => !usedDonations.has(d.id)))
@@ -143,11 +147,8 @@ export default function BatchFormModal({ onClose, onCreated }) {
       setHouseholds(
         (hhRes.data || []).map((h) => ({
           ...h,
-          unavailableReason: usedHouseholds.has(h.id)
-            ? 'In another active batch'
-            : holdingAid.has(h.id)
-              ? 'Has unreleased aid'
-              : '',
+          unavailableReason: usedHouseholds.has(h.id) ? 'In another active batch' : '',
+          existingQrs: unreleasedByHousehold[h.id] || [],
         }))
       )
       setInventory(invRes.data || [])
@@ -259,6 +260,7 @@ export default function BatchFormModal({ onClose, onCreated }) {
 
     setSaving(true)
     let batchId = null
+    const reusedIds = new Set()
     try {
       const { data: batch, error: batchError } = await supabase
         .from('batches')
@@ -302,17 +304,36 @@ export default function BatchFormModal({ onClose, onCreated }) {
         if (verifyError) throw verifyError
       }
 
-      const { data: linkedHouseholds, error: linkHouseholdsError } = await supabase
-        .from('batch_beneficiaries')
-        .insert(chosenHouseholds.map((h) => ({ batch_id: batch.id, household_id: h.id })))
-        .select('id, household_id')
-      if (linkHouseholdsError) throw linkHouseholdsError
-
-      const usedCodes = new Set()
+      // Reuse existing unreleased QRs instead of handing a household two QR
+      // codes. Move them into this batch first so the database guard sees them
+      // as part of the plan rather than aid outside it.
+      const usedCodes = new Set(
+        chosenHouseholds.flatMap((h) => (h.existingQrs || []).map((q) => q.serial_number))
+      )
+      const firstByHousehold = new Map()
       const rows = []
       for (const h of chosenHouseholds) {
+        const existing = [...(h.existingQrs || [])]
+        for (const q of existing) {
+          const { error: linkError } = await supabase
+            .from('distributions')
+            .update({ batch_id: batch.id })
+            .eq('id', q.id)
+          if (linkError) throw linkError
+          reusedIds.add(q.id)
+          if (!firstByHousehold.has(h.id)) firstByHousehold.set(h.id, q.id)
+        }
         for (const p of quantityProblems) {
           const d = p.donation
+          const match = existing.findIndex(
+            (q) =>
+              norm(q.item) === norm(d.item) &&
+              (!q.donation_id || !d.id || q.donation_id === d.id)
+          )
+          if (match >= 0) {
+            existing.splice(match, 1)
+            continue
+          }
           const code = uniqueCode(usedCodes)
           rows.push({
             batch_id: batch.id,
@@ -338,33 +359,42 @@ export default function BatchFormModal({ onClose, onCreated }) {
           })
         }
       }
-      const { data: distributions, error: distError } = await supabase
-        .from('distributions')
-        .insert(rows)
-        .select('id, household_id, serial_number')
-      if (distError) throw distError
 
-      // Point each household row at its first QR for quick reference; every QR
-      // is also linked to the batch through distributions.batch_id.
-      const firstByHousehold = new Map()
-      ;(distributions || []).forEach((r) => {
-        if (!firstByHousehold.has(r.household_id)) firstByHousehold.set(r.household_id, r.id)
-      })
-      for (const link of linkedHouseholds || []) {
-        const distId = firstByHousehold.get(link.household_id)
-        if (distId) {
-          await supabase
-            .from('batch_beneficiaries')
-            .update({ distribution_id: distId, status: 'assigned' })
-            .eq('id', link.id)
-        }
+      let newDistributions = []
+      if (rows.length) {
+        const { data: inserted, error: distError } = await supabase
+          .from('distributions')
+          .insert(rows)
+          .select('id, household_id')
+        if (distError) throw distError
+        newDistributions = inserted || []
       }
+      for (const r of newDistributions) {
+        if (!firstByHousehold.has(r.household_id)) firstByHousehold.set(r.household_id, r.id)
+      }
+
+      const { error: linkHouseholdsError } = await supabase
+        .from('batch_beneficiaries')
+        .insert(chosenHouseholds.map((h) => ({
+          batch_id: batch.id,
+          household_id: h.id,
+          distribution_id: firstByHousehold.get(h.id) || null,
+          status: firstByHousehold.has(h.id) ? 'assigned' : 'pending',
+        })))
+      if (linkHouseholdsError) throw linkHouseholdsError
 
       setSaving(false)
       onCreated?.(batch)
     } catch (err) {
       // Undo the batch so a half-finished save never blocks those records.
+      // Reused QRs existed before this batch, so detach rather than delete.
       if (batchId) {
+        if (reusedIds.size) {
+          await supabase
+            .from('distributions')
+            .update({ batch_id: null })
+            .in('id', [...reusedIds])
+        }
         await supabase.from('distributions').delete().eq('batch_id', batchId)
         await supabase.from('batches').delete().eq('id', batchId)
       }
@@ -499,7 +529,7 @@ export default function BatchFormModal({ onClose, onCreated }) {
               <div>
                 <p className="text-xs font-bold text-ink">Select eligible households ({selectedHouseholds.size})</p>
                 <p className="text-[11px] text-faint">
-                  Registered beneficiary accounts in the chosen barangay, with their barangay shown. Unverified accounts are verified automatically; those with unreleased aid or another active batch are disabled.
+                  Registered beneficiary accounts in the chosen barangay, with their barangay shown. Unverified accounts are verified automatically. An existing unreleased QR is reused (no duplicate), and only accounts in another active batch are disabled.
                 </p>
               </div>
               <button type="button" onClick={toggleAllShown} disabled={selectableShown.length === 0}
@@ -550,14 +580,18 @@ export default function BatchFormModal({ onClose, onCreated }) {
                         <span className="block truncate font-semibold text-ink">{displayName(h)}</span>
                         <span className="block text-[10px] font-normal text-faint">
                           Brgy. {h.barangay || 'not set'} · {h.household_size || 0} member{Number(h.household_size) === 1 ? '' : 's'}
+                          {h.existingQrs.length > 0 && ` · QR ${h.existingQrs[0].serial_number}${h.existingQrs.length > 1 ? ` +${h.existingQrs.length - 1}` : ''}`}
                         </span>
                       </span>
                       <span className={`ml-auto shrink-0 rounded-full px-2 py-0.5 text-[9px] font-bold ${
                         unavailable ? 'bg-line-soft text-muted'
-                          : verified ? 'bg-donor-light text-donor-dark'
-                            : 'bg-warn-bg text-warn-text'
+                          : h.existingQrs.length ? 'bg-admin-light text-admin-dark'
+                            : verified ? 'bg-donor-light text-donor-dark'
+                              : 'bg-warn-bg text-warn-text'
                       }`}>
-                        {unavailable ? h.unavailableReason : verified ? 'Verified' : 'For verification'}
+                        {unavailable ? h.unavailableReason
+                          : h.existingQrs.length ? `QR ready (${h.existingQrs.length})`
+                            : verified ? 'Verified' : 'For verification'}
                       </span>
                     </label>
                   )
@@ -572,8 +606,8 @@ export default function BatchFormModal({ onClose, onCreated }) {
           </section>
 
           <div className="rounded-xl border-2 border-beneficiary-border bg-beneficiary-light/50 px-3 py-2 text-xs font-semibold text-beneficiary-dark">
-            {qrCount} QR{qrCount === 1 ? '' : 's'} will be created — {pickedDonations.length} item{pickedDonations.length === 1 ? '' : 's'} × {householdCount} household{householdCount === 1 ? '' : 's'}.
-            They appear in each household’s My aid &amp; QR tab; staff scan them in Release aid.
+            Up to {qrCount} QR{qrCount === 1 ? '' : 's'} — {pickedDonations.length} item{pickedDonations.length === 1 ? '' : 's'} × {householdCount} household{householdCount === 1 ? '' : 's'}.
+            An existing unreleased QR for the same item is reused instead of creating a duplicate. They appear in each household’s My aid &amp; QR tab; staff scan them in Release aid.
           </div>
 
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

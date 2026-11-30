@@ -128,8 +128,9 @@ supabase/schema.sql              # full DB schema + RLS policies
   households. It plans a distribution event with confirmed donations, a date and
   a barangay, then lists the registered beneficiary accounts in that barangay
   (with their barangay shown) and creates one QR per household per item.
-  Unverified accounts can be selected and are verified automatically; accounts
-  with unreleased aid or another active batch are shown as disabled.
+  Unverified accounts can be selected and are verified automatically; an
+  existing unreleased QR for the same item is reused instead of duplicated, and
+  only accounts in another active batch are disabled.
   Staff scan them in Release aid and move the batch through Pending → Ongoing
   → Completed. Active batches reject a donation or household that is already
   planned elsewhere, and quantities are checked against both the donation

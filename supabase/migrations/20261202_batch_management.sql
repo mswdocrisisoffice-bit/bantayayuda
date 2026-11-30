@@ -122,8 +122,9 @@ begin
     raise exception 'This household is already in another active batch.';
   end if;
 
-  -- A household with an unreleased QR is already holding aid; finish that
-  -- hand-over before adding it to a new batch.
+  -- An unreleased QR is fine once it has been moved into this batch: the form
+  -- reuses it instead of creating a second QR for the same household. Aid that
+  -- is still outside this batch must be released or included first.
   if exists (
     select 1
       from public.distributions d
@@ -131,8 +132,9 @@ begin
        and coalesce(d.status, 'confirmed') = 'confirmed'
        and d.released_at is null
        and d.archived_at is null
+       and (d.batch_id is null or d.batch_id <> new.batch_id)
   ) then
-    raise exception 'This household still has unreleased aid. Release it first.';
+    raise exception 'This household still has unreleased aid outside this batch. Include its existing QR or release it first.';
   end if;
 
   return new;
