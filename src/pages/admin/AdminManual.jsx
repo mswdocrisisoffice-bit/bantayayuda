@@ -118,6 +118,7 @@ const SECTIONS = [
     summary: 'Check a household, verify it, assign its aid, or archive it.',
     steps: [
       'Use the filter chips: All, For verification, Verified, Eligible, Active 7 days, Inactive 30+ days, Recent aid, 4Ps, and Possible duplicates.',
+      'To give the same aid to several households, tick the checkbox on each card (or tap Select shown), then tap Verify & assign to N. Unverified households are verified automatically; enter one item, quantity per household, unit, and donation source. Each household gets its own QR.',
       'Each household shows an account activity badge (Active now, days, weeks, months, or years inactive) based on the beneficiary’s last login.',
       'Tap Verify & assign aid to review the household details. Tap Confirm & verify household once they check out.',
       'In step 2, choose the item, quantity, unit, and which confirmed donation it comes from. Tap Assign aid & create QR.',
@@ -128,6 +129,8 @@ const SECTIONS = [
     ],
     tips: [
       'Beneficiaries no longer choose items. They only keep their household details up to date; staff decide what each household receives.',
+      'Bulk assignment uses the same quantity for every selected household. Check the total shown before saving — stock must cover quantity × households, but assigning aid never deducts inventory.',
+      'Newly assigned QRs appear in the beneficiary dashboard right away while it is open; no refresh is needed.',
       'Only verified households can be assigned aid. Use Remove verification in the modal to undo a mistaken check.',
       'Possible duplicates helps you spot the same family entered twice before you assign more aid.',
       'Last online is based on the account’s last sign-in, not live location. Use it as a guide when checking whether an account is still active.',

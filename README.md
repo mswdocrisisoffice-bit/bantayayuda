@@ -112,6 +112,11 @@ supabase/schema.sql              # full DB schema + RLS policies
 - Staff check the household in **Beneficiary registry → Verify & assign aid**,
   choose the item, quantity, and donation source, and the QR appears in the
   household's **My aid & QR** tab right away. No e-signature step.
+- Multiple households can be ticked and assigned the same item at once. Any
+  unverified household is verified automatically; quantity is per household
+  (total = quantity × households) and each household receives its own QR.
+  The beneficiary dashboard refreshes via Supabase realtime when aid is assigned
+  or released.
 - Assigned aid is saved as `confirmed` (so donor reports keep working) with
   `assigned_by` set. Staff then **Release aid**: scan or type the code and tap
   Give this aid & confirm release, which sets `released_at`/`released_by`.

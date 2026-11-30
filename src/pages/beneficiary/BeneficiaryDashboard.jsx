@@ -151,6 +151,53 @@ export default function BeneficiaryDashboard() {
     }
   }
 
+  // Staff can assign or release aid while this dashboard is open. Keep the
+  // latest refresh function in a ref so the realtime listener never goes stale.
+  const refreshAidRef = useRef(refreshAid)
+  useEffect(() => { refreshAidRef.current = refreshAid })
+
+  useEffect(() => {
+    if (!userId) return undefined
+    let alive = true
+    const reloadAid = () => { if (alive) refreshAidRef.current(userId) }
+
+    const channel = supabase
+      .channel(`beneficiary-aid-${userId}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'distributions', filter: `household_id=eq.${userId}` },
+        reloadAid
+      )
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'beneficiaries', filter: `id=eq.${userId}` },
+        async () => {
+          const { data } = await supabase
+            .from('beneficiaries')
+            .select('*')
+            .eq('id', userId)
+            .maybeSingle()
+          if (!alive) return
+          setHousehold(data)
+          fillForm(data)
+          reloadAid()
+        }
+      )
+      .subscribe()
+
+    const onFocus = () => reloadAid()
+    const onVisible = () => { if (document.visibilityState === 'visible') reloadAid() }
+    window.addEventListener('focus', onFocus)
+    document.addEventListener('visibilitychange', onVisible)
+
+    return () => {
+      alive = false
+      supabase.removeChannel(channel)
+      window.removeEventListener('focus', onFocus)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [userId])
+
   async function refreshHousehold() {
     if (!userId) return null
     const { data } = await supabase
