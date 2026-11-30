@@ -128,7 +128,8 @@ const SECTIONS = [
       'In the archive window you can tick Return the items… to inventory, then confirm with Archive & return stock.',
     ],
     tips: [
-      'Beneficiaries no longer choose items. They only keep their household details up to date; staff decide what each household receives.',
+      'Beneficiaries no longer choose items. They only fill in their household details once (name, barangay, home address, contact number, family members, and 4Ps status); staff decide what each household receives.',
+      'A household with no registry row gets a Finish your registration form at the top of their dashboard (Overview and My aid & QR). Once saved, their details appear here for verification and editing.',
       'Bulk assignment uses the same quantity for every selected household. Check the total shown before saving — stock must cover quantity × households, but assigning aid never deducts inventory.',
       'Newly assigned QRs appear in the beneficiary dashboard right away while it is open; no refresh is needed.',
       'Only verified households can be assigned aid. Use Remove verification in the modal to undo a mistaken check.',

@@ -109,6 +109,11 @@ supabase/schema.sql              # full DB schema + RLS policies
   prevention design, where the backend registry is the source of truth.
 - Beneficiaries self-register from the beneficiary login page and only maintain
   their household details. They do not pick items or file claims.
+- If a household has no registry row yet, a **Finish your registration** form
+  appears on the dashboard (Overview and My aid & QR). It saves the head's full
+  name, barangay, home address, contact number, 4Ps status, and a list of family
+  members (name, relation, age, sex); the member count becomes the registry's
+  household size. Admin can review and correct all of it in the registry.
 - Staff check the household in **Beneficiary registry → Verify & assign aid**,
   choose the item, quantity, and donation source, and the QR appears in the
   household's **My aid & QR** tab right away. No e-signature step.

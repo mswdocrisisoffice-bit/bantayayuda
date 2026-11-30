@@ -210,6 +210,12 @@ export default function BeneficiaryDashboard() {
     return data
   }
 
+  async function handleRegistrationDone(savedUsername) {
+    if (savedUsername) setSignupUsername(savedUsername)
+    const saved = await refreshHousehold()
+    if (saved) notify('ok', 'Household profile saved. The MSWDO will review it and assign your aid here.')
+  }
+
   useEffect(() => {
     async function load() {
       const localUser = await getLocalUser() // works offline too
@@ -497,6 +503,14 @@ export default function BeneficiaryDashboard() {
           {/* ───────── Overview ───────── */}
           {tab === 'overview' && (
             <>
+              {!household && !loading && (
+                <FinishRegistration
+                  userId={userId}
+                  email={email}
+                  username={signupUsername}
+                  onDone={handleRegistrationDone}
+                />
+              )}
               <div className="mt-4 grid grid-cols-2 gap-3 sm:mt-5 sm:gap-4 lg:grid-cols-4">
                 {statCards.map((s) => (
                   <Card key={s.label} className="p-3 pt-4 sm:p-5" style={{ borderTop: `4px solid ${s.accent}` }}>
@@ -743,11 +757,7 @@ export default function BeneficiaryDashboard() {
                   userId={userId}
                   email={email}
                   username={signupUsername}
-                  onDone={async (savedUsername) => {
-                    if (savedUsername) setSignupUsername(savedUsername)
-                    const saved = await refreshHousehold()
-                    if (saved) notify('ok', 'Household profile saved. The MSWDO will review it and assign your aid here.')
-                  }}
+                  onDone={handleRegistrationDone}
                 />
               )}
               <BeneficiaryClaimForm household={household} aid={aid} loading={aidLoading} />
@@ -1227,40 +1237,96 @@ const BARANGAYS = [
   'Ticala', 'Mantibugao', 'Agusan Canyon', 'Sampiano',
 ]
 
+const emptyMember = { name: '', relation: '', age: '', sex: '' }
+
 function FinishRegistration({ userId, email, username, onDone }) {
   const [form, setForm] = useState({
     username: username || '',
     lastName: '', firstName: '', middleName: '', barangay: BARANGAYS[0],
-    contactNumber: '', householdSize: '',
+    address: '', contactNumber: '', is4Ps: false,
   })
+  const [members, setMembers] = useState([{ ...emptyMember }])
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+
+  const familyMembers = members
+    .map((m) => ({
+      name: m.name.trim(),
+      relation: m.relation.trim(),
+      age: m.age === '' ? '' : Number(m.age),
+      sex: m.sex,
+    }))
+    .filter((m) => m.name)
+
+  function update(field, value) {
+    setForm((f) => ({ ...f, [field]: value }))
+  }
+
+  function updateMember(index, field, value) {
+    setMembers((rows) => rows.map((r, i) => (i === index ? { ...r, [field]: value } : r)))
+  }
+
+  function addMember() {
+    setMembers((rows) => [...rows, { ...emptyMember }])
+  }
+
+  function removeMember(index) {
+    setMembers((rows) => rows.filter((_, i) => i !== index))
+  }
 
   async function submit(e) {
     e.preventDefault()
     setError('')
     if (!userId) return
+    if (familyMembers.length === 0) {
+      setError('Add at least one family member — list yourself as the household head.')
+      return
+    }
     setSaving(true)
+
     const chosenUsername = (form.username.trim() || username || '').trim()
     const householdHead = [form.lastName, form.firstName, form.middleName].filter(Boolean).join(', ')
-    const row = {
-      id: userId,
-      household_head: householdHead,
-      last_name: form.lastName,
-      first_name: form.firstName,
-      middle_name: form.middleName,
+    const address = form.address.trim()
+    const contact = form.contactNumber.trim() || null
+
+    // These are the same fields the staff registry shows and edits, so the
+    // household only has to fill them in once here.
+    const detailFields = {
+      last_name: form.lastName.trim(),
+      first_name: form.firstName.trim(),
+      middle_name: form.middleName.trim(),
       barangay: form.barangay,
-      contact_number: form.contactNumber,
-      household_size: Number(form.householdSize) || 1,
+      contact_number: contact,
+      phone: contact,
+      address: address || null,
+      permanent_address: address || null,
+      household_size: familyMembers.length,
+      family_members: familyMembers,
+      is_4ps_beneficiary: !!form.is4Ps,
     }
 
     let { error: saveError } = await supabase
       .from('beneficiaries')
-      .insert({ ...row, username: chosenUsername || null })
+      .insert({ id: userId, household_head: householdHead, username: chosenUsername || null, ...detailFields })
 
-    // Column not added in Supabase yet — still allow the household to finish.
+    // Older databases may not have all the columns yet — save the basics and
+    // try the household details separately instead of blocking registration.
+    let usedFallback = false
     if (saveError?.code === '42703') {
-      ;({ error: saveError } = await supabase.from('beneficiaries').insert(row))
+      usedFallback = true
+      ;({ error: saveError } = await supabase.from('beneficiaries').insert({
+        id: userId,
+        household_head: householdHead,
+        barangay: form.barangay,
+        household_size: familyMembers.length,
+      }))
+    }
+    if (!saveError && usedFallback) {
+      const { error: detailError } = await supabase
+        .from('beneficiaries')
+        .update(detailFields)
+        .eq('id', userId)
+      if (detailError && detailError.code !== '42703') saveError = detailError
     }
 
     // This needs no database column, so the username shows on the dashboard.
@@ -1277,31 +1343,94 @@ function FinishRegistration({ userId, email, username, onDone }) {
   }
 
   return (
-    <Card className="mt-4 p-4 sm:p-6">
+    <Card className="mt-4 border-2 border-beneficiary-border p-4 sm:p-6">
       <h2 className="text-sm font-bold text-ink">Finish your registration</h2>
       <p className="mb-4 text-xs text-faint">
         Your login ({email || 'your email'}) is ready, but your household details are still missing.
-        Fill these in once so the MSWDO can verify your household and assign your aid here.
+        Fill in your name, where you live, and everyone in your household so the MSWDO can verify you
+        and assign your aid here.
       </p>
-      <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
-        <input placeholder="Username (shown on your dashboard)" value={form.username}
-          onChange={(e) => setForm({ ...form, username: e.target.value })} className="input-base" />
-        <input required placeholder="Last name" value={form.lastName}
-          onChange={(e) => setForm({ ...form, lastName: e.target.value })} className="input-base" />
-        <input required placeholder="First name" value={form.firstName}
-          onChange={(e) => setForm({ ...form, firstName: e.target.value })} className="input-base" />
-        <input placeholder="Middle name" value={form.middleName}
-          onChange={(e) => setForm({ ...form, middleName: e.target.value })} className="input-base" />
-        <select value={form.barangay} onChange={(e) => setForm({ ...form, barangay: e.target.value })} className="input-base">
-          {BARANGAYS.map((b) => <option key={b} value={b}>Brgy. {b}</option>)}
-        </select>
-        <input required placeholder="Contact number (09XXXXXXXXX)" value={form.contactNumber}
-          onChange={(e) => setForm({ ...form, contactNumber: e.target.value })} className="input-base" />
-        <input required type="number" min="1" placeholder="Household size" value={form.householdSize}
-          onChange={(e) => setForm({ ...form, householdSize: e.target.value })} className="input-base" />
-        {error && <p className="text-xs font-semibold text-admin sm:col-span-2">{error}</p>}
+      <form onSubmit={submit} className="space-y-4">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Username (shown on your dashboard)">
+            <input value={form.username} maxLength={30} placeholder="e.g. jeanrose"
+              onChange={(e) => update('username', e.target.value)} className="input-base" />
+          </Field>
+          <Field label="Last name" hint="Surname / apelyido">
+            <input required value={form.lastName} placeholder="e.g. Santos"
+              onChange={(e) => update('lastName', e.target.value)} className="input-base" />
+          </Field>
+          <Field label="First name">
+            <input required value={form.firstName} placeholder="e.g. Maria"
+              onChange={(e) => update('firstName', e.target.value)} className="input-base" />
+          </Field>
+          <Field label="Middle name" hint="Optional">
+            <input value={form.middleName} placeholder="e.g. Cruz"
+              onChange={(e) => update('middleName', e.target.value)} className="input-base" />
+          </Field>
+          <Field label="Barangay">
+            <select value={form.barangay} onChange={(e) => update('barangay', e.target.value)} className="input-base">
+              {BARANGAYS.map((b) => <option key={b} value={b}>Brgy. {b}</option>)}
+            </select>
+          </Field>
+          <Field label="Contact number">
+            <input required inputMode="tel" value={form.contactNumber} placeholder="09XXXXXXXXX"
+              onChange={(e) => update('contactNumber', e.target.value)} className="input-base" />
+          </Field>
+          <div className="sm:col-span-2">
+            <Field label="Home address" hint="Purok / sitio / street — where aid can reach you.">
+              <textarea required rows={3} maxLength={200} value={form.address}
+                placeholder="Purok 3, Sitio Centro" onChange={(e) => update('address', e.target.value)}
+                className="input-base" />
+            </Field>
+          </div>
+          <label className="flex items-center gap-2 text-xs font-semibold text-ink sm:col-span-2">
+            <input type="checkbox" checked={form.is4Ps}
+              onChange={(e) => update('is4Ps', e.target.checked)} className="h-4 w-4 accent-[#1d5fa8]" />
+            4Ps beneficiary household
+          </label>
+        </div>
+
+        <div className="rounded-lg border border-line bg-line-soft/30 p-3">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-bold text-ink">Family members ({familyMembers.length})</p>
+              <p className="text-[11px] text-faint">
+                List everyone in the household, including yourself as the head. This becomes the household size in the registry.
+              </p>
+            </div>
+            <button type="button" onClick={addMember}
+              className="rounded-lg border border-line bg-white px-2.5 py-1 text-[11px] font-bold text-admin-dark hover:border-admin">
+              + Add member
+            </button>
+          </div>
+          <div className="space-y-2">
+            {members.map((m, i) => (
+              <div key={i} className="grid grid-cols-1 gap-2 sm:grid-cols-[2fr_1.2fr_.7fr_.9fr_auto]">
+                <input required placeholder="Full name" value={m.name}
+                  onChange={(e) => updateMember(i, 'name', e.target.value)} className="input-base" />
+                <input placeholder="Relation (e.g. head, child)" value={m.relation}
+                  onChange={(e) => updateMember(i, 'relation', e.target.value)} className="input-base" />
+                <input type="number" min="0" placeholder="Age" value={m.age}
+                  onChange={(e) => updateMember(i, 'age', e.target.value)} className="input-base" />
+                <select value={m.sex} onChange={(e) => updateMember(i, 'sex', e.target.value)} className="input-base">
+                  <option value="">Sex</option>
+                  <option value="Male">Male</option>
+                  <option value="Female">Female</option>
+                </select>
+                <button type="button" onClick={() => removeMember(i)} disabled={members.length === 1}
+                  aria-label={`Remove member ${i + 1}`}
+                  className="rounded-lg px-2.5 py-1.5 text-[11px] font-bold text-admin hover:bg-warn-bg disabled:opacity-40">
+                  Remove
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {error && <p className="text-xs font-semibold text-admin">{error}</p>}
         <button type="submit" disabled={saving}
-          className="rounded-lg bg-[#1d5fa8] px-5 py-2.5 text-sm font-bold text-white transition hover:bg-[#174a85] disabled:opacity-60 sm:col-span-2">
+          className="rounded-lg bg-[#1d5fa8] px-5 py-2.5 text-sm font-bold text-white transition hover:bg-[#174a85] disabled:opacity-60">
           {saving ? 'Saving…' : 'Save household profile'}
         </button>
       </form>
