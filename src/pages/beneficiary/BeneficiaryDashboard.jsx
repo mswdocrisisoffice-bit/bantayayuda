@@ -384,8 +384,6 @@ export default function BeneficiaryDashboard() {
   }
 
   const displayName = household?.username || signupUsername || household?.household_head || 'My household'
-  const hour = new Date().getHours()
-  const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
   const memberSince = household?.created_at
   const verified = household?.verification_status === 'verified'
   const assignedAid = aid.filter((r) => (r.status || 'confirmed') === 'confirmed' && !r.archived_at)
@@ -477,25 +475,27 @@ export default function BeneficiaryDashboard() {
               <div className="flex min-w-0 items-center gap-3 sm:gap-4">
                 <AvatarView />
                 <div className="min-w-0">
-                  <p className="text-xs font-semibold text-white/75">
-                    {greeting} · {tabTitles[tab]}
-                  </p>
+                  <p className="text-xs font-semibold text-white/75">{tabTitles[tab]}</p>
                   <h1 className="truncate text-lg font-extrabold sm:text-2xl">{loading ? 'Loading…' : displayName}</h1>
                   <p className="truncate text-xs text-white/70 sm:text-sm">
                     {household?.barangay ? `Brgy. ${household.barangay} · ` : ''}{email}
                   </p>
                 </div>
               </div>
-              <div className="flex flex-col items-end gap-1.5 text-right">
+              <div className="flex flex-col items-end gap-2 text-right">
                 <span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[10px] font-bold ${
                   verified ? 'border-white/20 bg-white/10 text-white/90' : 'border-warn-bg bg-warn-bg/25 text-white'
                 }`}>
                   <Icon path={icons.shield} className="h-3 w-3" />
                   {verified ? 'Verified household' : 'For verification'}
                 </span>
-                {memberSince && (
-                  <span className="text-[10px] text-white/55">Member since {fmtDate(memberSince)}</span>
-                )}
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/30 bg-white/10 px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-white/20"
+                >
+                  <Icon path={icons.logout} className="h-3.5 w-3.5" /> Log out
+                </button>
               </div>
             </div>
           </div>
@@ -790,6 +790,17 @@ export default function BeneficiaryDashboard() {
                   </div>
                 </div>
               </Card>
+
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => setTab('security')}
+                  className="rounded-lg border border-line bg-white px-3 py-2 text-xs font-bold text-ink hover:border-beneficiary">
+                  Security &amp; password →
+                </button>
+                <button type="button" onClick={() => setTab('help')}
+                  className="rounded-lg border border-line bg-white px-3 py-2 text-xs font-bold text-ink hover:border-beneficiary">
+                  Help &amp; guide →
+                </button>
+              </div>
 
               {/* Household fill-up is always reachable here, even after signup
                   already created the registry row. */}
@@ -1159,15 +1170,13 @@ export default function BeneficiaryDashboard() {
           </button>
 
           <button
-            onClick={() => setTab('help')}
-            className={`flex flex-1 flex-col items-center gap-0.5 px-1 pb-1.5 pt-2 text-[10px] font-bold transition-colors ${
-              tab === 'help' ? 'text-beneficiary' : 'text-faint'
-            }`}
+            onClick={handleLogout}
+            className="flex flex-1 flex-col items-center gap-0.5 px-1 pb-1.5 pt-2 text-[10px] font-bold text-faint transition-colors"
           >
-            <span className={`flex h-9 w-9 items-center justify-center rounded-xl ${tab === 'help' ? 'bg-beneficiary-light' : ''}`}>
-              <Icon path={icons.help} className="h-5 w-5" />
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl">
+              <Icon path={icons.logout} className="h-5 w-5" />
             </span>
-            <span className="truncate">Help</span>
+            <span className="truncate">Log out</span>
           </button>
         </div>
       </nav>

@@ -801,16 +801,22 @@ export default function DonorDashboard() {
                     </p>
                   </div>
                 </div>
-                <div className="flex w-full items-center justify-between gap-3 sm:w-auto sm:justify-end">
-                  <span className="flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[11px] font-semibold">
+                <div className="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">
+                  <span className="hidden items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[11px] font-semibold sm:inline-flex">
                     <Icon path={icons.heart} className="h-3.5 w-3.5 text-[#c8e29a]" />
                     Donor
                   </span>
                   <button
                     onClick={handleShareImpact}
-                    className="rounded-lg bg-white px-4 py-2 text-xs font-bold text-[#2f5417] shadow-sm transition hover:bg-white/90"
+                    className="rounded-lg bg-white px-3 py-2 text-xs font-bold text-[#2f5417] shadow-sm transition hover:bg-white/90"
                   >
                     Share impact
+                  </button>
+                  <button
+                    onClick={handleLogout}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/35 bg-white/10 px-3 py-2 text-xs font-bold text-white transition hover:bg-white/20"
+                  >
+                    <Icon path={icons.logout} className="h-3.5 w-3.5" /> Log out
                   </button>
                 </div>
               </div>
