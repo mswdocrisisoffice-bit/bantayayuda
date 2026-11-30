@@ -543,7 +543,7 @@ const FILTER_CHIPS = [
   { key: 'dupes', label: 'Possible duplicates' },
 ]
 
-export default function BeneficiaryRegistryTab() {
+export default function BeneficiaryRegistryTab({ embedded = false }) {
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('all')
   const [households, setHouseholds] = useState([])
@@ -705,12 +705,14 @@ export default function BeneficiaryRegistryTab() {
   return (
     <>
       {/* ── Header ── */}
-      <PageBanner
-        title="Beneficiary registry"
-        description="Check each household, verify who is eligible, assign their aid, and spot duplicate aid."
-        icon={<Icon path={icons.users} className="h-6 w-6 sm:h-7 sm:w-7" />}
-        className="mb-3"
-      />
+      {!embedded && (
+        <PageBanner
+          title="Individual aid"
+          description="Verify one household, assign its aid and QR, and spot duplicate aid."
+          icon={<Icon path={icons.users} className="h-6 w-6 sm:h-7 sm:w-7" />}
+          className="mb-3"
+        />
+      )}
 
       {/* ── Summary ── */}
       <div className="mb-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -790,8 +792,8 @@ export default function BeneficiaryRegistryTab() {
       )}
 
       <p className="mb-3 text-[11px] text-faint">
-        For one household, use <span className="font-bold text-admin-dark">Verify &amp; assign aid</span> below.
-        To plan the same aid for many households, open <span className="font-bold text-admin-dark">Batch Management</span> from the Admin menu.
+        Use <span className="font-bold text-admin-dark">Verify &amp; assign aid</span> on a household card for a single walk-in.
+        For the same aid to many households, switch to the <span className="font-bold text-admin-dark">Batch distribution</span> tab above.
       </p>
 
       {loading && <p className="text-xs text-faint">Loading…</p>}

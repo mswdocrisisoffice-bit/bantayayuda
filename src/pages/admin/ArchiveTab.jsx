@@ -41,7 +41,7 @@ const TYPES = {
   household: {
     label: 'Household', table: 'beneficiaries', accent: '#0e7490', icon: 'users',
     restore: { status: 'active', archived_at: null },
-    hint: 'Hidden from the active beneficiary registry.',
+    hint: 'Hidden from the active Individual aid registry.',
   },
   comment: {
     label: 'Comment', table: 'donation_flags', accent: '#b45309', icon: 'chat',

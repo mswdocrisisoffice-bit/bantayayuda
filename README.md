@@ -120,11 +120,13 @@ supabase/schema.sql              # full DB schema + RLS policies
   status, and family members (name, relation, age, sex); the member count becomes
   the registry's household size. Saving updates the existing row created at
   signup, so admin sees the latest details for verification.
-- Staff check the household in **Beneficiary registry → Verify & assign aid**
-  for a single household or walk-in, choose the item, quantity, and donation
-  source, and the QR appears in the household's **My aid & QR** tab right away.
-  No e-signature step.
-- **Batch Management** (admin only) is the only place to assign aid to multiple
+- Staff check the household in **Batch Management → Individual aid → Verify &
+  assign aid** for a single household or walk-in, choose the item, quantity, and
+  donation source, and the QR appears in the household's **My aid & QR** tab
+  right away. No e-signature step.
+- **Batch Management** (admin only) is one hub with two tabs: **Batch
+  distribution** for group events and **Individual aid** for one household.
+  The Batch distribution tab is the only place to assign aid to multiple
   households. It plans a distribution event with confirmed donations, a date and
   a barangay, then lists the registered beneficiary accounts in that barangay
   (with their barangay shown) and creates one QR per household per item.

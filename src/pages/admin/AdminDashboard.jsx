@@ -39,7 +39,7 @@ export const icons = {
 export const TABS = [
   { label: 'Overview', to: '/admin/dashboard', icon: 'overview' },
   { label: 'Donations', to: '/admin/donations', icon: 'donations' },
-  { label: 'Beneficiary registry', to: '/admin/beneficiaries', icon: 'beneficiaries' },
+  { label: 'Batch Management', to: '/admin/batches', icon: 'batch' },
   { label: 'Release aid', to: '/admin/distribution', icon: 'distribution' },
   { label: 'Inventory', to: '/admin/inventory', icon: 'inventory' },
   { label: 'Reports', to: '/admin/reports', icon: 'reports' },
@@ -48,7 +48,6 @@ export const TABS = [
   { label: 'Archive', to: '/admin/archive', icon: 'archive' },
   { label: 'Staff profile', to: '/admin/staff-profile', icon: 'staff' },
   { label: 'User manual', to: '/admin/manual', icon: 'manual' },
-  { label: 'Batch Management', to: '/admin/batches', icon: 'batch' },
 ]
 
 export function AdminTabs({ collapsed, setCollapsed, mobileOpen, setMobileOpen }) {
@@ -64,7 +63,7 @@ export function AdminTabs({ collapsed, setCollapsed, mobileOpen, setMobileOpen }
 
   const groups = [
     { title: null, items: [TABS[0]] },
-    { title: 'Operations', items: [TABS[2], TABS[11], TABS[3], TABS[4], TABS[7]] },
+    { title: 'Operations', items: [TABS[2], TABS[3], TABS[4], TABS[7]] },
     { title: 'Data & Reports', items: [TABS[1], TABS[5], TABS[6], TABS[8]] },
     { title: 'Account', items: [TABS[9], TABS[10]] },
   ]
@@ -369,7 +368,7 @@ export default function AdminDashboard() {
     },
     {
       key: 'beneficiaries', label: 'Registered beneficiary households', short: 'Households', value: households.length,
-      sub: `${aidedHouseholds} given aid`, icon: 'beneficiaries', to: '/admin/beneficiaries',
+      sub: `${aidedHouseholds} given aid`, icon: 'beneficiaries', to: '/admin/batches?view=individual',
       accent: '#4A7A2E', tone: 'bg-donor-light text-donor-dark',
     },
     {

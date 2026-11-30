@@ -35,7 +35,7 @@ function groupBy(rows, key) {
   }, {})
 }
 
-export default function BatchManagementTab() {
+export default function BatchManagementTab({ embedded = false }) {
   const [batches, setBatches] = useState([])
   const [donations, setDonations] = useState([])
   const [households, setHouseholds] = useState([])
@@ -141,20 +141,22 @@ export default function BatchManagementTab() {
 
   return (
     <>
-      <PageBanner
-        title="Batch Management"
-        description="Plan a distribution event: choose donations and eligible households, set the date and barangay, then track release."
-        icon={
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6">
-            <path d="M3 7h18v4H3z" /><path d="M5 11v9h14v-9" /><path d="M12 11v9" /><path d="M12 7V4" /><path d="M9 7c0-2 1.5-3 3-3s3 1 3 3" />
-          </svg>
-        }
-        className="mb-4"
-      />
+      {!embedded && (
+        <PageBanner
+          title="Batch Management"
+          description="Plan a distribution event: choose donations and eligible households, set the date and barangay, then track release."
+          icon={
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6">
+              <path d="M3 7h18v4H3z" /><path d="M5 11v9h14v-9" /><path d="M12 11v9" /><path d="M12 7V4" /><path d="M9 7c0-2 1.5-3 3-3s3 1 3 3" />
+            </svg>
+          }
+          className="mb-4"
+        />
+      )}
 
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-faint">
-          Connected to Donations, Inventory and the Beneficiary registry — the same donation or household cannot be planned twice while a batch is active.
+          Connected to Donations, Inventory and the Individual aid registry — the same donation or household cannot be planned twice while a batch is active.
         </p>
         <button type="button" onClick={() => { setNotice(''); setShowForm(true) }}
           className="rounded-lg bg-admin px-4 py-2 text-xs font-bold text-white hover:bg-admin-dark">

@@ -180,7 +180,7 @@ export default function ReviewDistributionsTab() {
     <>
       <PageBanner
         title="Release aid"
-        description="Scan the QR shown in the beneficiary dashboard to see the assigned item, then confirm the hand-over. Items are assigned once in the Beneficiary registry."
+        description="Scan the QR shown in the beneficiary dashboard to see the assigned item, then confirm the hand-over. Items are assigned in Individual aid (under Batch Management)."
         icon={<Icon path={icons.qr} className="h-6 w-6" />}
         className="mb-4"
       />
@@ -319,7 +319,7 @@ export default function ReviewDistributionsTab() {
             <p className="text-sm font-bold text-ink">No aid here</p>
             <p className="max-w-sm text-xs text-faint">
               {statusFilter === 'ready'
-                ? 'Aid assigned in the Beneficiary registry will appear here until its QR is scanned at release.'
+                ? 'Aid assigned in Individual aid will appear here until its QR is scanned at release.'
                 : 'Try another status or search term.'}
             </p>
           </div>

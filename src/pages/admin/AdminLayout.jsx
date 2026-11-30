@@ -13,12 +13,11 @@ function Icon({ path, className = 'h-4 w-4' }) {
   )
 }
 
-/* The five destinations staff reach most often on a phone.
-   Everything else stays one tap away behind Menu. */
+/* The four destinations staff reach most often on a phone.
+   Individual aid lives inside Batch Management, so it stays one tap away. */
 const MOBILE_NAV = [
   { label: 'Overview', to: '/admin/dashboard', icon: 'overview' },
   { label: 'Review', to: '/admin/distribution', icon: 'distribution' },
-  { label: 'Registry', to: '/admin/beneficiaries', icon: 'beneficiaries' },
   { label: 'Batch', to: '/admin/batches', icon: 'batch' },
   { label: 'Reports', to: '/admin/reports', icon: 'reports' },
 ]
