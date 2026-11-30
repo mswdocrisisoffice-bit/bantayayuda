@@ -13,12 +13,13 @@ function Icon({ path, className = 'h-4 w-4' }) {
   )
 }
 
-/* The four destinations staff reach most often on a phone.
-   Individual aid lives inside Batch Management, so it stays one tap away. */
+/* The five destinations staff reach most often on a phone.
+   Batch Management has two siblings here, just like in the blue sidebar. */
 const MOBILE_NAV = [
   { label: 'Overview', to: '/admin/dashboard', icon: 'overview' },
   { label: 'Review', to: '/admin/distribution', icon: 'distribution' },
   { label: 'Batch', to: '/admin/batches', icon: 'batch' },
+  { label: 'Individual', to: '/admin/batches/individual', icon: 'beneficiaries' },
   { label: 'Reports', to: '/admin/reports', icon: 'reports' },
 ]
 

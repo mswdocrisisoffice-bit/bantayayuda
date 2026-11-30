@@ -793,7 +793,7 @@ export default function BeneficiaryRegistryTab({ embedded = false }) {
 
       <p className="mb-3 text-[11px] text-faint">
         Use <span className="font-bold text-admin-dark">Verify &amp; assign aid</span> on a household card for a single walk-in.
-        For the same aid to many households, switch to the <span className="font-bold text-admin-dark">Batch distribution</span> tab above.
+        For the same aid to many households, open <span className="font-bold text-admin-dark">Batch distribution</span> under Batch Management in the blue Admin menu.
       </p>
 
       {loading && <p className="text-xs text-faint">Loading…</p>}

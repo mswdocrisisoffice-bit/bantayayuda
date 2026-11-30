@@ -13,7 +13,8 @@ import AdminLayout from './pages/admin/AdminLayout.jsx'
 import AdminDashboard from './pages/admin/AdminDashboard.jsx'
 import AdminManual from './pages/admin/AdminManual.jsx'
 import DonationsTab from './pages/admin/DonationsTab.jsx'
-import AidManagement from './pages/admin/AidManagement.jsx'
+import BatchManagementTab from './pages/admin/BatchManagementTab.jsx'
+import BeneficiaryRegistryTab from './pages/admin/BeneficiaryRegistryTab.jsx'
 import ReviewDistributionsTab from './pages/admin/ReviewDistributionsTab.jsx'
 import InventoryTab from './pages/admin/InventoryTab.jsx'
 import ReportsTab from './pages/admin/ReportsTab.jsx'
@@ -72,8 +73,9 @@ export default function App() {
           <Route path="/admin/dashboard" element={<AdminDashboard />} />
           <Route path="/admin/manual" element={<AdminManual />} />
           <Route path="/admin/donations" element={<DonationsTab />} />
-          <Route path="/admin/beneficiaries" element={<Navigate to="/admin/batches?view=individual" replace />} />
-          <Route path="/admin/batches" element={<AidManagement />} />
+          <Route path="/admin/beneficiaries" element={<Navigate to="/admin/batches/individual" replace />} />
+          <Route path="/admin/batches" element={<BatchManagementTab />} />
+          <Route path="/admin/batches/individual" element={<BeneficiaryRegistryTab />} />
           <Route path="/admin/distribution" element={<ReviewDistributionsTab />} />
           <Route path="/admin/inventory" element={<InventoryTab />} />
           <Route path="/admin/reports" element={<ReportsTab />} />

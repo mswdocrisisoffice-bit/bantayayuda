@@ -116,10 +116,10 @@ const SECTIONS = [
     id: 'beneficiaries',
     title: 'Individual aid',
     icon: 'beneficiaries',
-    summary: 'A branch inside Batch Management for one household at a time, including walk-ins.',
+    summary: 'A separate item under Batch Management in the blue Admin menu, for one household at a time.',
     steps: [
       'Use the filter chips: All, For verification, Verified, Eligible, Active 7 days, Inactive 30+ days, Recent aid, 4Ps, and Possible duplicates.',
-      'This tab is for one household at a time (including walk-ins). To give the same aid to several households, switch to the Batch distribution tab above — that is the only multi-household assignment tool.',
+      'This page is for one household at a time (including walk-ins). To give the same aid to several households, open Batch distribution under Batch Management in the blue Admin menu — that is the only multi-household assignment tool.',
       'Each household shows an account activity badge (Active now, days, weeks, months, or years inactive) based on the beneficiary’s last login.',
       'Tap Verify & assign aid to review the household details. Tap Confirm & verify household once they check out.',
       'In step 2, choose the item, quantity, unit, and which confirmed donation it comes from. Tap Assign aid & create QR.',
@@ -145,9 +145,9 @@ const SECTIONS = [
     id: 'batches',
     title: 'Batch Management',
     icon: 'batch',
-    summary: 'One admin hub with two tabs: Batch distribution for group events and Individual aid for one household.',
+    summary: 'A group in the blue Admin menu with two items: Batch distribution for events and Individual aid for one household.',
     steps: [
-      'Open Batch Management from the Admin menu (or the Batch button on a phone), stay on the Batch distribution tab, and tap New batch.',
+      'Open Batch distribution under Batch Management in the blue Admin menu (or the Batch button on a phone) and tap New batch.',
       'Enter the batch name and number, distribution date, barangay, status and any notes.',
       'Tick confirmed donations. Each one shows its recorded quantity and current stock; set the quantity given to each household.',
       'Choose the barangay (or All barangays) in Select eligible households. Every registered beneficiary account in that barangay is listed with its name and barangay. Tick the households to include — unverified ones are verified automatically, and an account with an unreleased QR shows QR ready: that QR is reused, not duplicated. Only accounts in another active batch are disabled.',
@@ -156,7 +156,7 @@ const SECTIONS = [
       'Scan each QR in Release aid to record the actual hand-over; the batch progress updates with the released count.',
     ],
     tips: [
-      'Use the tabs at the top: Batch distribution plans an event for many households; Individual aid handles one household or a walk-in. Old links to the beneficiary registry still open the Individual aid tab.',
+      'The blue Admin menu has a Batch Management group with two separate items: Batch distribution plans an event for many households, and Individual aid handles one household or a walk-in. Old links to the beneficiary registry still open Individual aid.',
       'Batch totals are checked against the donation record and Inventory on hand before saving. Creating a batch never deducts stock — stock still changes only when a confirmed donation is recorded.',
       'A donation or household already in a Pending/Ongoing batch is hidden from new batches. Mark the old batch Completed before reusing them.',
       'Batches use the same aid records as the registry, so reports and aid history stay consistent.',
