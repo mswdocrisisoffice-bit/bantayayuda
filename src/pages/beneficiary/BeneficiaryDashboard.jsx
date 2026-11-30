@@ -10,6 +10,7 @@ import BeneficiaryClaimForm from './BeneficiaryClaimForm.jsx'
 import { supabase } from '../../lib/supabase.js'
 import { getLocalUser } from '../../lib/offlineQueue.js'
 import { fetchBeneficiaryAid } from '../../lib/beneficiaryAid.js'
+import { aidStatus } from '../../lib/aidStatus.js'
 
 function Icon({ path, className = 'h-4 w-4' }) {
   return (
@@ -60,7 +61,7 @@ const HELP_STEPS = [
   { icon: 'phone', title: 'Report a missing item', text: 'If an item is not listed, tell your barangay office or the MSWDO so they can check the record.' },
   { icon: 'user', title: 'Keep your details current', text: 'An updated mobile number and address helps staff reach you when aid is available.' },
   { icon: 'lock', title: 'Protect your account', text: 'Use your own password and never share it with anyone.' },
-  { icon: 'qr', title: 'Show your claim QR', text: 'After you report aid received, show the QR to the MSWDO so they can approve it.' },
+  { icon: 'qr', title: 'Show your aid QR', text: 'Once the MSWDO assigns your aid, show the QR in My aid & QR so staff can release it.' },
 ]
 
 const HELP_FAQ = [
@@ -69,8 +70,8 @@ const HELP_FAQ = [
     a: 'Report it to your barangay office or the MSWDO. Tell them the item, the approximate date, and the name of the household head on the record. They can check whether the distribution was recorded under a different name or contact number.',
   },
   {
-    q: 'Why do I get a QR code when I receive aid?',
-    a: 'The QR is your claim reference. Show it to the MSWDO so staff can find your record and approve it — every distribution is matched to a date and a verified code.',
+    q: 'Why do I get a QR code for my aid?',
+    a: 'The MSWDO assigns your item and generates the QR after checking your household. Show it at the distribution table; staff scan it to confirm what you receive and record the release.',
   },
   {
     q: 'Can I change my household head or barangay here?',
@@ -87,13 +88,14 @@ const HELP_FAQ = [
 ]
 
 const STATUS_GUIDE = [
-  { title: 'Confirmed', text: 'The claim was checked against your QR reference and approved by staff.' },
-  { title: 'Pending', text: 'An entry is still being checked or completed by staff. It may not appear on your dashboard yet.' },
+  { title: 'Ready to claim', tone: 'transit', text: 'Staff verified your household and assigned this item. Show your QR at the distribution table.' },
+  { title: 'Released', tone: 'confirmed', text: 'Staff scanned your QR and handed over the aid. The record stays in your history.' },
+  { title: 'Pending', tone: 'pending', text: 'An older entry is still being checked or completed by staff.' },
 ]
 
 const tabTitles = {
   overview: 'Beneficiary dashboard',
-  claim: 'Record distribution',
+  claim: 'My aid & QR',
   profile: 'My profile',
   security: 'Security & sign-in',
   help: 'Help & guide',
@@ -332,10 +334,10 @@ export default function BeneficiaryDashboard() {
   const hour = new Date().getHours()
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
   const memberSince = household?.created_at
-  const confirmedAid = aid.filter((r) => (r.status || 'confirmed') === 'confirmed')
-  const pendingClaims = aid.filter((r) => r.status === 'pending')
-  const latestAid = confirmedAid[0]
-  const totalAid = confirmedAid.length
+  const verified = household?.verification_status === 'verified'
+  const assignedAid = aid.filter((r) => (r.status || 'confirmed') === 'confirmed' && !r.archived_at)
+  const readyAid = assignedAid.filter((r) => !r.released_at)
+  const totalAid = assignedAid.length
 
   function AvatarView({ xl = false }) {
     return household?.avatar_url ? (
@@ -350,8 +352,8 @@ export default function BeneficiaryDashboard() {
   }
 
   const statCards = [
-    { label: 'Aid received', value: aidLoading ? '…' : totalAid, icon: 'gift', accent: '#1d5fa8' },
-    { label: 'Pending claims', value: aidLoading ? '…' : pendingClaims.length, icon: 'clock', accent: '#b7791f', small: true },
+    { label: 'Aid assigned', value: aidLoading ? '…' : totalAid, icon: 'gift', accent: '#1d5fa8' },
+    { label: 'Ready to claim', value: aidLoading ? '…' : readyAid.length, icon: 'clock', accent: '#b7791f', small: true },
     { label: 'Household members', value: household?.household_size ?? '—', icon: 'users', accent: '#0e7490' },
     { label: 'Barangay', value: household?.barangay || '—', icon: 'pin', accent: '#2f855a', small: true },
   ]
@@ -378,7 +380,7 @@ export default function BeneficiaryDashboard() {
             <Icon path={icons.history} className="h-4 w-4" /> Aid history
           </Link>
           <button className={navItem(tab === 'claim')} onClick={() => setTab('claim')}>
-            <Icon path={icons.qr} className="h-4 w-4" /> Record distribution
+            <Icon path={icons.qr} className="h-4 w-4" /> My aid &amp; QR
           </button>
           <button className={navItem(tab === 'profile')} onClick={() => setTab('profile')}>
             <Icon path={icons.user} className="h-4 w-4" /> My profile
@@ -432,9 +434,11 @@ export default function BeneficiaryDashboard() {
                 </div>
               </div>
               <div className="flex flex-col items-end gap-1.5 text-right">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-[10px] font-bold text-white/90">
+                <span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[10px] font-bold ${
+                  verified ? 'border-white/20 bg-white/10 text-white/90' : 'border-warn-bg bg-warn-bg/25 text-white'
+                }`}>
                   <Icon path={icons.shield} className="h-3 w-3" />
-                  Verified household
+                  {verified ? 'Verified household' : 'For verification'}
                 </span>
                 {memberSince && (
                   <span className="text-[10px] text-white/55">Member since {fmtDate(memberSince)}</span>
@@ -470,7 +474,7 @@ export default function BeneficiaryDashboard() {
                   <div className="flex items-center justify-between gap-3 border-b border-line-soft px-4 py-3 sm:px-5 sm:py-4">
                     <div>
                       <h2 className="text-sm font-bold text-ink">Recent aid</h2>
-                      <p className="text-xs text-faint">The latest items and claims on your record</p>
+                      <p className="text-xs text-faint">The latest items assigned to your household</p>
                     </div>
                     <Link to="/beneficiary/history" className="shrink-0 text-xs font-bold text-beneficiary hover:underline">
                       View all →
@@ -490,8 +494,8 @@ export default function BeneficiaryDashboard() {
                       </span>
                       <p className="text-sm font-bold text-ink">No aid recorded yet</p>
                       <p className="max-w-sm text-xs text-faint">
-                        Aid you receive will appear here once it is confirmed. If you think something is missing,
-                        open Help &amp; guide below.
+                        Once the MSWDO verifies your household and assigns an item, it appears here.
+                        If you think something is missing, open Help &amp; guide below.
                       </p>
                     </div>
                   ) : (
@@ -520,9 +524,7 @@ export default function BeneficiaryDashboard() {
                               )}
                             </div>
                           </div>
-                          <Badge tone={r.status === 'pending' ? 'pending' : r.status === 'rejected' ? 'rejected' : 'confirmed'}>
-                            {r.status || 'confirmed'}
-                          </Badge>
+                          <Badge tone={aidStatus(r).tone}>{aidStatus(r).label}</Badge>
                         </div>
                       ))}
                     </div>
@@ -548,7 +550,7 @@ export default function BeneficiaryDashboard() {
                         className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-2 text-xs font-semibold text-ink transition hover:bg-black/5"
                       >
                         <span className="flex items-center gap-2">
-                          <Icon path={icons.qr} className="h-4 w-4 text-beneficiary" /> Record a distribution
+                          <Icon path={icons.qr} className="h-4 w-4 text-beneficiary" /> View my aid &amp; QR
                         </span>
                         <Icon path={icons.chevronRight} className="h-3.5 w-3.5 text-faint" />
                       </button>
@@ -619,17 +621,21 @@ export default function BeneficiaryDashboard() {
 
               {/* Verification + help */}
               <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                <Card className="border-2 border-beneficiary-border p-4 sm:p-5">
+                <Card className={`border-2 p-4 sm:p-5 ${verified ? 'border-beneficiary-border' : 'border-warn-border'}`}>
                   <div className="mb-2 flex items-center gap-2">
-                    <span className="flex h-8 w-8 items-center justify-center rounded-full bg-beneficiary-light text-beneficiary-dark">
-                      <Icon path={icons.check} className="h-4 w-4" />
+                    <span className={`flex h-8 w-8 items-center justify-center rounded-full ${verified ? 'bg-beneficiary-light text-beneficiary-dark' : 'bg-warn-bg text-warn-text'}`}>
+                      <Icon path={verified ? icons.check : icons.clock} className="h-4 w-4" />
                     </span>
-                    <div className="text-sm font-bold text-ink">Your record is verified</div>
+                    <div className="text-sm font-bold text-ink">
+                      {verified ? 'Your household is verified' : 'Waiting for verification'}
+                    </div>
                   </div>
                   <p className="text-xs leading-relaxed text-faint">
-                    {totalAid > 0
-                      ? `${totalAid} distribution${totalAid === 1 ? '' : 's'} on file, each matched to a QR claim reference checked by staff.`
-                      : 'Report the aid you receive here — a QR reference is generated for each claim.'}
+                    {verified
+                      ? totalAid > 0
+                        ? `${totalAid} aid record${totalAid === 1 ? '' : 's'} assigned by the MSWDO. Show your QR at the distribution table to receive them.`
+                        : 'Your household is confirmed for aid. The MSWDO will assign your item soon — you do not need to do anything else.'
+                      : 'Keep your household details up to date. Once MSWDO staff check and confirm your household, your assigned item and QR appear here automatically.'}
                   </p>
                   {memberSince && (
                     <div className="mt-3 border-t border-line-soft pt-3 text-xs text-faint">
@@ -655,22 +661,22 @@ export default function BeneficiaryDashboard() {
                   </button>
                 </Card>
               </div>
-              {pendingClaims.length > 0 && (
+              {readyAid.length > 0 && (
                 <Card className="mt-4 p-4 sm:p-5">
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <h2 className="text-sm font-bold text-ink">Your pending claim QR</h2>
-                      <p className="text-xs text-faint">Show this to the MSWDO so they can approve your claim.</p>
+                      <h2 className="text-sm font-bold text-ink">Ready to claim — show your QR</h2>
+                      <p className="text-xs text-faint">Staff scan this at the distribution table to confirm and release your aid.</p>
                     </div>
                     <button
                       onClick={() => setTab('claim')}
                       className="text-xs font-bold text-beneficiary-dark hover:underline"
                     >
-                      Record another →
+                      View my aid &amp; QR →
                     </button>
                   </div>
                   <div className="flex flex-wrap gap-4">
-                    {pendingClaims.slice(0, 3).map((r) => (
+                    {readyAid.slice(0, 3).map((r) => (
                       <div key={r.id} className="rounded-xl border border-line-soft p-2">
                         <ClaimQr code={r.serial_number} size={104} />
                         <div className="mt-1 text-center text-[10px] text-faint">{r.item}</div>
@@ -682,7 +688,7 @@ export default function BeneficiaryDashboard() {
             </>
           )}
 
-          {/* ───────── Record distribution ───────── */}
+          {/* ───────── My aid & QR ───────── */}
           {tab === 'claim' && (
             <>
               {!household && !loading && (
@@ -693,32 +699,11 @@ export default function BeneficiaryDashboard() {
                   onDone={async (savedUsername) => {
                     if (savedUsername) setSignupUsername(savedUsername)
                     const saved = await refreshHousehold()
-                    if (saved) notify('ok', 'Household profile saved. You can now record a claim.')
+                    if (saved) notify('ok', 'Household profile saved. The MSWDO will review it and assign your aid here.')
                   }}
                 />
               )}
-              <BeneficiaryClaimForm
-                household={household}
-                userId={userId}
-                onSubmitted={() => refreshAid()}
-              />
-              {pendingClaims.length > 0 && (
-                <Card className="p-4 sm:p-6">
-                  <h2 className="text-sm font-bold text-ink">Your claims</h2>
-                  <p className="mb-3 text-xs text-faint">Pending claims are reviewed by the MSWDO before they become confirmed aid.</p>
-                  <div className="space-y-2">
-                    {pendingClaims.map((r) => (
-                      <div key={r.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line-soft p-3">
-                        <div>
-                          <div className="text-sm font-bold text-ink">{r.item} · {r.quantity} {r.unit || ''}</div>
-                          <div className="font-mono text-[10px] text-faint">{r.serial_number} · {fmtDate(r.created_at)}</div>
-                        </div>
-                        <Badge tone="pending">Pending review</Badge>
-                      </div>
-                    ))}
-                  </div>
-                </Card>
-              )}
+              <BeneficiaryClaimForm household={household} aid={aid} loading={aidLoading} />
             </>
           )}
 
@@ -955,7 +940,7 @@ export default function BeneficiaryDashboard() {
                   <div className="space-y-3">
                     {STATUS_GUIDE.map((row) => (
                       <div key={row.title} className="rounded-xl border border-line-soft p-3">
-                        <Badge tone={row.title === 'Confirmed' ? 'confirmed' : 'pending'}>{row.title}</Badge>
+                        <Badge tone={row.tone}>{row.title}</Badge>
                         <p className="mt-2 text-xs leading-relaxed text-muted">{row.text}</p>
                       </div>
                     ))}
@@ -1043,13 +1028,13 @@ export default function BeneficiaryDashboard() {
         </div>
       </main>
 
-      {/* Quick way to file a claim on a phone (same action is in the desktop sidebar). */}
+      {/* Quick way to open the aid/QR panel on a phone (same action is in the desktop sidebar). */}
       {tab !== 'claim' && (
         <button
           onClick={() => setTab('claim')}
           className="no-print fixed bottom-20 right-4 z-30 flex items-center gap-2 rounded-full bg-[#1d5fa8] px-4 py-3 text-xs font-bold text-white shadow-lg transition hover:bg-[#174a85] lg:hidden"
         >
-          <Icon path={icons.qr} className="h-4 w-4" /> Record claim
+          <Icon path={icons.qr} className="h-4 w-4" /> My aid QR
         </button>
       )}
 
@@ -1249,7 +1234,7 @@ function FinishRegistration({ userId, email, username, onDone }) {
       <h2 className="text-sm font-bold text-ink">Finish your registration</h2>
       <p className="mb-4 text-xs text-faint">
         Your login ({email || 'your email'}) is ready, but your household details are still missing.
-        Fill these in once to file your first claim.
+        Fill these in once so the MSWDO can verify your household and assign your aid here.
       </p>
       <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
         <input placeholder="Username (shown on your dashboard)" value={form.username}

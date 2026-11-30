@@ -42,13 +42,13 @@ const CATEGORY_ICONS = {
 
 const STEPS = [
   { icon: 'edit', title: 'Donation recorded', text: 'DSWD/LGU staff log every donation received.' },
-  { icon: 'shield', title: 'Verified', text: 'The donor and items are checked before release.' },
-  { icon: 'truck', title: 'Distributed', text: 'Goods reach registered households by barangay.' },
-  { icon: 'check', title: 'Confirmed', text: 'Each family gets a QR claim code that staff verify before approval.' },
+  { icon: 'shield', title: 'Household verified', text: 'Staff check each household before assigning aid.' },
+  { icon: 'gift', title: 'Aid assigned', text: 'Staff choose the item and donation source; a QR appears in the household’s dashboard.' },
+  { icon: 'check', title: 'Released', text: 'Staff scan that QR to confirm the hand-over at the distribution table.' },
 ]
 
 const TRUST = [
-  { icon: 'shield', label: 'Every claim QR-verified' },
+  { icon: 'shield', label: 'Every release QR-confirmed' },
   { icon: 'pin', label: 'All 22 barangays' },
   { icon: 'lock', label: 'Donor privacy protected' },
 ]

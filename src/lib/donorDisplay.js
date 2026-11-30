@@ -5,7 +5,7 @@ export function maskedDonorLabel(name) {
   return `${trimmed.slice(0, 1).toUpperCase()}.`
 }
 
-/** Label used in the claim donor picker and staff claim review. */
+/** Label used in the staff aid-assignment list and release console. */
 export function donorDisplayLabel(donor) {
   const label = donor?.donor_label || donor?.donor_name
   if (!donor?.is_private) return label || 'Unnamed donor'

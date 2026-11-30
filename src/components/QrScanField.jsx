@@ -96,7 +96,7 @@ export default function QrScanField({ onDetected }) {
         <div className="mt-2 overflow-hidden rounded-lg border border-line bg-black">
           <video ref={videoRef} playsInline muted className="h-40 w-full object-cover" />
           <p className="bg-black/80 px-2 py-1 text-center text-[10px] text-white">
-            Point the camera at the beneficiary's claim QR
+            Point the camera at the beneficiary's aid QR
           </p>
         </div>
       )}

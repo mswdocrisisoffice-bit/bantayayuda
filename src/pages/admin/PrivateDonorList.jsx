@@ -20,8 +20,8 @@ function fmtDate(iso) {
 
 /**
  * Admin-only control for private donations. A private donor is hidden from the
- * public feed by default. Staff can enable it here so beneficiaries may pick
- * it as the source of a claim — the picker shows only the first initial.
+ * public feed by default. Staff can enable it here so it can be picked as the
+ * donation source when assigning aid — the list shows only the first initial.
  *
  * Donations are grouped by registered donor id, or by name for donations that
  * were recorded without an account link, so one toggle controls every gift
@@ -125,8 +125,8 @@ export default function PrivateDonorList() {
     )
     setNotice(
       next
-        ? `${group.name} is now enabled. Beneficiaries will see ${maskedDonorLabel(group.name)} only.`
-        : `${group.name} was disabled and no longer appears in the claim donor list.`
+        ? `${group.name} is now enabled as an aid source. Staff will see ${maskedDonorLabel(group.name)} only.`
+        : `${group.name} was disabled and no longer appears in the aid assignment list.`
     )
   }
 
@@ -139,7 +139,7 @@ export default function PrivateDonorList() {
         </span>
       </div>
       <p className="mb-3 text-[11px] text-faint">
-        Choose which private donors beneficiaries may select as the source of a claim.
+        Choose which private donors staff may select as the source of assigned aid.
         Enabled donors appear only as the first letter of their name.
       </p>
 
@@ -195,7 +195,7 @@ export default function PrivateDonorList() {
                 {g.items.slice(0, 3).join(', ') || 'No item'} · {fmtDate(g.latest)}
               </div>
               <div className="mt-0.5 text-[10px] font-semibold text-admin-dark">
-                {g.enabled ? `Shown as ${maskedDonorLabel(g.name)}` : 'Hidden from the claim donor list'}
+                {g.enabled ? `Shown as ${maskedDonorLabel(g.name)}` : 'Hidden from the aid assignment list'}
               </div>
             </div>
             <button

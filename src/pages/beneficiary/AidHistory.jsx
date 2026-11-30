@@ -5,6 +5,7 @@ import Badge from '../../components/ui/Badge.jsx'
 import ClaimQr from '../../components/ClaimQr.jsx'
 import { supabase } from '../../lib/supabase.js'
 import { fetchBeneficiaryAid } from '../../lib/beneficiaryAid.js'
+import { aidStatus } from '../../lib/aidStatus.js'
 
 function Icon({ path, className = 'h-4 w-4' }) {
   return (
@@ -35,11 +36,7 @@ function fmtDate(iso) {
 }
 
 function statusOf(row) {
-  const status = String(row?.status || '').toLowerCase()
-  if (status === 'pending') return { label: 'Pending review', tone: 'pending' }
-  if (status === 'rejected') return { label: 'Rejected', tone: 'rejected' }
-  if (row?.archived_at) return { label: 'Archived', tone: 'neutral' }
-  return { label: 'Confirmed', tone: 'confirmed' }
+  return aidStatus(row)
 }
 
 export default function AidHistory() {
@@ -107,7 +104,7 @@ export default function AidHistory() {
             <Icon path={icons.history} className="h-4 w-4" /> Aid history
           </Link>
           <Link to="/beneficiary/dashboard?tab=claim" className={navItem(false)}>
-            <Icon path={icons.qr} className="h-4 w-4" /> Record distribution
+            <Icon path={icons.qr} className="h-4 w-4" /> My aid &amp; QR
           </Link>
           <Link to="/beneficiary/dashboard?tab=profile" className={navItem(false)}>
             <Icon path={icons.user} className="h-4 w-4" /> My profile
@@ -144,23 +141,23 @@ export default function AidHistory() {
                   <p className="text-xs font-semibold text-white/75">Beneficiary · Aid history</p>
                   <h1 className="truncate text-lg font-extrabold sm:text-2xl">My aid history</h1>
                   <p className="text-xs text-white/70 sm:text-sm">
-                    Every relief item you claimed, with a QR reference staff use to review it.
+                    Every relief item assigned to your household, with the QR staff scan at release.
                   </p>
                 </div>
               </div>
               <div className="flex flex-col items-end gap-1.5 text-right">
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-[10px] font-bold text-white/90">
                   <Icon path={icons.gift} className="h-3 w-3" />
-                  {loading ? 'Loading…' : `${records.length} claim${records.length === 1 ? '' : 's'}`}
+                  {loading ? 'Loading…' : `${records.length} aid record${records.length === 1 ? '' : 's'}`}
                 </span>
                 {lastDate !== '—' && (
-                  <span className="text-[10px] text-white/55">Last reported {lastDate}</span>
+                  <span className="text-[10px] text-white/55">Last assigned {lastDate}</span>
                 )}
                 <Link
                   to="/beneficiary/dashboard?tab=claim"
                   className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-[10px] font-bold text-[#0b2545] hover:bg-white/90"
                 >
-                  <Icon path={icons.qr} className="h-3 w-3" /> Record distribution
+                  <Icon path={icons.qr} className="h-3 w-3" /> My aid &amp; QR
                 </Link>
               </div>
             </div>
@@ -171,7 +168,7 @@ export default function AidHistory() {
             <Card className="p-3 pt-4 sm:p-5" style={{ borderTop: '4px solid #1d5fa8' }}>
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="text-[10px] font-semibold leading-tight text-faint sm:text-xs">Total claims</div>
+                  <div className="text-[10px] font-semibold leading-tight text-faint sm:text-xs">Aid records</div>
                   <div className="mt-1 text-lg font-bold text-ink sm:text-2xl">{loading ? '…' : records.length}</div>
                 </div>
                 <div className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-black/5 sm:flex" style={{ color: '#1d5fa8' }}>
@@ -182,7 +179,7 @@ export default function AidHistory() {
             <Card className="p-3 pt-4 sm:p-5" style={{ borderTop: '4px solid #2f855a' }}>
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="text-[10px] font-semibold leading-tight text-faint sm:text-xs">Last reported</div>
+                  <div className="text-[10px] font-semibold leading-tight text-faint sm:text-xs">Last assigned</div>
                   <div className="mt-1 truncate text-sm font-bold text-ink sm:text-base">{loading ? '…' : lastDate}</div>
                 </div>
                 <div className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-black/5 sm:flex" style={{ color: '#2f855a' }}>
@@ -196,8 +193,8 @@ export default function AidHistory() {
           <Card className="mt-4 p-4 sm:p-5">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="text-sm font-bold text-ink">All claims</h2>
-                <p className="text-xs text-faint">Search by item name or claim code</p>
+                <h2 className="text-sm font-bold text-ink">All aid records</h2>
+                <p className="text-xs text-faint">Search by item name or QR code</p>
               </div>
               <span className="rounded-full bg-beneficiary-light px-2.5 py-1 text-[10px] font-bold text-beneficiary-dark">
                 {loading ? '…' : `${filtered.length} shown`}
@@ -208,7 +205,7 @@ export default function AidHistory() {
                 <Icon path={icons.search} className="h-4 w-4" />
               </span>
               <input
-                placeholder="Search by item or claim code"
+                placeholder="Search by item or QR code"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="input-base py-3 pl-10"
@@ -226,10 +223,10 @@ export default function AidHistory() {
                 <Icon path={icons.inbox} className="h-6 w-6" />
               </span>
               <p className="text-sm font-bold text-ink">
-                {search ? 'No claims match your search' : 'No claims on record yet'}
+                {search ? 'No aid records match your search' : 'No aid assigned yet'}
               </p>
               <p className="text-xs text-faint">
-                {search ? 'Try a different item or claim code.' : 'Report aid from your dashboard to see it here with its QR code.'}
+                {search ? 'Try a different item or QR code.' : 'Once the MSWDO assigns aid to your household, it appears here with its QR code.'}
               </p>
             </Card>
           )}
@@ -266,7 +263,7 @@ export default function AidHistory() {
 
                   {r.serial_number && (
                     <div className="mt-4 flex flex-col items-center rounded-xl border border-line-soft bg-white/60 p-3">
-                      <p className="mb-2 text-[10px] font-bold uppercase tracking-wide text-faint">Claim QR</p>
+                      <p className="mb-2 text-[10px] font-bold uppercase tracking-wide text-faint">Aid QR</p>
                       <ClaimQr code={r.serial_number} size={104} compact />
                     </div>
                   )}

@@ -46,6 +46,12 @@ npm install
     received a donation. The old public raw-table read is removed, so the anon
     key cannot fetch full donor names directly. Staff maps/reports keep full
     names for official use.
+    `20261130_inventory_expiration_date.sql` adds an expiration date to each
+    inventory item; `20261201_verified_assigned_aid.sql` replaces
+    beneficiary-submitted claims with verified households, staff-assigned aid,
+    and QR-scan release. It drops the old beneficiary insert policy, adds
+    `verify_household()` and `release_distribution()`, and records who assigned
+    and released each aid record.
     If the SQL Editor shows an RLS dialog, choose **Run and enable RLS** rather
     than Run without RLS.
 4. Go to **Project Settings → API** and copy your **Project URL** and
@@ -79,13 +85,15 @@ src/
 ├── pages/
 │   ├── LandingPage.jsx          # role selection + public donation feed
 │   ├── donor/                   # login, dashboard, distribution status
-│   ├── admin/                   # login, dashboard, donations/registry/review tabs
-│   └── beneficiary/             # register, claim form, dashboard, aid history
+│   ├── admin/                   # login, dashboard, donations/registry/release tabs
+│   │   └── VerifyAssignModal.jsx # verify household → assign item + donation → QR
+│   └── beneficiary/             # register, aid/QR panel, dashboard, aid history
 ├── components/
 │   ├── ui/                      # Button, Card, Badge, PasswordInput
-│   ├── ClaimQr.jsx              # QR + claim code shown to staff
-│   └── QrScanField.jsx          # camera/manual claim-code lookup
+│   ├── ClaimQr.jsx              # QR + code shown in the beneficiary dashboard
+│   └── QrScanField.jsx          # camera/manual QR-code lookup for staff
 ├── lib/
+│   ├── aidStatus.js             # shared Ready to claim / Released labels
 │   ├── claimQr.js               # claim code + QR payload helpers
 │   └── supabase.js              # Supabase client
 └── App.jsx                      # routes
@@ -99,19 +107,24 @@ supabase/schema.sql              # full DB schema + RLS policies
 - Donations are logged by donors but only become `confirmed` once an admin
   records them (`DonationsTab.jsx`) — matches the capstone's duplicate-aid
   prevention design, where the backend registry is the source of truth.
-- Beneficiaries self-register from the beneficiary login page and file their
-  own claim in **Dashboard → Record distribution**: item, donor/source, quantity,
-  and a generated QR code. There is no e-signature step.
+- Beneficiaries self-register from the beneficiary login page and only maintain
+  their household details. They do not pick items or file claims.
+- Staff check the household in **Beneficiary registry → Verify & assign aid**,
+  choose the item, quantity, and donation source, and the QR appears in the
+  household's **My aid & QR** tab right away. No e-signature step.
+- Assigned aid is saved as `confirmed` (so donor reports keep working) with
+  `assigned_by` set. Staff then **Release aid**: scan or type the code and tap
+  Give this aid & confirm release, which sets `released_at`/`released_by`.
+  A QR can only be released once. The code is the record's `serial_number`; the
+  QR encodes `BANTAYAYUDA-CLAIM:<code>`.
 - A private donation can be enabled by an admin from **Reports → Donor registry
   tab → Private donor list**. The donor list and private donor list sit side by
-  side. Enabled donors appear in the claim picker and staff review with only
-  the first letter of the name; the full name stays in the admin donation record.
-- Claims are saved as `pending`. Staff only **Review distributions**: scan or
-  type the claim code, then Approve (`confirmed`) or Reject (`rejected`).
-  The claim code is also the record's `serial_number`; the QR encodes
-  `BANTAYAYUDA-CLAIM:<code>`.
-- Claims saved while offline are queued on the device and appear in staff
-  review after the beneficiary's device syncs.
+  side. Enabled donors appear in the staff aid-assignment list with only the
+  first letter of the name; the full name stays in the admin donation record.
+- Donations recorded offline are queued on the device and sync when online.
+  Verification, assignment, and QR release require an internet connection.
+- Gift stock changes only when a confirmed donation is recorded, corrected, or
+  archived. Assigning and releasing aid never adds or subtracts inventory.
 - The barangay aid map (`AdminDashboard.jsx`) is a placeholder — plug in your
   SVG/GeoJSON map of the 22 barangays where indicated.
 - Admin accounts should be created directly in Supabase (Auth → Users) with

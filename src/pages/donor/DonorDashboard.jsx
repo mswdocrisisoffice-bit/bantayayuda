@@ -9,6 +9,7 @@ import PasswordSecurityCard from '../../components/PasswordSecurityCard.jsx'
 import { AVATAR_PRESETS, PresetAvatarIcon } from '../../components/ui/AvatarPresets.jsx'
 import { supabase } from '../../lib/supabase.js'
 import { firstNameOnly } from '../../lib/donorDisplay.js'
+import { EXPIRY_WARNING_DAYS, expiryInfo, formatExpiry } from '../../lib/expiry.js'
 import bantayayudaSeal from '../../assets/bantayayuda-seal.png'
 
 function Icon({ path, className = 'h-4 w-4' }) {
@@ -56,6 +57,8 @@ function recipientLabel(row) {
 const GREEN = '#4d7c0f'
 const GREEN_DARK = '#3f6212'
 const GREEN_SOFT = '#ECF3DF'
+/* Donors see the same urgent cutoff the MSWDO staff see in Inventory. */
+const LOW_STOCK_THRESHOLD = 10
 
 /* Category colors (custom categories get a stable color from their name) */
 const CATEGORY_COLORS = {
@@ -159,10 +162,14 @@ const GUIDE_STEPS = [
   { icon: 'user', title: '1. Your account', text: 'Your donor account keeps every donation, receipt and delivery update in one place.' },
   { icon: 'gift', title: '2. Donation recorded', text: 'MSWDO staff log the donation you gave — the item, quantity, category and barangay.' },
   { icon: 'shield', title: '3. Verified & prepared', text: 'Staff check the items and prepare them for registered households in the barangay.' },
-  { icon: 'check', title: '4. Delivered & claimed', text: 'Families report the aid and get a QR code; staff approve it before it appears in your history.' },
+  { icon: 'check', title: '4. Delivered & released', text: 'Staff verify the household, assign the item, and scan the QR to confirm the hand-over.' },
 ]
 
 const GUIDE_FAQ = [
+  {
+    q: 'What is "Most needed right now"?',
+    a: 'These are the items the MSWDO has run out of, has 10 or fewer left, or that will expire within 30 days (the item and expiration date are shown). Giving one of them helps the office prepare aid for households fastest. Tell the MSWDO which item you would like to give so staff can record it under your account.',
+  },
   {
     q: 'Why is my donation not showing on my dashboard yet?',
     a: 'Donations are entered by MSWDO staff. If you gave an item recently, give the office a little time to record it. If it still does not appear after a few days, visit your barangay office or the MSWDO and ask them to link the donation to your account.',
@@ -309,6 +316,7 @@ export default function DonorDashboard() {
   const [avatarUrl, setAvatarUrl] = useState('')
   const [avatarPreset, setAvatarPreset] = useState('')
   const [donations, setDonations] = useState([])
+  const [inventory, setInventory] = useState([]) // stock levels, for the "most needed" list
   const [flags, setFlags] = useState([]) // notes the donor left on their donations
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
@@ -333,7 +341,7 @@ export default function DonorDashboard() {
       setEmail(currentUser.email || '')
 
       const meta = currentUser.user_metadata || {}
-      const [{ data: profileRow }, { data: rows }, { data: flagRows }] = await Promise.all([
+      const [{ data: profileRow }, { data: rows }, { data: flagRows }, { data: stockRows }] = await Promise.all([
         supabase.from('profiles').select('*').eq('id', currentUser.id).maybeSingle(),
         supabase
           .from('donations')
@@ -347,6 +355,12 @@ export default function DonorDashboard() {
           .eq('donor_id', currentUser.id)
           .neq('status', 'archived')
           .order('created_at', { ascending: false }),
+        // Authenticated users may read stock levels (needed by the claim flow too).
+        supabase
+          .from('inventory')
+          .select('id, category, item, unit, quantity_on_hand, expiration_date')
+          .order('category')
+          .order('item'),
       ])
 
       const prof = profileRow || null
@@ -357,6 +371,7 @@ export default function DonorDashboard() {
       setAvatarPreset(meta.avatar_preset || '')
       setDonations(rows || [])
       setFlags(flagRows || [])
+      setInventory(stockRows || [])
 
       // Who received each donation (database returns first names only)
       const { data: dRows, error: dErr } = await supabase.rpc('donor_donation_distribution')
@@ -489,6 +504,20 @@ export default function DonorDashboard() {
     .sort((a, b) => b.value / b.target - a.value / a.target)[0]
 
   const categoryChips = useMemo(() => stats.byCategory.map(([c]) => c), [stats])
+
+  /* What the MSWDO needs most: no stock first, then the lowest remaining quantity. */
+  const priorityNeeds = useMemo(() => inventory
+    .filter((i) => Number(i.quantity_on_hand) <= LOW_STOCK_THRESHOLD)
+    .sort((a, b) => {
+      const aOut = Number(a.quantity_on_hand) <= 0 ? 0 : 1
+      const bOut = Number(b.quantity_on_hand) <= 0 ? 0 : 1
+      return aOut - bOut || Number(a.quantity_on_hand) - Number(b.quantity_on_hand)
+    }), [inventory])
+
+  /* Stock approaching its expiration date, soonest first. */
+  const expiringNeeds = useMemo(() => inventory
+    .filter((i) => expiryInfo(i.expiration_date)?.urgent)
+    .sort((a, b) => expiryInfo(a.expiration_date).days - expiryInfo(b.expiration_date).days), [inventory])
 
   const filteredHistory = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -816,6 +845,114 @@ export default function DonorDashboard() {
         {/* ───────── Overview ───────── */}
         {tab === 'overview' && (
           <div className="mt-5 space-y-5">
+            {/* Priority needs — what the MSWDO is running short of right now */}
+            <Card className="p-4 sm:p-5">
+              <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+                <div className="flex items-start gap-2.5">
+                  <span
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
+                    style={{ background: '#FAEEDA', color: '#6B4E12' }}
+                  >
+                    <Icon path={icons.heart} className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <h2 className="text-sm font-bold text-ink">Most needed right now</h2>
+                    <p className="mt-0.5 max-w-md text-[11px] text-faint">
+                      Items with no stock or {LOW_STOCK_THRESHOLD} or fewer on hand, plus stock expiring within {EXPIRY_WARNING_DAYS} days. Let the MSWDO know if you'd like to give one of these.
+                    </p>
+                  </div>
+                </div>
+                {!loading && (priorityNeeds.length > 0 || expiringNeeds.length > 0) && (
+                  <span
+                    className="rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide"
+                    style={{ background: '#FAEEDA', color: '#6B4E12' }}
+                  >
+                    {new Set([...priorityNeeds, ...expiringNeeds].map((i) => i.id)).size} item
+                    {new Set([...priorityNeeds, ...expiringNeeds].map((i) => i.id)).size === 1 ? '' : 's'}
+                  </span>
+                )}
+              </div>
+
+              {loading ? (
+                <p className="text-xs text-faint">Checking stock…</p>
+              ) : priorityNeeds.length === 0 && expiringNeeds.length === 0 ? (
+                <p className="text-xs text-faint">Everything is well stocked right now — thank you!</p>
+              ) : (
+                <>
+                  {priorityNeeds.length > 0 && (
+                  <>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {priorityNeeds.slice(0, 6).map((row) => {
+                      const out = Number(row.quantity_on_hand) <= 0
+                      return (
+                        <div
+                          key={row.id}
+                          className="flex items-center justify-between gap-2 rounded-xl border border-line-soft px-3 py-2.5"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-bold text-ink">{row.item}</p>
+                            <p className="truncate text-[11px] text-faint">{row.category || 'Uncategorized'}</p>
+                          </div>
+                          <span
+                            className="shrink-0 rounded-full px-2 py-1 text-[10px] font-bold uppercase tracking-wide"
+                            style={
+                              out
+                                ? { background: '#FCEBEB', color: '#A32D2D' }
+                                : { background: '#FAEEDA', color: '#6B4E12' }
+                            }
+                          >
+                            {out ? 'No stock' : `${fmtQty(row.quantity_on_hand)} ${row.unit || ''} left`}
+                          </span>
+                        </div>
+                      )
+                    })}
+                  </div>
+                  {priorityNeeds.length > 6 && (
+                    <p className="mt-2 text-[11px] text-faint">+{priorityNeeds.length - 6} more priority items.</p>
+                  )}
+                  </>
+                  )}
+
+                  {expiringNeeds.length > 0 && (
+                    <div className={priorityNeeds.length > 0 ? 'mt-3 border-t border-line-soft pt-3' : ''}>
+                      <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-warn-text">
+                        Expiring soon (≤ {EXPIRY_WARNING_DAYS} days)
+                      </p>
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        {expiringNeeds.slice(0, 6).map((row) => {
+                          const info = expiryInfo(row.expiration_date)
+                          return (
+                            <div
+                              key={row.id}
+                              className="flex items-center justify-between gap-2 rounded-xl border border-warn-border bg-warn-bg/30 px-3 py-2.5"
+                            >
+                              <div className="min-w-0">
+                                <p className="truncate text-xs font-bold text-ink">{row.item}</p>
+                                <p className="truncate text-[11px] text-faint">{row.category || 'Uncategorized'}</p>
+                              </div>
+                              <span
+                                className="shrink-0 rounded-full px-2 py-1 text-[10px] font-bold uppercase tracking-wide"
+                                style={
+                                  info.expired
+                                    ? { background: '#FCEBEB', color: '#A32D2D' }
+                                    : { background: '#FAEEDA', color: '#6B4E12' }
+                                }
+                              >
+                                {info.expired ? 'Expired' : `Expires ${formatExpiry(row.expiration_date)}`}
+                              </span>
+                            </div>
+                          )
+                        })}
+                      </div>
+                      {expiringNeeds.length > 6 && (
+                        <p className="mt-2 text-[11px] text-faint">+{expiringNeeds.length - 6} more expiring items.</p>
+                      )}
+                    </div>
+                  )}
+                </>
+              )}
+            </Card>
+
             {!loading && donations.length === 0 && (
               <Card className="flex flex-col items-center gap-3 p-10 text-center">
                 <span className="flex h-12 w-12 items-center justify-center rounded-full bg-black/5 text-faint">

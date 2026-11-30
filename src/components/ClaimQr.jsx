@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import { claimQrValue } from '../lib/claimQr.js'
 
-/** QR + readable code for a claim. Staff verify it in Review distributions. */
+/** QR + readable code for assigned aid. Staff scan it in Release aid. */
 export default function ClaimQr({ code, size = 132, compact = false }) {
   const [copied, setCopied] = useState(false)
   if (!code) return null

@@ -8,6 +8,7 @@ import {
   loadReturnableDistributions,
   returnDistributionsToInventory,
 } from '../../lib/inventoryReturns.js'
+import VerifyAssignModal from './VerifyAssignModal.jsx'
 
 const emptyMember = { name: '', relation: '', age: '', sex: '' }
 
@@ -29,6 +30,7 @@ const icons = {
   pin: <><path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z" /><circle cx="12" cy="10" r="2.5" /></>,
   edit: <><path d="M4 20h4L19 9l-4-4L4 16z" /><path d="M13.5 6.5l4 4" /></>,
   archive: <><rect x="2.5" y="4" width="19" height="4.5" rx="1" /><path d="M4 8.5V19a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V8.5" /><path d="M10 12.5h4" /></>,
+  gift: <><rect x="3" y="8" width="18" height="4" rx="1" /><path d="M12 8v13" /><path d="M5 12v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8" /><path d="M7.5 8a2.5 2.5 0 0 1 0-5C10 3 12 8 12 8s2-5 4.5-5a2.5 2.5 0 0 1 0 5" /></>,
 }
 
 /* Numbers count up when they change */
@@ -530,6 +532,8 @@ function ArchiveHouseholdModal({ household, onClose, onArchived }) {
 
 const FILTER_CHIPS = [
   { key: 'all', label: 'All' },
+  { key: 'unverified', label: 'For verification' },
+  { key: 'verified', label: 'Verified' },
   { key: 'pending', label: 'Pending profile' },
   { key: 'eligible', label: 'Eligible' },
   { key: 'active', label: 'Active 7 days' },
@@ -548,6 +552,7 @@ export default function BeneficiaryRegistryTab() {
   const [editingId, setEditingId] = useState(null)
   const [expandedId, setExpandedId] = useState(null)
   const [archiveTarget, setArchiveTarget] = useState(null)
+  const [assignTarget, setAssignTarget] = useState(null)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
 
@@ -653,6 +658,8 @@ export default function BeneficiaryRegistryTab() {
   const counts = useMemo(
     () => ({
       all: households.length,
+      unverified: households.filter((h) => (h.verification_status || 'unverified') !== 'verified').length,
+      verified: households.filter((h) => h.verification_status === 'verified').length,
       pending: households.filter((h) => h.profile_incomplete).length,
       eligible: households.filter((h) => !h.last_aid_within_30_days).length,
       active: households.filter((h) => daysSinceLogin(h) <= 7).length,
@@ -668,6 +675,8 @@ export default function BeneficiaryRegistryTab() {
     const q = search.trim().toLowerCase()
     return households
       .filter((h) => {
+        if (filter === 'unverified') return (h.verification_status || 'unverified') !== 'verified'
+        if (filter === 'verified') return h.verification_status === 'verified'
         if (filter === 'pending') return !!h.profile_incomplete
         if (filter === 'eligible') return !h.last_aid_within_30_days
         if (filter === 'active') return daysSinceLogin(h) <= 7
@@ -698,7 +707,7 @@ export default function BeneficiaryRegistryTab() {
       {/* ── Header ── */}
       <PageBanner
         title="Beneficiary registry"
-        description="Search households, check account activity, and spot duplicate aid."
+        description="Check each household, verify who is eligible, assign their aid, and spot duplicate aid."
         icon={<Icon path={icons.users} className="h-6 w-6 sm:h-7 sm:w-7" />}
         className="mb-3"
       />
@@ -868,9 +877,17 @@ export default function BeneficiaryRegistryTab() {
                       >
                         {act.label}
                       </span>
-                      {h.profile_incomplete && (
+                      {h.profile_incomplete ? (
                         <span className="rounded-full bg-warn-bg px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-warn-text">
                           Pending profile
+                        </span>
+                      ) : h.verification_status === 'verified' ? (
+                        <span className="rounded-full bg-donor-light px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-donor-dark">
+                          Verified
+                        </span>
+                      ) : (
+                        <span className="rounded-full bg-line-soft px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-muted">
+                          For verification
                         </span>
                       )}
                       {h.is_4ps_beneficiary && (
@@ -962,6 +979,17 @@ export default function BeneficiaryRegistryTab() {
                   ) : (
                     <div className="mt-4 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
                       <button
+                        onClick={() => {
+                          setNotice('')
+                          setError('')
+                          setAssignTarget(h)
+                        }}
+                        className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-donor px-3.5 py-2 text-[11px] font-bold text-white shadow-sm hover:bg-donor-dark"
+                      >
+                        <Icon path={icons.gift} className="h-3.5 w-3.5" />
+                        {h.verification_status === 'verified' ? 'Assign aid' : 'Verify & assign aid'}
+                      </button>
+                      <button
                         onClick={() => setEditingId(h.id)}
                         className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-white px-3.5 py-2 text-[11px] font-bold text-ink shadow-sm hover:bg-line-soft"
                       >
@@ -988,11 +1016,12 @@ export default function BeneficiaryRegistryTab() {
       </div>
 
       <p className="mt-4 text-[11px] text-faint">
-        "Recent aid · review" flags households that received aid within the last 30 days, based
-        on a backend query against the distributions table. Check before recording a new entry
-        to avoid duplicate aid. Archived households appear in the Archive tab and can be
-        restored from there. When archiving, you can choose to return the items they received
-        to inventory first.
+        Verify a household before assigning aid — only verified households can receive it. Staff
+        assign the item, quantity and donation source once here; the QR then appears in the
+        household's beneficiary dashboard and staff scan it in Release aid to hand over the aid.
+        "Recent aid · review" flags households that received aid within the last 30 days, so you
+        can avoid duplicate aid. Archived households appear in the Archive tab and can be
+        restored from there.
       </p>
 
       {archiveTarget && (
@@ -1000,6 +1029,14 @@ export default function BeneficiaryRegistryTab() {
           household={archiveTarget}
           onClose={() => setArchiveTarget(null)}
           onArchived={handleArchived}
+        />
+      )}
+
+      {assignTarget && (
+        <VerifyAssignModal
+          household={assignTarget}
+          onClose={() => setAssignTarget(null)}
+          onChanged={() => load()}
         />
       )}
     </>

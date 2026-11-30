@@ -972,8 +972,8 @@ export default function ReportsTab() {
 
   const dateFilteredDistributions = useMemo(() => {
     return distributions.filter((d) => {
-      // Pending and rejected claims stay in Review distributions. Only aid that
-      // staff actually approved counts as given out in reports and stock status.
+      // Staff assign aid as confirmed in the Beneficiary registry. Released aid
+      // stays confirmed too, with released_at recording the actual hand-over.
       if ((d.status || 'confirmed') !== 'confirmed') return false
       const created = d.created_at?.slice(0, 10)
       if (dateFrom && created < dateFrom) return false
@@ -1644,8 +1644,8 @@ export default function ReportsTab() {
               <div>
                 <h2 className="text-sm font-bold text-ink">Stock status</h2>
                 <p className="text-[11px] text-faint">
-                  Big number = stock remaining now. "Given out" counts approved claims in the selected date range;
-                  pending and rejected claims are not deducted.
+                  Big number = stock remaining now. "Given out" counts aid staff assigned in the selected date range;
+                  assigning aid never changes stock.
                   <span className="no-print"> Tap an item to see who received it.</span>
                 </p>
               </div>

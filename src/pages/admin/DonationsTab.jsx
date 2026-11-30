@@ -72,6 +72,8 @@ const DONOR_TYPE_HINTS = {
 
 const OTHER = 'Other (specify)'
 const OTHER_CATEGORY = 'Other category (specify)'
+/* Same cutoff as Inventory, Reports and the admin Overview. */
+const LOW_STOCK_THRESHOLD = 10
 
 /* ── Built-in + custom categories (custom ones are saved in Supabase, so they stay permanently).
    Use this hook in Inventory / Reports too, instead of reading CATEGORIES directly. ── */
@@ -942,6 +944,7 @@ export default function DonationsTab() {
   const [manageNote, setManageNote] = useState('')
 
   const [donations, setDonations] = useState([])
+  const [inventory, setInventory] = useState([]) // current stock, for the priority list
   const [donors, setDonors] = useState([]) // registered donor accounts, used for suggestions
   const [staff, setStaff] = useState([]) // verified admin/staff profiles allowed in "Recorded by"
   const [currentStaffId, setCurrentStaffId] = useState('')
@@ -963,6 +966,15 @@ export default function DonationsTab() {
       .order('created_at', { ascending: false })
     setDonations(data || [])
     setListLoading(false)
+  }
+
+  async function loadInventory() {
+    const { data } = await supabase
+      .from('inventory')
+      .select('id, category, item, unit, quantity_on_hand')
+      .order('category')
+      .order('item')
+    setInventory(data || [])
   }
 
   async function loadDonors() {
@@ -1018,6 +1030,7 @@ export default function DonationsTab() {
 
   useEffect(() => {
     loadDonations()
+    loadInventory()
     loadDonors()
     loadStaff()
   }, [])
@@ -1031,6 +1044,48 @@ export default function DonationsTab() {
 
   /* Unit recommended for the chosen item (pants → pcs, rice → kg …) */
   const suggestedUnit = form.category ? suggestUnit(form.category, form.item, form.customItem) : ''
+
+  /* Items with no stock or ≤10 on hand are the ones to ask donors for first.
+     Out-of-stock comes first, then the smallest remaining quantity. */
+  const priorityItems = useMemo(() => inventory
+    .filter((i) => Number(i.quantity_on_hand) <= LOW_STOCK_THRESHOLD)
+    .sort((a, b) => {
+      const aOut = Number(a.quantity_on_hand) <= 0 ? 0 : 1
+      const bOut = Number(b.quantity_on_hand) <= 0 ? 0 : 1
+      return aOut - bOut || Number(a.quantity_on_hand) - Number(b.quantity_on_hand)
+    }), [inventory])
+
+  const stockByItem = useMemo(() => {
+    const map = {}
+    inventory.forEach((i) => { map[`${i.category}|${i.item}`] = Number(i.quantity_on_hand) })
+    return map
+  }, [inventory])
+
+  function optionLabel(category, name) {
+    const qty = stockByItem[`${category}|${name}`]
+    if (qty == null) return name
+    if (qty <= 0) return `${name} — No stock`
+    if (qty <= LOW_STOCK_THRESHOLD) return `${name} — ${qty} left (low)`
+    return name
+  }
+
+  /* Tap a priority item to pre-fill the form, even for a custom category/item. */
+  function pickPriorityItem(row) {
+    const category = row.category && allCategories[row.category] ? row.category : OTHER_CATEGORY
+    const known = category !== OTHER_CATEGORY && (allCategories[category] || []).includes(row.item)
+    setUnitTouched(false)
+    setForm((f) => ({
+      ...f,
+      category,
+      customCategory: category === OTHER_CATEGORY ? (row.category || f.customCategory) : '',
+      item: known ? row.item : OTHER,
+      customItem: known ? '' : (row.item || ''),
+      unit: known ? suggestUnit(category, row.item) : suggestUnit(category, OTHER, row.item),
+    }))
+    window.setTimeout(() => {
+      document.getElementById('donation-item-field')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }, 50)
+  }
 
   function handleCategoryChange(v) {
     setUnitTouched(false)
@@ -1307,6 +1362,7 @@ export default function DonationsTab() {
         isPrivate: false,
       })
       if (!queued) loadDonations()
+      loadInventory() // saved stock changes the priority list right away
     }
   }
 
@@ -1473,6 +1529,51 @@ export default function DonationsTab() {
 
         {/* ── 2. What was donated ── */}
         <SectionCard step="2" title="What was donated?" hint="The unit is suggested from the item. Change it if needed.">
+          {/* Priority list: low / no stock items to ask the donor for first. */}
+          <div className="sm:col-span-2">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-bold text-ink">Priority items to donate</p>
+                <p className="text-[11px] text-faint">Out of stock or ≤{LOW_STOCK_THRESHOLD} on hand. Tap one to fill this form.</p>
+              </div>
+              {priorityItems.length > 0 && (
+                <span className="rounded-full bg-warn-bg px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-warn-text">
+                  {priorityItems.length} need attention
+                </span>
+              )}
+            </div>
+            {priorityItems.length === 0 ? (
+              <p className="text-[11px] text-faint">No urgent stock gaps right now.</p>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {priorityItems.slice(0, 8).map((row) => {
+                  const out = Number(row.quantity_on_hand) <= 0
+                  return (
+                    <button
+                      key={row.id}
+                      type="button"
+                      onClick={() => pickPriorityItem(row)}
+                      title={`${row.item} · ${row.category || 'Uncategorized'}`}
+                      className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-[11px] font-bold transition hover:-translate-y-0.5 ${
+                        out
+                          ? 'border-admin/20 bg-admin-light text-admin-dark'
+                          : 'border-warn-border bg-warn-bg text-warn-text'
+                      }`}
+                    >
+                      <span className="max-w-[160px] truncate">{row.item}</span>
+                      <span className="font-semibold opacity-80">
+                        {out ? 'No stock' : `${row.quantity_on_hand} ${row.unit || ''} left`}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+            {priorityItems.length > 8 && (
+              <p className="mt-2 text-[11px] text-faint">+{priorityItems.length - 8} more in Inventory.</p>
+            )}
+          </div>
+
           <div>
             <div className="mb-1.5 flex items-center justify-between gap-2">
               <label className="block text-xs font-bold text-ink">Category</label>
@@ -1524,7 +1625,7 @@ export default function DonationsTab() {
               />
             </div>
           ) : (
-            <div>
+            <div id="donation-item-field">
               <div className="mb-1.5 flex items-center justify-between gap-2">
                 <label className="block text-xs font-bold text-ink">Item</label>
                 {selectedCustomItem && (
@@ -1548,7 +1649,9 @@ export default function DonationsTab() {
               >
                 <option value="" disabled>{form.category ? 'Select item' : 'Pick a category first'}</option>
                 {(form.category ? [...(allCategories[form.category] || []), OTHER] : []).map((i) => (
-                  <option key={i} value={i}>{i}</option>
+                  <option key={i} value={i}>
+                    {i === OTHER ? i : optionLabel(form.category, i)}
+                  </option>
                 ))}
               </select>
             </div>

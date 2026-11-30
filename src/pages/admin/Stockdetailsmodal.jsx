@@ -13,9 +13,12 @@ import { DonationBox, EditDonationRow, useAllCategories, categoryColor } from '.
  *   onClose()       -> close the modal
  *   onChanged()     -> call your inventory reload function (stock changes after edit / archive)
  */
-export default function StockDetailsModal({ category, item, unit, inventoryId, onClose, onChanged = () => {} }) {
+export default function StockDetailsModal({ category, item, unit, inventoryId, expirationDate = '', onClose, onChanged = () => {} }) {
   const { categories } = useAllCategories()
   const [rows, setRows] = useState([])
+  const [expiry, setExpiry] = useState(String(expirationDate || '').slice(0, 10))
+  const [savingExpiry, setSavingExpiry] = useState(false)
+  const [expiryError, setExpiryError] = useState('')
   const [loading, setLoading] = useState(true)
   const [openId, setOpenId] = useState(null)
   const [editingId, setEditingId] = useState(null)
@@ -45,6 +48,28 @@ export default function StockDetailsModal({ category, item, unit, inventoryId, o
   }, [category, item])
 
   useEffect(() => { load() }, [load])
+  useEffect(() => { setExpiry(String(expirationDate || '').slice(0, 10)) }, [expirationDate])
+
+  /* Expiration is stored on the inventory item, not on individual donations. */
+  async function saveExpiry(value = expiry) {
+    setSavingExpiry(true)
+    setExpiryError('')
+    const { error } = await supabase
+      .from('inventory')
+      .update({ expiration_date: value || null })
+      .eq('id', inventoryId)
+    setSavingExpiry(false)
+    if (error) {
+      setExpiryError(
+        /expiration_date|column/i.test(error.message || '')
+          ? 'The database needs the expiration_date column. Run supabase/migrations/20261130_inventory_expiration_date.sql in the Supabase SQL Editor.'
+          : error.message || 'Could not save the expiration date. Try again.'
+      )
+      return
+    }
+    setExpiry(value)
+    onChanged()
+  }
 
   // close with the Escape key
   useEffect(() => {
@@ -140,6 +165,46 @@ export default function StockDetailsModal({ category, item, unit, inventoryId, o
               {archiveError}
             </p>
           )}
+
+          {/* Expiration date for this stock item */}
+          <div className="rounded-xl border border-warn-border bg-warn-bg/40 p-3">
+            <div className="flex flex-wrap items-end gap-2">
+              <div className="min-w-[180px] flex-1">
+                <label className="mb-1 block text-xs font-bold text-ink">Expiration date</label>
+                <input
+                  type="date"
+                  value={expiry}
+                  onChange={(e) => setExpiry(e.target.value)}
+                  className="w-full rounded-lg border-2 border-line bg-white px-3 py-2 text-sm outline-none focus:border-admin"
+                />
+                <p className="mt-1 text-[11px] text-faint">
+                  Optional. Items within 30 days of this date show up as expiring soon on the dashboards.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => saveExpiry()}
+                disabled={savingExpiry || !inventoryId}
+                className="rounded-lg bg-admin px-4 py-2 text-xs font-bold text-white hover:bg-admin-dark disabled:opacity-50"
+              >
+                {savingExpiry ? 'Saving…' : 'Save date'}
+              </button>
+              {expiry && (
+                <button
+                  type="button"
+                  onClick={() => saveExpiry('')}
+                  disabled={savingExpiry || !inventoryId}
+                  className="rounded-lg border border-line bg-white px-3 py-2 text-xs font-semibold text-muted hover:border-admin disabled:opacity-50"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+            {expiryError && (
+              <p className="mt-2 text-[11px] font-semibold text-admin">{expiryError}</p>
+            )}
+          </div>
+
           {loading && <p className="text-sm text-faint">Loading…</p>}
           {!loading && rows.length === 0 && (
             <p className="rounded-lg border border-dashed border-line-soft p-6 text-center text-sm text-faint">

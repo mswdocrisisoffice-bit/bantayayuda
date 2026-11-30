@@ -82,7 +82,7 @@ export default function App() {
           <Route path="/admin/staff-profile" element={<StaffProfileTab />} />
         </Route>
 
-        {/* Beneficiary: households register themselves, then file claims here */}
+        {/* Beneficiary: households register and keep details; staff assign aid here */}
         <Route path="/beneficiary/login" element={<BeneficiaryLogin />} />
         <Route path="/beneficiary/register" element={<BeneficiaryRegister />} />
         <Route

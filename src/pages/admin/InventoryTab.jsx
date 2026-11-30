@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Card from '../../components/ui/Card.jsx'
 import { supabase } from '../../lib/supabase.js'
+import { EXPIRY_WARNING_DAYS, expiryInfo, formatExpiry } from '../../lib/expiry.js'
 import StockDetailsModal from './Stockdetailsmodal.jsx'
 
 const LOW_STOCK_THRESHOLD = 10
@@ -17,6 +18,7 @@ const icons = {
   box: <><path d="M21 8 12 3 3 8v8l9 5 9-5z" /><path d="m3 8 9 5 9-5" /><path d="M12 13v8" /></>,
   low: <><path d="M12 9v4" /><path d="M12 17h.01" /><path d="M10.3 3.9 2.4 18a1.8 1.8 0 0 0 1.6 2.7h16a1.8 1.8 0 0 0 1.6-2.7L13.7 3.9a2 2 0 0 0-3.4 0z" /></>,
   out: <><circle cx="12" cy="12" r="9" /><path d="m15 9-6 6" /><path d="m9 9 6 6" /></>,
+  clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
 }
 
 /* One color family per category: soft background, border, strong accent */
@@ -60,10 +62,28 @@ function StatusBadge({ qty }) {
   )
 }
 
+/* Expiry line shown under the stock status on each item card. */
+function ExpiryBadge({ value }) {
+  const info = expiryInfo(value)
+  if (!info) return null
+  return (
+    <span
+      className={`mt-1 inline-flex max-w-full items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${
+        info.expired ? 'bg-admin-light text-admin-dark' : 'bg-warn-bg text-warn-text'
+      }`}
+      title={`Expiration date: ${formatExpiry(value)}`}
+    >
+      <Icon path={icons.clock} className="h-3 w-3 shrink-0" />
+      <span className="truncate">{info.label}</span>
+    </span>
+  )
+}
+
 const STATUS_LABELS = {
   all: 'all items',
   low: 'low stock items',
   out: 'out of stock items',
+  expiring: `items expiring within ${EXPIRY_WARNING_DAYS} days`,
 }
 
 export default function InventoryTab() {
@@ -71,7 +91,7 @@ export default function InventoryTab() {
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [activeCategory, setActiveCategory] = useState('All')
-  const [statusFilter, setStatusFilter] = useState('all') // 'all' | 'low' | 'out'
+  const [statusFilter, setStatusFilter] = useState('all') // 'all' | 'low' | 'out' | 'expiring'
   const [selected, setSelected] = useState(null) // the stock card that was tapped
   const stockRef = useRef(null)
 
@@ -111,6 +131,7 @@ export default function InventoryTab() {
       const qty = i.quantity_on_hand
       if (statusFilter === 'out' && qty > 0) return false
       if (statusFilter === 'low' && !(qty > 0 && qty <= LOW_STOCK_THRESHOLD)) return false
+      if (statusFilter === 'expiring' && !expiryInfo(i.expiration_date)?.urgent) return false
       if (activeCategory !== 'All' && i.category !== activeCategory) return false
       if (!q) return true
       return (
@@ -131,6 +152,7 @@ export default function InventoryTab() {
 
   const lowStockCount = items.filter((i) => i.quantity_on_hand > 0 && i.quantity_on_hand <= LOW_STOCK_THRESHOLD).length
   const outOfStockCount = items.filter((i) => i.quantity_on_hand <= 0).length
+  const expiringCount = items.filter((i) => expiryInfo(i.expiration_date)?.urgent).length
 
   function pickStatus(key) {
     setStatusFilter(key)
@@ -145,6 +167,7 @@ export default function InventoryTab() {
     { key: 'all', label: 'Total items', value: items.length, tone: 'text-ink', accent: '#0B2545', tint: '#E8ECF2', icon: 'box' },
     { key: 'low', label: `Low stock (≤ ${LOW_STOCK_THRESHOLD})`, value: lowStockCount, tone: 'text-warn-text', accent: '#E8A33D', tint: '#FAEEDA', icon: 'low' },
     { key: 'out', label: 'Out of stock', value: outOfStockCount, tone: 'text-admin', accent: '#A32D2D', tint: '#FCEBEB', icon: 'out' },
+    { key: 'expiring', label: `Expiring soon (≤ ${EXPIRY_WARNING_DAYS}d)`, value: expiringCount, tone: 'text-warn-text', accent: '#B45309', tint: '#FAEEDA', icon: 'clock' },
   ]
 
   return (
@@ -160,7 +183,7 @@ export default function InventoryTab() {
           <div className="min-w-0">
             <h1 className="text-lg font-bold leading-tight sm:text-xl">Inventory</h1>
             <p className="mt-0.5 text-[11px] leading-snug text-white/75 sm:text-xs">
-              Stock goes up when a donation is confirmed. Correcting or archiving it adjusts stock back; reviewing a claim never deducts it.
+              Stock goes up when a donation is confirmed. Correcting or archiving it adjusts stock back; assigning or releasing aid never deducts it.
               <span className="hidden sm:inline"> Tap an item to see who donated it, when, and to edit or archive an entry.</span>
             </p>
             <p className="mt-0.5 text-[11px] text-white/75 sm:hidden">Tap an item to see its donors.</p>
@@ -168,7 +191,7 @@ export default function InventoryTab() {
         </div>
       </div>
 
-      <div className="mb-4 grid grid-cols-3 gap-2 sm:gap-4">
+      <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4">
         {statCards.map((s) => {
           const active = statusFilter === s.key
           return (
@@ -304,7 +327,7 @@ export default function InventoryTab() {
                     {rows.map((i) => {
                       const qty = i.quantity_on_hand
                       const isOut = qty <= 0
-                      const open = () => setSelected({ id: i.id, category: i.category, item: i.item, unit: i.unit })
+                      const open = () => setSelected({ id: i.id, category: i.category, item: i.item, unit: i.unit, expirationDate: i.expiration_date })
                       return (
                         <div
                           key={i.id}
@@ -323,6 +346,7 @@ export default function InventoryTab() {
                                 <div className="text-sm font-bold leading-snug text-ink">{i.item}</div>
                                 <div className="mt-1.5">
                                   <StatusBadge qty={qty} />
+                                  <ExpiryBadge value={i.expiration_date} />
                                 </div>
                               </div>
                               <span
@@ -370,6 +394,7 @@ export default function InventoryTab() {
           item={selected.item}
           unit={selected.unit}
           inventoryId={selected.id}
+          expirationDate={selected.expirationDate}
           onClose={() => setSelected(null)}
           onChanged={loadInventory}
         />

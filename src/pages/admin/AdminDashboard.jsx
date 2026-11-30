@@ -3,7 +3,11 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import Card from '../../components/ui/Card.jsx'
 import BarangayMap, { BARANGAY_POSITIONS } from '../../components/ui/BarangayMap.jsx'
 import { supabase } from '../../lib/supabase.js'
+import { EXPIRY_WARNING_DAYS, expiryInfo } from '../../lib/expiry.js'
 import bantayayudaSeal from '../../assets/bantayayuda-seal.png'
+
+/* Same cutoff used by Inventory and Reports, so the alert agrees with those pages. */
+const LOW_STOCK_THRESHOLD = 10
 
 /* ── Small inline icons (no external icon library installed) ── */
 function Icon({ path, className = 'h-4 w-4' }) {
@@ -35,11 +39,7 @@ export const TABS = [
   { label: 'Overview', to: '/admin/dashboard', icon: 'overview' },
   { label: 'Donations', to: '/admin/donations', icon: 'donations' },
   { label: 'Beneficiary registry', to: '/admin/beneficiaries', icon: 'beneficiaries' },
-  {
-    label: 'Review distributions',
-    to: '/admin/distribution',
-    icon: 'distribution',
-  },
+  { label: 'Release aid', to: '/admin/distribution', icon: 'distribution' },
   { label: 'Inventory', to: '/admin/inventory', icon: 'inventory' },
   { label: 'Reports', to: '/admin/reports', icon: 'reports' },
   { label: 'Report generator', to: '/admin/report-generator', icon: 'generator' },
@@ -218,9 +218,9 @@ function canonicalBarangay(raw) {
   }
 }
 
-/* Only registered households belong in the registry. Claims are matched back to
-   them by household id (with name/contact fallbacks for older records). Pending
-   and rejected claims stay in Review distributions, not in "given aid" totals. */
+/* Only registered households belong in the registry. Aid is matched back to
+   them by household id (with name/contact fallbacks for older records). A QR is
+   released in Release aid; pending/rejected old claims are not counted here. */
 const normName = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ')
 const contactKey = (v) => (v ? `contact:${String(v).trim()}` : '')
 
@@ -269,19 +269,22 @@ export default function AdminDashboard() {
   const [donations, setDonations] = useState([])
   const [beneficiaries, setBeneficiaries] = useState([])
   const [distributions, setDistributions] = useState([])
+  const [inventory, setInventory] = useState([])
   const [loading, setLoading] = useState(true)
   const [lastUpdated, setLastUpdated] = useState(null)
   const [mapKey, setMapKey] = useState(0) // bump to reload the map's own data
 
   const loadStats = useCallback(async () => {
-    const [donationsRes, beneficiariesRes, distributionsRes] = await Promise.all([
+    const [donationsRes, beneficiariesRes, distributionsRes, inventoryRes] = await Promise.all([
       supabase.from('donations').select('*').neq('status', 'archived').order('created_at', { ascending: false }),
       supabase.from('beneficiaries').select('*').order('created_at', { ascending: false }),
       supabase.from('distributions').select('*').is('archived_at', null).order('created_at', { ascending: false }),
+      supabase.from('inventory').select('id, category, item, unit, quantity_on_hand, expiration_date').order('category').order('item'),
     ])
     setDonations(donationsRes.data || [])
     setBeneficiaries(beneficiariesRes.data || [])
     setDistributions(distributionsRes.data || [])
+    setInventory(inventoryRes.data || [])
     setLastUpdated(new Date())
     setLoading(false)
   }, [])
@@ -342,6 +345,19 @@ export default function AdminDashboard() {
   const confirmedCount = donations.filter((d) => d.status === 'confirmed').length
   const aidedHouseholds = households.filter((h) => h.items > 0).length
   const coveragePct = Math.min(100, Math.round((coveredCount / 22) * 100))
+
+  /* Surface stock problems on the overview instead of making staff open Inventory. */
+  const outOfStockItems = inventory.filter((i) => Number(i.quantity_on_hand) <= 0)
+  const lowStockItems = inventory
+    .filter((i) => Number(i.quantity_on_hand) > 0 && Number(i.quantity_on_hand) <= LOW_STOCK_THRESHOLD)
+    .sort((a, b) => Number(a.quantity_on_hand) - Number(b.quantity_on_hand))
+  const stockAlerts = [
+    ...outOfStockItems.map((i) => ({ ...i, status: 'out' })),
+    ...lowStockItems.map((i) => ({ ...i, status: 'low' })),
+  ]
+  const expiringItems = inventory
+    .filter((i) => expiryInfo(i.expiration_date)?.urgent)
+    .sort((a, b) => expiryInfo(a.expiration_date).days - expiryInfo(b.expiration_date).days)
 
   const statCards = [
     {
@@ -462,6 +478,120 @@ export default function AdminDashboard() {
       </div>
       <p className="mt-2 text-center text-[11px] text-faint sm:hidden">Tap a card to open its page or the aid map.</p>
 
+      {/* ── Stock alerts: same ≤10 cutoff as the Inventory and Reports pages ── */}
+      <Card className="mt-4 p-4 sm:p-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 text-sm font-bold text-ink">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-warn-bg text-warn-text">
+              <Icon path={icons.inventory} className="h-4 w-4" />
+            </span>
+            Stock alerts
+            {!loading && (stockAlerts.length > 0 || expiringItems.length > 0) && (
+              <span className="rounded-full bg-warn-bg px-2 py-0.5 text-[11px] font-bold text-warn-text">
+                {new Set([...stockAlerts, ...expiringItems].map((i) => i.id)).size} need attention
+              </span>
+            )}
+          </div>
+          <Link
+            to="/admin/inventory"
+            className="text-[11px] font-bold text-admin-dark hover:underline"
+          >
+            Open inventory →
+          </Link>
+        </div>
+
+        {loading ? (
+          <p className="text-xs text-faint">Loading stock…</p>
+        ) : stockAlerts.length === 0 && expiringItems.length === 0 ? (
+          <p className="text-xs text-faint">
+            All items are stocked above {LOW_STOCK_THRESHOLD} units and none are expiring soon.
+          </p>
+        ) : (
+          <>
+            {stockAlerts.length > 0 && (
+              <>
+                <div className="mb-3 grid grid-cols-2 gap-2 sm:max-w-sm">
+                  <div className="rounded-lg bg-warn-bg px-3 py-2">
+                    <div className="text-[11px] font-semibold text-warn-text">Low stock (≤ {LOW_STOCK_THRESHOLD})</div>
+                    <div className="mt-1 text-xl font-bold leading-none text-warn-text">{lowStockItems.length}</div>
+                  </div>
+                  <div className="rounded-lg bg-admin-light px-3 py-2">
+                    <div className="text-[11px] font-semibold text-admin-dark">Out of stock</div>
+                    <div className="mt-1 text-xl font-bold leading-none text-admin-dark">{outOfStockItems.length}</div>
+                  </div>
+                </div>
+
+                <div className="divide-y divide-line-soft">
+                  {stockAlerts.slice(0, 5).map((i) => {
+                    const out = i.status === 'out'
+                    return (
+                      <div key={i.id} className="flex items-center justify-between gap-2 py-2">
+                        <div className="min-w-0">
+                          <div className="truncate text-xs font-semibold text-ink">{i.item}</div>
+                          <div className="text-[11px] text-faint">{i.category || 'Uncategorized'}</div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <span className={`text-xs font-bold ${out ? 'text-admin-dark' : 'text-warn-text'}`}>
+                            {Number(i.quantity_on_hand)} {i.unit || ''}
+                          </span>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
+                              out ? 'bg-admin-light text-admin-dark' : 'bg-warn-bg text-warn-text'
+                            }`}
+                          >
+                            {out ? 'Out' : 'Low'}
+                          </span>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+                {stockAlerts.length > 5 && (
+                  <Link
+                    to="/admin/inventory"
+                    className="mt-2 inline-block text-[11px] font-semibold text-admin-dark hover:underline"
+                  >
+                    +{stockAlerts.length - 5} more in Inventory →
+                  </Link>
+                )}
+              </>
+            )}
+
+            {expiringItems.length > 0 && (
+              <div className="mt-3 border-t border-line-soft pt-3">
+                <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-warn-text">
+                  Expiring soon (≤ {EXPIRY_WARNING_DAYS} days)
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {expiringItems.slice(0, 5).map((i) => {
+                    const info = expiryInfo(i.expiration_date)
+                    return (
+                      <span
+                        key={i.id}
+                        className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-[11px] font-semibold ${
+                          info.expired ? 'bg-admin-light text-admin-dark' : 'bg-warn-bg text-warn-text'
+                        }`}
+                      >
+                        <span className="font-bold">{i.item}</span>
+                        <span className="opacity-80">{info.label}</span>
+                      </span>
+                    )
+                  })}
+                </div>
+                {expiringItems.length > 5 && (
+                  <Link
+                    to="/admin/inventory"
+                    className="mt-2 inline-block text-[11px] font-semibold text-admin-dark hover:underline"
+                  >
+                    +{expiringItems.length - 5} more in Inventory →
+                  </Link>
+                )}
+              </div>
+            )}
+          </>
+        )}
+      </Card>
+
       <Card id="barangay-map" className="mt-4 p-4 sm:p-5">
         <div className="mb-3 flex items-center gap-2.5 text-sm font-bold text-ink">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-admin-light text-admin-dark">
@@ -470,7 +600,7 @@ export default function AdminDashboard() {
           Barangay aid map — Manolo Fortich, Bukidnon
         </div>
         <BarangayMap key={mapKey} height="280px" privacy="full" />
-        <p className="mt-2 text-[11px] text-faint">Tap a pin to see registered households, donations, and confirmed aid. Pending claims are not counted here.</p>
+        <p className="mt-2 text-[11px] text-faint">Tap a pin to see registered households, donations, and aid assigned by staff. Old pending claims are not counted here.</p>
       </Card>
     </>
   )

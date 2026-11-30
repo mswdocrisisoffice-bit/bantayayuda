@@ -40,7 +40,7 @@ const THEMES = {
     iconPath: icons.admin,
     role: 'Administrator',
     headline: 'One secure workspace for relief operations.',
-    blurb: 'Confirm donations, register households, review beneficiary claims, and print official reports — all in one place.',
+    blurb: 'Confirm donations, verify households, assign and release aid, and print official reports — all in one place.',
     points: ['Duplicate-aid checks before release', 'Household registry and inventory', 'Official RIS and report printing'],
   },
   beneficiary: {
@@ -53,7 +53,7 @@ const THEMES = {
     role: 'Beneficiary portal',
     headline: "Your family's aid, in one place.",
     blurb: 'See every relief item your household has received and keep your contact details up to date.',
-    points: ['View your complete aid history', 'File your own claims with a QR code', 'Update your contact information'],
+    points: ['View your assigned aid and QR codes', 'Show your QR to receive aid from staff', 'Update your contact information'],
   },
 }
 
