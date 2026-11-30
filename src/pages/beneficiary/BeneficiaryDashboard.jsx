@@ -1086,7 +1086,7 @@ export default function BeneficiaryDashboard() {
       </main>
 
       {/* Quick way to open the aid/QR panel on a phone (same action is in the desktop sidebar). */}
-      {tab !== 'claim' && (
+      {tab !== 'claim' && household && !loading && (
         <button
           onClick={() => setTab('claim')}
           className="no-print fixed bottom-20 right-4 z-30 flex items-center gap-2 rounded-full bg-[#1d5fa8] px-4 py-3 text-xs font-bold text-white shadow-lg transition hover:bg-[#174a85] lg:hidden"
@@ -1277,69 +1277,86 @@ function FinishRegistration({ userId, email, username, onDone }) {
   async function submit(e) {
     e.preventDefault()
     setError('')
-    if (!userId) return
-    if (familyMembers.length === 0) {
-      setError('Add at least one family member — list yourself as the household head.')
+    if (!userId) {
+      setError('Your session is not ready. Please log out and sign in again.')
       return
     }
+
+    // Validate here instead of relying on the browser's native bubbles, which
+    // can make the button look like it is not responding on mobile.
+    const missing = []
+    if (!form.lastName.trim()) missing.push('last name')
+    if (!form.firstName.trim()) missing.push('first name')
+    if (!form.contactNumber.trim()) missing.push('contact number')
+    if (!form.address.trim()) missing.push('home address')
+    if (familyMembers.length === 0) missing.push('at least one family member (list yourself as head)')
+    if (missing.length > 0) {
+      setError(`Please fill in: ${missing.join(', ')}.`)
+      return
+    }
+
     setSaving(true)
+    try {
+      const chosenUsername = (form.username.trim() || username || '').trim()
+      const householdHead = [form.lastName, form.firstName, form.middleName].filter(Boolean).join(', ')
+      const address = form.address.trim()
+      const contact = form.contactNumber.trim() || null
 
-    const chosenUsername = (form.username.trim() || username || '').trim()
-    const householdHead = [form.lastName, form.firstName, form.middleName].filter(Boolean).join(', ')
-    const address = form.address.trim()
-    const contact = form.contactNumber.trim() || null
-
-    // These are the same fields the staff registry shows and edits, so the
-    // household only has to fill them in once here.
-    const detailFields = {
-      last_name: form.lastName.trim(),
-      first_name: form.firstName.trim(),
-      middle_name: form.middleName.trim(),
-      barangay: form.barangay,
-      contact_number: contact,
-      phone: contact,
-      address: address || null,
-      permanent_address: address || null,
-      household_size: familyMembers.length,
-      family_members: familyMembers,
-      is_4ps_beneficiary: !!form.is4Ps,
-    }
-
-    let { error: saveError } = await supabase
-      .from('beneficiaries')
-      .insert({ id: userId, household_head: householdHead, username: chosenUsername || null, ...detailFields })
-
-    // Older databases may not have all the columns yet — save the basics and
-    // try the household details separately instead of blocking registration.
-    let usedFallback = false
-    if (saveError?.code === '42703') {
-      usedFallback = true
-      ;({ error: saveError } = await supabase.from('beneficiaries').insert({
-        id: userId,
-        household_head: householdHead,
+      // These are the same fields the staff registry shows and edits, so the
+      // household only has to fill them in once here.
+      const detailFields = {
+        last_name: form.lastName.trim(),
+        first_name: form.firstName.trim(),
+        middle_name: form.middleName.trim(),
         barangay: form.barangay,
+        contact_number: contact,
+        phone: contact,
+        address: address || null,
+        permanent_address: address || null,
         household_size: familyMembers.length,
-      }))
-    }
-    if (!saveError && usedFallback) {
-      const { error: detailError } = await supabase
+        family_members: familyMembers,
+        is_4ps_beneficiary: !!form.is4Ps,
+      }
+
+      let { error: saveError } = await supabase
         .from('beneficiaries')
-        .update(detailFields)
-        .eq('id', userId)
-      if (detailError && detailError.code !== '42703') saveError = detailError
-    }
+        .insert({ id: userId, household_head: householdHead, username: chosenUsername || null, ...detailFields })
 
-    // This needs no database column, so the username shows on the dashboard.
-    if (chosenUsername) {
-      await supabase.auth.updateUser({ data: { username: chosenUsername } })
-    }
+      // Older databases may not have all the columns yet — save the basics and
+      // try the household details separately instead of blocking registration.
+      let usedFallback = false
+      if (saveError?.code === '42703') {
+        usedFallback = true
+        ;({ error: saveError } = await supabase.from('beneficiaries').insert({
+          id: userId,
+          household_head: householdHead,
+          barangay: form.barangay,
+          household_size: familyMembers.length,
+        }))
+      }
+      if (!saveError && usedFallback) {
+        const { error: detailError } = await supabase
+          .from('beneficiaries')
+          .update(detailFields)
+          .eq('id', userId)
+        if (detailError && detailError.code !== '42703') saveError = detailError
+      }
+      if (saveError) {
+        setError(saveError.message || 'Could not save your household profile. Try again.')
+        return
+      }
 
-    setSaving(false)
-    if (saveError) {
-      setError(saveError.message || 'Could not save your household profile. Try again.')
-      return
+      // This needs no database column, so the username shows on the dashboard.
+      if (chosenUsername) {
+        await supabase.auth.updateUser({ data: { username: chosenUsername } })
+      }
+      onDone?.(chosenUsername)
+    } catch (err) {
+      setError(err?.message || 'Could not save your household profile. Check your connection and try again.')
+    } finally {
+      // Always re-enable the button, even if a request throws.
+      setSaving(false)
     }
-    onDone?.(chosenUsername)
   }
 
   return (
@@ -1350,7 +1367,12 @@ function FinishRegistration({ userId, email, username, onDone }) {
         Fill in your name, where you live, and everyone in your household so the MSWDO can verify you
         and assign your aid here.
       </p>
-      <form onSubmit={submit} className="space-y-4">
+      {error && (
+        <p role="alert" className="mb-3 rounded-lg bg-warn-bg px-3 py-2 text-xs font-semibold text-warn-text">
+          {error}
+        </p>
+      )}
+      <form onSubmit={submit} noValidate className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Username (shown on your dashboard)">
             <input value={form.username} maxLength={30} placeholder="e.g. jeanrose"
@@ -1428,11 +1450,12 @@ function FinishRegistration({ userId, email, username, onDone }) {
           </div>
         </div>
 
-        {error && <p className="text-xs font-semibold text-admin">{error}</p>}
-        <button type="submit" disabled={saving}
-          className="rounded-lg bg-[#1d5fa8] px-5 py-2.5 text-sm font-bold text-white transition hover:bg-[#174a85] disabled:opacity-60">
-          {saving ? 'Saving…' : 'Save household profile'}
-        </button>
+        <div className="sticky bottom-32 z-20 flex justify-end rounded-xl border border-line-soft bg-white/95 px-3 py-2 shadow-lg backdrop-blur lg:static lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none">
+          <button type="submit" disabled={saving}
+            className="w-full rounded-lg bg-[#1d5fa8] px-5 py-2.5 text-sm font-bold text-white transition hover:bg-[#174a85] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto">
+            {saving ? 'Saving…' : 'Save household profile'}
+          </button>
+        </div>
       </form>
     </Card>
   )
