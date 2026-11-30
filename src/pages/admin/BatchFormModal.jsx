@@ -76,6 +76,9 @@ export default function BatchFormModal({ onClose, onCreated }) {
   const [inventory, setInventory] = useState([])
   const [selectedDonations, setSelectedDonations] = useState(() => new Set())
   const [quantities, setQuantities] = useState({})
+  /* Donations in "split total" mode divide one typed amount across all chosen
+     households instead of asking for a per-household amount. */
+  const [totalMode, setTotalMode] = useState(() => new Set())
   const [selectedHouseholds, setSelectedHouseholds] = useState(() => new Set())
   const [search, setSearch] = useState('')
   const [householdBarangay, setHouseholdBarangay] = useState('')
@@ -199,6 +202,40 @@ export default function BatchFormModal({ onClose, onCreated }) {
     return found ? Number(found.quantity_on_hand) || 0 : 0
   }
 
+  /* Returns what each household actually gets. In split mode this is derived,
+     so changing the household count updates every share immediately
+     (e.g. a typed 5000 with 5 households becomes 1000 each). */
+  function splitInfo(d) {
+    const entered = positiveWholeNumber(quantities[d.id])
+    if (entered == null) return { entered: null, perHousehold: null, remainder: 0 }
+    if (!totalMode.has(d.id)) return { entered, perHousehold: entered, remainder: 0 }
+    if (householdCount === 0) return { entered, perHousehold: null, remainder: entered }
+    const perHousehold = Math.floor(entered / householdCount)
+    return {
+      entered,
+      perHousehold: perHousehold > 0 ? perHousehold : null,
+      remainder: entered - perHousehold * householdCount,
+    }
+  }
+
+  function switchMode(id, toTotal) {
+    if (totalMode.has(id) === toTotal) return
+    setQuantities((q) => {
+      const value = positiveWholeNumber(q[id])
+      if (value == null || householdCount === 0) return toTotal ? { ...q, [id]: '' } : q
+      const converted = toTotal
+        ? value * householdCount
+        : Math.max(1, Math.floor(value / householdCount))
+      return { ...q, [id]: String(converted) }
+    })
+    setTotalMode((prev) => {
+      const next = new Set(prev)
+      if (toTotal) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  }
+
   function toggleDonation(id) {
     const adding = !selectedDonations.has(id)
     setSelectedDonations((prev) => {
@@ -230,16 +267,20 @@ export default function BatchFormModal({ onClose, onCreated }) {
   }
 
   const quantityProblems = pickedDonations.map((d) => {
-    const perHousehold = positiveWholeNumber(quantities[d.id])
+    const { entered, perHousehold, remainder } = splitInfo(d)
+    const splitMode = totalMode.has(d.id)
     const total = perHousehold == null ? null : perHousehold * householdCount
+    const planned = splitMode ? entered : total
     const donationQty = positiveWholeNumber(d.quantity)
     const stock = stockFor(d.item)
     return {
       donation: d,
       perHousehold,
       total,
-      overDonation: total != null && donationQty != null && total > donationQty,
-      overStock: total != null && total > stock,
+      remainder,
+      splitMode,
+      overDonation: planned != null && donationQty != null && planned > donationQty,
+      overStock: planned != null && planned > stock,
     }
   })
   const hasQuantityProblem = quantityProblems.some(
@@ -254,7 +295,7 @@ export default function BatchFormModal({ onClose, onCreated }) {
       return
     }
     if (hasQuantityProblem) {
-      setError('Check the quantities — each must be a whole number and cannot exceed the donation or stock on hand.')
+      setError('Check the quantities — use whole numbers, keep the planned total within the donation and stock on hand, and make sure a split total is at least the number of households.')
       return
     }
 
@@ -472,7 +513,9 @@ export default function BatchFormModal({ onClose, onCreated }) {
             <div className="mb-2 flex items-center justify-between gap-2">
               <div>
                 <p className="text-xs font-bold text-ink">Select donations ({selectedDonations.size})</p>
-                <p className="text-[11px] text-faint">Only confirmed donations not already in an active batch.</p>
+                <p className="text-[11px] text-faint">
+                  Only confirmed donations not already in an active batch. Choose <span className="font-bold text-admin-dark">Qty / household</span>, or <span className="font-bold text-admin-dark">Split total</span> to divide one amount equally (e.g. 5000 ÷ 5 = 1000 each).
+                </p>
               </div>
             </div>
             {loading ? (
@@ -483,10 +526,10 @@ export default function BatchFormModal({ onClose, onCreated }) {
               <div className="max-h-52 space-y-1.5 overflow-y-auto">
                 {donations.map((d) => {
                   const checked = selectedDonations.has(d.id)
-                  const qty = positiveWholeNumber(quantities[d.id])
-                  const total = qty == null ? null : qty * householdCount
                   const stock = stockFor(d.item)
-                  const over = total != null && (total > (positiveWholeNumber(d.quantity) ?? Infinity) || total > stock)
+                  const problem = quantityProblems.find((p) => p.donation.id === d.id)
+                  const splitMode = totalMode.has(d.id)
+                  const over = !!problem && (problem.overDonation || problem.overStock)
                   return (
                     <div key={d.id} className={`rounded-lg border px-3 py-2 ${checked ? 'border-admin bg-admin-light/30' : 'border-line-soft'}`}>
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -500,20 +543,40 @@ export default function BatchFormModal({ onClose, onCreated }) {
                           </span>
                         </label>
                         {checked && (
-                          <label className="flex items-center gap-1.5 text-[10px] font-bold text-muted">
-                            Qty / household
-                            <input
-                              value={quantities[d.id] || ''}
-                              onChange={(e) => setQuantities((q) => ({ ...q, [d.id]: onlyDigits(e.target.value) }))}
-                              inputMode="numeric"
-                              className="w-16 rounded border border-line bg-white px-2 py-1 text-xs text-ink outline-none focus:border-admin"
-                            />
-                          </label>
+                          <div className="flex flex-col items-end gap-1">
+                            <div className="flex overflow-hidden rounded border border-line">
+                              <button type="button" onClick={() => switchMode(d.id, false)}
+                                className={`px-2 py-1 text-[10px] font-bold ${!splitMode ? 'bg-admin text-white' : 'bg-white text-muted hover:bg-line-soft'}`}>
+                                Per household
+                              </button>
+                              <button type="button" onClick={() => switchMode(d.id, true)}
+                                className={`border-l border-line px-2 py-1 text-[10px] font-bold ${splitMode ? 'bg-admin text-white' : 'bg-white text-muted hover:bg-line-soft'}`}>
+                                Split total
+                              </button>
+                            </div>
+                            <label className="flex items-center gap-1.5 text-[10px] font-bold text-muted">
+                              {splitMode ? `Total ${d.unit ? `(${d.unit})` : ''}` : 'Qty / household'}
+                              <input
+                                value={quantities[d.id] || ''}
+                                onChange={(e) => setQuantities((q) => ({ ...q, [d.id]: onlyDigits(e.target.value) }))}
+                                inputMode="numeric"
+                                className="w-20 rounded border border-line bg-white px-2 py-1 text-xs text-ink outline-none focus:border-admin"
+                              />
+                            </label>
+                          </div>
                         )}
                       </div>
-                      {checked && total != null && (
+                      {checked && (splitMode || problem?.entered != null) && (
                         <p className={`mt-1 text-[10px] font-semibold ${over ? 'text-warn-text' : 'text-faint'}`}>
-                          {total} {d.unit || ''} total for {householdCount} household{householdCount === 1 ? '' : 's'}
+                          {splitMode
+                            ? problem?.entered == null
+                              ? 'Type the total amount below, then select the households to split it across.'
+                              : householdCount === 0
+                                ? 'Select households below to split this amount.'
+                                : problem.perHousehold == null
+                                ? `Split total is smaller than ${householdCount} household${householdCount === 1 ? '' : 's'}.`
+                                : `${problem.perHousehold} ${d.unit || ''} each × ${householdCount} household${householdCount === 1 ? '' : 's'} = ${problem.total} ${d.unit || ''} assigned${problem.remainder ? ` · ${problem.remainder} ${d.unit || ''} left over` : ''}`
+                            : `${problem.total} ${d.unit || ''} total for ${householdCount} household${householdCount === 1 ? '' : 's'}`}
                           {over ? ' — exceeds donation quantity or stock' : ''}
                         </p>
                       )}

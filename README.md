@@ -137,7 +137,10 @@ supabase/schema.sql              # full DB schema + RLS policies
   Staff scan them in Release aid and move the batch through Pending → Ongoing
   → Completed. Active batches reject a donation or household that is already
   planned elsewhere, and quantities are checked against both the donation
-  record and Inventory on hand.
+  record and Inventory on hand. For each donation staff can enter either
+  **Qty / household** or **Split total**: typing a whole amount such as 5000
+  for 5 selected households assigns 1000 to each. The share is recalculated
+  whenever the household selection changes, and any odd remainder is shown.
 - **Reports** is also a branch in the blue Admin sidebar: clicking it reveals
   the hidden **Report generator** and **Requisition (RIS)** items underneath.
   Direct links to either child auto-open the Reports branch.

@@ -149,7 +149,7 @@ const SECTIONS = [
     steps: [
       'Open Batch distribution under Batch Management in the blue Admin menu (or the Batch button on a phone) and tap New batch.',
       'Enter the batch name and number, distribution date, barangay, status and any notes.',
-      'Tick confirmed donations. Each one shows its recorded quantity and current stock; set the quantity given to each household.',
+      'Tick confirmed donations. Each one shows its recorded quantity and current stock. Choose Qty / household to type each share, or Split total to type one whole amount (e.g. 5000) that is divided equally across the selected households, so 5 households get 1000 each. A leftover that cannot be divided evenly is shown as "left over".',
       'Choose the barangay (or All barangays) in Select eligible households. Every registered beneficiary account in that barangay is listed with its name and barangay. Tick the households to include — unverified ones are verified automatically, and an account with an unreleased QR shows QR ready: that QR is reused, not duplicated. Only accounts in another active batch are disabled.',
       'Tap Create batch & QRs. One QR is created per household per selected item and appears in that household’s My aid & QR tab.',
       'Open a batch’s Details to see its donations, households, QR codes and release progress. Change its status to Ongoing, then Completed when the hand-over is finished.',
