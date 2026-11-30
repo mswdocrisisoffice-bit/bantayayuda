@@ -52,6 +52,10 @@ npm install
     and QR-scan release. It drops the old beneficiary insert policy, adds
     `verify_household()` and `release_distribution()`, and records who assigned
     and released each aid record.
+    `20261202_batch_management.sql` adds admin-only Batch Management tables
+    (`batches`, `batch_donations`, `batch_beneficiaries`), links aid records with
+    `distributions.batch_id`, and prevents the same donation or household from
+    being planned in two active batches.
     If the SQL Editor shows an RLS dialog, choose **Run and enable RLS** rather
     than Run without RLS.
 4. Go to **Project Settings → API** and copy your **Project URL** and
@@ -124,6 +128,12 @@ supabase/schema.sql              # full DB schema + RLS policies
   (total = quantity × households) and each household receives its own QR.
   The beneficiary dashboard refreshes via Supabase realtime when aid is assigned
   or released.
+- **Batch Management** (admin only) plans a distribution event with confirmed
+  donations, verified households, a date and a barangay. It creates the same
+  QR-bearing aid records; staff scan them in Release aid and move the batch
+  through Pending → Ongoing → Completed. Active batches reject a donation or
+  household that is already planned elsewhere, and quantities are checked
+  against both the donation record and Inventory on hand.
 - Assigned aid is saved as `confirmed` (so donor reports keep working) with
   `assigned_by` set. Staff then **Release aid**: scan or type the code and tap
   Give this aid & confirm release, which sets `released_at`/`released_by`.

@@ -1,0 +1,491 @@
+import { useEffect, useMemo, useState } from 'react'
+import { supabase } from '../../lib/supabase.js'
+import { getLocalUser } from '../../lib/offlineQueue.js'
+import { donorDisplayLabel } from '../../lib/donorDisplay.js'
+import { onlyDigits, positiveWholeNumber } from '../../lib/quantity.js'
+import { makeClaimCode } from '../../lib/claimQr.js'
+
+const MIGRATION = 'supabase/migrations/20261202_batch_management.sql'
+
+const BARANGAYS = [
+  'Alae', 'Damilag', 'Dahilayan', 'Dicklum', 'Guilang-guilang', 'Kalugmanan',
+  'Lindaban', 'Lingion', 'Lunocan', 'Maluko', 'Mambatangan', 'Mampayag',
+  'Minsuro', 'San Miguel', 'Sankanan', 'Santiago', 'Sinaad', 'Tankulan',
+  'Ticala', 'Mantibugao', 'Agusan Canyon', 'Sampiano',
+]
+
+const STATUSES = ['pending', 'ongoing', 'completed']
+const inputClass =
+  'w-full rounded-lg border border-line bg-white px-3 py-2 text-xs text-ink outline-none transition focus:border-admin focus:ring-2 focus:ring-admin/15'
+
+const norm = (value) => String(value || '').trim().toLowerCase().replace(/\s+/g, ' ')
+
+function migrationError(message) {
+  return /relation .*batches|relation .*batch_|column .*batch_id|function is_admin|permission denied/i.test(String(message || ''))
+    ? `One-time database setup needed. Run ${MIGRATION} in the Supabase SQL Editor, then try again.`
+    : message || 'Could not save the batch. Check your connection and try again.'
+}
+
+/** Distinct readable claim codes, matching the helper used by the registry. */
+function uniqueCode(used) {
+  for (let i = 0; i < 40; i += 1) {
+    const code = makeClaimCode()
+    if (!used.has(code)) {
+      used.add(code)
+      return code
+    }
+  }
+  const code = `${makeClaimCode()}${Math.floor(Math.random() * 10)}`
+  used.add(code)
+  return code
+}
+
+function suggestedNumber() {
+  return `BATCH-${new Date().getFullYear()}-${String(Date.now()).slice(-4)}`
+}
+
+/**
+ * Create a distribution event: pick confirmed donations, verified households
+ * with no unreleased aid, a date and barangay, then create the QR-bearing aid
+ * records. Duplicate checks are also enforced by the database.
+ */
+export default function BatchFormModal({ onClose, onCreated }) {
+  const [form, setForm] = useState({
+    name: '',
+    batchNumber: suggestedNumber(),
+    barangay: BARANGAYS[0],
+    date: new Date().toISOString().slice(0, 10),
+    status: 'pending',
+    notes: '',
+  })
+  const [donations, setDonations] = useState([])
+  const [households, setHouseholds] = useState([])
+  const [inventory, setInventory] = useState([])
+  const [selectedDonations, setSelectedDonations] = useState(() => new Set())
+  const [quantities, setQuantities] = useState({})
+  const [selectedHouseholds, setSelectedHouseholds] = useState(() => new Set())
+  const [search, setSearch] = useState('')
+  const [adminId, setAdminId] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let alive = true
+    async function load() {
+      const [user, donRes, hhRes, invRes, batchesRes, bdRes, bbRes, distRes] = await Promise.all([
+        getLocalUser(),
+        supabase
+          .from('donations')
+          .select('id, donor_name, is_private, claim_list_visible, item, category, unit, quantity, created_at')
+          .eq('status', 'confirmed')
+          .is('archived_at', null)
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('beneficiaries')
+          .select('id, household_head, last_name, first_name, middle_name, barangay, contact_number, permanent_address, address, phone, family_members, is_4ps_beneficiary, verification_status')
+          .eq('verification_status', 'verified')
+          .neq('status', 'archived')
+          .order('household_head'),
+        supabase.from('inventory').select('item, quantity_on_hand, unit'),
+        supabase.from('batches').select('id, status').neq('status', 'completed'),
+        supabase.from('batch_donations').select('donation_id, batch_id'),
+        supabase.from('batch_beneficiaries').select('household_id, batch_id'),
+        supabase
+          .from('distributions')
+          .select('household_id')
+          .eq('status', 'confirmed')
+          .is('released_at', null)
+          .is('archived_at', null),
+      ])
+      if (!alive) return
+
+      const activeBatches = new Set((batchesRes.data || []).map((b) => b.id))
+      const usedDonations = new Set(
+        (bdRes.data || [])
+          .filter((r) => activeBatches.has(r.batch_id))
+          .map((r) => r.donation_id)
+      )
+      const usedHouseholds = new Set(
+        (bbRes.data || [])
+          .filter((r) => activeBatches.has(r.batch_id))
+          .map((r) => r.household_id)
+      )
+      const holdingAid = new Set((distRes.data || []).map((r) => r.household_id))
+
+      setAdminId(user?.id || null)
+      setDonations((donRes.data || []).filter((d) => !usedDonations.has(d.id)))
+      setHouseholds(
+        (hhRes.data || []).filter((h) => !usedHouseholds.has(h.id) && !holdingAid.has(h.id))
+      )
+      setInventory(invRes.data || [])
+      setLoading(false)
+    }
+    load()
+    return () => { alive = false }
+  }, [])
+
+  useEffect(() => {
+    function onKey(e) {
+      if (e.key === 'Escape' && !saving) onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [saving, onClose])
+
+  function update(field, value) {
+    setForm((f) => ({ ...f, [field]: value }))
+  }
+
+  const filteredHouseholds = useMemo(() => {
+    const term = norm(search)
+    if (!term) return households
+    return households.filter((h) =>
+      norm(h.household_head).includes(term) || norm(h.barangay).includes(term)
+    )
+  }, [households, search])
+
+  const pickedDonations = donations.filter((d) => selectedDonations.has(d.id))
+  const householdCount = selectedHouseholds.size
+  const qrCount = pickedDonations.length * householdCount
+
+  function stockFor(item) {
+    const found = inventory.find((i) => norm(i.item) === norm(item))
+    return found ? Number(found.quantity_on_hand) || 0 : 0
+  }
+
+  function toggleDonation(id) {
+    const adding = !selectedDonations.has(id)
+    setSelectedDonations((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+    if (adding) setQuantities((q) => ({ ...q, [id]: q[id] || '1' }))
+  }
+
+  function toggleHousehold(id) {
+    setSelectedHouseholds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  function toggleAllShown() {
+    const ids = filteredHouseholds.map((h) => h.id)
+    const allShown = ids.length > 0 && ids.every((id) => selectedHouseholds.has(id))
+    setSelectedHouseholds((prev) => {
+      const next = new Set(prev)
+      ids.forEach((id) => (allShown ? next.delete(id) : next.add(id)))
+      return next
+    })
+  }
+
+  const quantityProblems = pickedDonations.map((d) => {
+    const perHousehold = positiveWholeNumber(quantities[d.id])
+    const total = perHousehold == null ? null : perHousehold * householdCount
+    const donationQty = positiveWholeNumber(d.quantity)
+    const stock = stockFor(d.item)
+    return {
+      donation: d,
+      perHousehold,
+      total,
+      overDonation: total != null && donationQty != null && total > donationQty,
+      overStock: total != null && total > stock,
+    }
+  })
+  const hasQuantityProblem = quantityProblems.some(
+    (p) => p.perHousehold == null || p.overDonation || p.overStock
+  )
+
+  async function save(e) {
+    e.preventDefault()
+    setError('')
+    if (pickedDonations.length === 0 || householdCount === 0) {
+      setError('Choose at least one donation and one household.')
+      return
+    }
+    if (hasQuantityProblem) {
+      setError('Check the quantities — each must be a whole number and cannot exceed the donation or stock on hand.')
+      return
+    }
+
+    setSaving(true)
+    let batchId = null
+    try {
+      const { data: batch, error: batchError } = await supabase
+        .from('batches')
+        .insert({
+          name: form.name.trim(),
+          batch_number: form.batchNumber.trim(),
+          barangay: form.barangay,
+          distribution_date: form.date || null,
+          status: form.status,
+          notes: form.notes.trim() || null,
+          created_by: adminId,
+        })
+        .select()
+        .single()
+      if (batchError) throw batchError
+      batchId = batch.id
+
+      const { error: linkDonationsError } = await supabase
+        .from('batch_donations')
+        .insert(
+          quantityProblems.map((p) => ({
+            batch_id: batch.id,
+            donation_id: p.donation.id,
+            quantity_per_household: p.perHousehold,
+          }))
+        )
+      if (linkDonationsError) throw linkDonationsError
+
+      const chosenHouseholds = households.filter((h) => selectedHouseholds.has(h.id))
+      const { data: linkedHouseholds, error: linkHouseholdsError } = await supabase
+        .from('batch_beneficiaries')
+        .insert(chosenHouseholds.map((h) => ({ batch_id: batch.id, household_id: h.id })))
+        .select('id, household_id')
+      if (linkHouseholdsError) throw linkHouseholdsError
+
+      const usedCodes = new Set()
+      const rows = []
+      for (const h of chosenHouseholds) {
+        for (const p of quantityProblems) {
+          const d = p.donation
+          const code = uniqueCode(usedCodes)
+          rows.push({
+            batch_id: batch.id,
+            serial_number: code,
+            household_id: h.id,
+            donation_id: d.id,
+            household_head: h.household_head,
+            barangay: h.barangay,
+            contact_primary: h.contact_number || h.phone || null,
+            permanent_address: h.permanent_address || h.address || null,
+            category: d.category || null,
+            item: d.item,
+            quantity: p.perHousehold,
+            unit: d.unit || null,
+            head_last_name: h.last_name || null,
+            head_first_name: h.first_name || null,
+            head_middle_name: h.middle_name || null,
+            family_members: h.family_members || [],
+            is_4ps_beneficiary: !!h.is_4ps_beneficiary,
+            date_registered: new Date().toISOString().slice(0, 10),
+            assigned_by: adminId,
+            status: 'confirmed',
+          })
+        }
+      }
+      const { data: distributions, error: distError } = await supabase
+        .from('distributions')
+        .insert(rows)
+        .select('id, household_id, serial_number')
+      if (distError) throw distError
+
+      // Point each household row at its first QR for quick reference; every QR
+      // is also linked to the batch through distributions.batch_id.
+      const firstByHousehold = new Map()
+      ;(distributions || []).forEach((r) => {
+        if (!firstByHousehold.has(r.household_id)) firstByHousehold.set(r.household_id, r.id)
+      })
+      for (const link of linkedHouseholds || []) {
+        const distId = firstByHousehold.get(link.household_id)
+        if (distId) {
+          await supabase
+            .from('batch_beneficiaries')
+            .update({ distribution_id: distId, status: 'assigned' })
+            .eq('id', link.id)
+        }
+      }
+
+      setSaving(false)
+      onCreated?.(batch)
+    } catch (err) {
+      // Undo the batch so a half-finished save never blocks those records.
+      if (batchId) {
+        await supabase.from('distributions').delete().eq('batch_id', batchId)
+        await supabase.from('batches').delete().eq('id', batchId)
+      }
+      setSaving(false)
+      setError(migrationError(err?.message))
+    }
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      onClick={() => { if (!saving) onClose() }}
+    >
+      <div
+        className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-line-soft bg-white px-4 py-3.5 sm:px-5">
+          <div>
+            <h2 className="text-base font-bold text-ink">New batch</h2>
+            <p className="text-xs text-faint">Plan one distribution event and create its QR records.</p>
+          </div>
+          <button type="button" onClick={onClose} disabled={saving} aria-label="Close"
+            className="shrink-0 rounded-lg px-2.5 py-1 text-sm font-semibold text-faint hover:bg-line-soft hover:text-ink disabled:opacity-50">
+            ✕
+          </button>
+        </div>
+
+        <form onSubmit={save} className="space-y-4 p-4 sm:p-5">
+          {error && (
+            <p role="alert" className="rounded-lg border border-warn-text bg-warn-bg px-3 py-2 text-xs font-semibold text-warn-text">
+              {error}
+            </p>
+          )}
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-xs font-bold text-ink">Batch name <span className="text-red-600">*</span></label>
+              <input required className={inputClass} placeholder="e.g. August foodpack distribution"
+                value={form.name} onChange={(e) => update('name', e.target.value)} />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-bold text-ink">Batch number <span className="text-red-600">*</span></label>
+              <input required className={inputClass} value={form.batchNumber}
+                onChange={(e) => update('batchNumber', e.target.value)} />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-bold text-ink">Distribution date</label>
+              <input type="date" className={inputClass} value={form.date}
+                onChange={(e) => update('date', e.target.value)} />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-bold text-ink">Barangay</label>
+              <select className={inputClass} value={form.barangay} onChange={(e) => update('barangay', e.target.value)}>
+                <option value="">No specific barangay</option>
+                {BARANGAYS.map((b) => <option key={b} value={b}>Brgy. {b}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-bold text-ink">Status</label>
+              <select className={inputClass} value={form.status} onChange={(e) => update('status', e.target.value)}>
+                {STATUSES.map((s) => <option key={s} value={s}>{s[0].toUpperCase() + s.slice(1)}</option>)}
+              </select>
+            </div>
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-xs font-bold text-ink">Notes (optional)</label>
+              <input className={inputClass} placeholder="e.g. pickup at the barangay hall"
+                value={form.notes} onChange={(e) => update('notes', e.target.value)} />
+            </div>
+          </div>
+
+          <section className="rounded-xl border border-line-soft p-3">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-bold text-ink">Select donations ({selectedDonations.size})</p>
+                <p className="text-[11px] text-faint">Only confirmed donations not already in an active batch.</p>
+              </div>
+            </div>
+            {loading ? (
+              <p className="text-xs text-faint">Loading donations…</p>
+            ) : donations.length === 0 ? (
+              <p className="text-xs text-faint">No available confirmed donations.</p>
+            ) : (
+              <div className="max-h-52 space-y-1.5 overflow-y-auto">
+                {donations.map((d) => {
+                  const checked = selectedDonations.has(d.id)
+                  const qty = positiveWholeNumber(quantities[d.id])
+                  const total = qty == null ? null : qty * householdCount
+                  const stock = stockFor(d.item)
+                  const over = total != null && (total > (positiveWholeNumber(d.quantity) ?? Infinity) || total > stock)
+                  return (
+                    <div key={d.id} className={`rounded-lg border px-3 py-2 ${checked ? 'border-admin bg-admin-light/30' : 'border-line-soft'}`}>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label className="flex min-w-0 flex-1 items-center gap-2 text-xs font-semibold text-ink">
+                          <input type="checkbox" checked={checked} onChange={() => toggleDonation(d.id)} className="h-4 w-4 accent-[#A32D2D]" />
+                          <span className="min-w-0">
+                            <span className="block truncate">{d.item}</span>
+                            <span className="block text-[10px] font-normal text-faint">
+                              {donorDisplayLabel(d)} · {d.quantity} {d.unit || ''} · {stock} in stock
+                            </span>
+                          </span>
+                        </label>
+                        {checked && (
+                          <label className="flex items-center gap-1.5 text-[10px] font-bold text-muted">
+                            Qty / household
+                            <input
+                              value={quantities[d.id] || ''}
+                              onChange={(e) => setQuantities((q) => ({ ...q, [d.id]: onlyDigits(e.target.value) }))}
+                              inputMode="numeric"
+                              className="w-16 rounded border border-line bg-white px-2 py-1 text-xs text-ink outline-none focus:border-admin"
+                            />
+                          </label>
+                        )}
+                      </div>
+                      {checked && total != null && (
+                        <p className={`mt-1 text-[10px] font-semibold ${over ? 'text-warn-text' : 'text-faint'}`}>
+                          {total} {d.unit || ''} total for {householdCount} household{householdCount === 1 ? '' : 's'}
+                          {over ? ' — exceeds donation quantity or stock' : ''}
+                        </p>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </section>
+
+          <section className="rounded-xl border border-line-soft p-3">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-bold text-ink">Select eligible households ({selectedHouseholds.size})</p>
+                <p className="text-[11px] text-faint">Verified households with no unreleased aid and no active batch.</p>
+              </div>
+              <button type="button" onClick={toggleAllShown}
+                className="rounded-lg border border-line bg-white px-2.5 py-1 text-[11px] font-bold text-admin-dark hover:border-admin">
+                {filteredHouseholds.length > 0 && filteredHouseholds.every((h) => selectedHouseholds.has(h.id))
+                  ? 'Deselect shown' : `Select shown (${filteredHouseholds.length})`}
+              </button>
+            </div>
+            <input className={`${inputClass} mb-2`} placeholder="Search household or barangay"
+              value={search} onChange={(e) => setSearch(e.target.value)} />
+            {loading ? (
+              <p className="text-xs text-faint">Loading households…</p>
+            ) : filteredHouseholds.length === 0 ? (
+              <p className="text-xs text-faint">No eligible households found.</p>
+            ) : (
+              <div className="max-h-52 space-y-1.5 overflow-y-auto">
+                {filteredHouseholds.map((h) => (
+                  <label key={h.id} className="flex items-center gap-2 rounded-lg bg-line-soft/30 px-3 py-2 text-xs font-semibold text-ink">
+                    <input type="checkbox" checked={selectedHouseholds.has(h.id)} onChange={() => toggleHousehold(h.id)} className="h-4 w-4 accent-[#1d5fa8]" />
+                    <span className="min-w-0 truncate">{h.household_head || 'Unnamed household'}</span>
+                    <span className="ml-auto shrink-0 text-[10px] font-normal text-faint">
+                      {h.barangay ? `Brgy. ${h.barangay}` : 'No barangay'} · {h.household_size || 0} members
+                    </span>
+                  </label>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <div className="rounded-xl border-2 border-beneficiary-border bg-beneficiary-light/50 px-3 py-2 text-xs font-semibold text-beneficiary-dark">
+            {qrCount} QR{qrCount === 1 ? '' : 's'} will be created — {pickedDonations.length} item{pickedDonations.length === 1 ? '' : 's'} × {householdCount} household{householdCount === 1 ? '' : 's'}.
+            They appear in each household’s My aid &amp; QR tab; staff scan them in Release aid.
+          </div>
+
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button type="button" onClick={onClose} disabled={saving}
+              className="rounded-lg px-3 py-2 text-xs font-semibold text-faint hover:text-ink disabled:opacity-50">
+              Cancel
+            </button>
+            <button type="submit" disabled={saving || loading}
+              className="rounded-lg bg-admin px-4 py-2 text-xs font-bold text-white hover:bg-admin-dark disabled:cursor-not-allowed disabled:opacity-50">
+              {saving ? 'Creating batch…' : 'Create batch & QRs'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  )
+}

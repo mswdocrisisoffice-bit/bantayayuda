@@ -14,6 +14,7 @@ import AdminDashboard from './pages/admin/AdminDashboard.jsx'
 import AdminManual from './pages/admin/AdminManual.jsx'
 import DonationsTab from './pages/admin/DonationsTab.jsx'
 import BeneficiaryRegistryTab from './pages/admin/BeneficiaryRegistryTab.jsx'
+import BatchManagementTab from './pages/admin/BatchManagementTab.jsx'
 import ReviewDistributionsTab from './pages/admin/ReviewDistributionsTab.jsx'
 import InventoryTab from './pages/admin/InventoryTab.jsx'
 import ReportsTab from './pages/admin/ReportsTab.jsx'
@@ -73,6 +74,7 @@ export default function App() {
           <Route path="/admin/manual" element={<AdminManual />} />
           <Route path="/admin/donations" element={<DonationsTab />} />
           <Route path="/admin/beneficiaries" element={<BeneficiaryRegistryTab />} />
+          <Route path="/admin/batches" element={<BatchManagementTab />} />
           <Route path="/admin/distribution" element={<ReviewDistributionsTab />} />
           <Route path="/admin/inventory" element={<InventoryTab />} />
           <Route path="/admin/reports" element={<ReportsTab />} />

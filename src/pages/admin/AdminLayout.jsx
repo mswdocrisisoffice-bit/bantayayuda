@@ -19,6 +19,7 @@ const MOBILE_NAV = [
   { label: 'Overview', to: '/admin/dashboard', icon: 'overview' },
   { label: 'Review', to: '/admin/distribution', icon: 'distribution' },
   { label: 'Registry', to: '/admin/beneficiaries', icon: 'beneficiaries' },
+  { label: 'Batch', to: '/admin/batches', icon: 'batch' },
   { label: 'Reports', to: '/admin/reports', icon: 'reports' },
 ]
 

@@ -24,6 +24,7 @@ export const icons = {
   distribution: <><rect x="1" y="7" width="13" height="10" rx="1" /><path d="M14 10h4l3 3v4h-3" /><circle cx="6" cy="19" r="1.6" /><circle cx="17" cy="19" r="1.6" /></>,
   inventory: <><path d="M21 8 12 3 3 8v8l9 5 9-5z" /><path d="M3 8l9 5 9-5" /><path d="M12 13v8" /></>,
   reports: <><path d="M4 20V10" /><path d="M10 20V4" /><path d="M16 20v-7" /><path d="M22 20H2" /></>,
+  batch: <><path d="M3 7h18v4H3z" /><path d="M5 11v9h14v-9" /><path d="M12 11v9" /><path d="M12 7V4" /><path d="M9 7c0-2 1.5-3 3-3s3 1 3 3" /></>,
   generator: <><path d="M6 2h9l5 5v15a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z" /><path d="M15 2v5h5" /><path d="M8 13h8" /><path d="M8 17h5" /></>,
   archive: <><rect x="2.5" y="4" width="19" height="4.5" rx="1" /><path d="M4 8.5V19a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V8.5" /><path d="M10 12.5h4" /></>,
   doc: <><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /><path d="M9 13h6" /><path d="M9 17h6" /></>,
@@ -47,6 +48,7 @@ export const TABS = [
   { label: 'Archive', to: '/admin/archive', icon: 'archive' },
   { label: 'Staff profile', to: '/admin/staff-profile', icon: 'staff' },
   { label: 'User manual', to: '/admin/manual', icon: 'manual' },
+  { label: 'Batch Management', to: '/admin/batches', icon: 'batch' },
 ]
 
 export function AdminTabs({ collapsed, setCollapsed, mobileOpen, setMobileOpen }) {
@@ -62,7 +64,7 @@ export function AdminTabs({ collapsed, setCollapsed, mobileOpen, setMobileOpen }
 
   const groups = [
     { title: null, items: [TABS[0]] },
-    { title: 'Operations', items: [TABS[2], TABS[3], TABS[4], TABS[7]] },
+    { title: 'Operations', items: [TABS[2], TABS[11], TABS[3], TABS[4], TABS[7]] },
     { title: 'Data & Reports', items: [TABS[1], TABS[5], TABS[6], TABS[8]] },
     { title: 'Account', items: [TABS[9], TABS[10]] },
   ]
