@@ -503,11 +503,12 @@ export default function BeneficiaryDashboard() {
           {/* ───────── Overview ───────── */}
           {tab === 'overview' && (
             <>
-              {!household && !loading && (
+              {!loading && householdNeedsDetails(household) && (
                 <FinishRegistration
                   userId={userId}
                   email={email}
                   username={signupUsername}
+                  household={household}
                   onDone={handleRegistrationDone}
                 />
               )}
@@ -752,11 +753,12 @@ export default function BeneficiaryDashboard() {
           {/* ───────── My aid & QR ───────── */}
           {tab === 'claim' && (
             <>
-              {!household && !loading && (
+              {!loading && householdNeedsDetails(household) && (
                 <FinishRegistration
                   userId={userId}
                   email={email}
                   username={signupUsername}
+                  household={household}
                   onDone={handleRegistrationDone}
                 />
               )}
@@ -788,6 +790,18 @@ export default function BeneficiaryDashboard() {
                   </div>
                 </div>
               </Card>
+
+              {/* Household fill-up is always reachable here, even after signup
+                  already created the registry row. */}
+              {!loading && (
+                <FinishRegistration
+                  userId={userId}
+                  email={email}
+                  username={signupUsername}
+                  household={household}
+                  onDone={handleRegistrationDone}
+                />
+              )}
 
               {/* Details + emergency contact (one Save button) */}
               <form onSubmit={handleSave} className="space-y-4">
@@ -1239,13 +1253,37 @@ const BARANGAYS = [
 
 const emptyMember = { name: '', relation: '', age: '', sex: '' }
 
-function FinishRegistration({ userId, email, username, onDone }) {
+/* A household row can exist from signup while still missing the details the
+   registry needs. Those accounts should still see the fill-up form. */
+function householdNeedsDetails(h) {
+  if (!h) return true
+  const members = Array.isArray(h.family_members) ? h.family_members.filter((m) => m?.name) : []
+  return !h.last_name || !h.first_name || !h.barangay || !(h.permanent_address || h.address) ||
+    !Number(h.household_size) || members.length === 0
+}
+
+function FinishRegistration({ userId, email, username, household, onDone }) {
+  const existing = !!household?.id
   const [form, setForm] = useState({
-    username: username || '',
-    lastName: '', firstName: '', middleName: '', barangay: BARANGAYS[0],
-    address: '', contactNumber: '', is4Ps: false,
+    username: username || household?.username || '',
+    lastName: household?.last_name || '',
+    firstName: household?.first_name || '',
+    middleName: household?.middle_name || '',
+    barangay: household?.barangay || BARANGAYS[0],
+    address: household?.permanent_address || household?.address || '',
+    contactNumber: household?.contact_number || household?.phone || '',
+    is4Ps: !!household?.is_4ps_beneficiary,
   })
-  const [members, setMembers] = useState([{ ...emptyMember }])
+  const [members, setMembers] = useState(
+    Array.isArray(household?.family_members) && household.family_members.some((m) => m?.name)
+      ? household.family_members.map((m) => ({
+          name: m.name || '',
+          relation: m.relation || '',
+          age: m.age ?? '',
+          sex: m.sex || '',
+        }))
+      : [{ ...emptyMember }]
+  )
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
@@ -1318,28 +1356,54 @@ function FinishRegistration({ userId, email, username, onDone }) {
         is_4ps_beneficiary: !!form.is4Ps,
       }
 
-      let { error: saveError } = await supabase
-        .from('beneficiaries')
-        .insert({ id: userId, household_head: householdHead, username: chosenUsername || null, ...detailFields })
+      let saveError = null
 
-      // Older databases may not have all the columns yet — save the basics and
-      // try the household details separately instead of blocking registration.
-      let usedFallback = false
-      if (saveError?.code === '42703') {
-        usedFallback = true
-        ;({ error: saveError } = await supabase.from('beneficiaries').insert({
-          id: userId,
-          household_head: householdHead,
-          barangay: form.barangay,
-          household_size: familyMembers.length,
-        }))
-      }
-      if (!saveError && usedFallback) {
-        const { error: detailError } = await supabase
+      if (existing) {
+        // The signup already made the row — fill in / correct it here instead.
+        const { error: updateError } = await supabase
           .from('beneficiaries')
-          .update(detailFields)
+          .update({ household_head: householdHead, username: chosenUsername || null, ...detailFields })
           .eq('id', userId)
-        if (detailError && detailError.code !== '42703') saveError = detailError
+        saveError = updateError
+
+        // Older databases may not have all the columns yet — save the basics.
+        if (saveError?.code === '42703') {
+          const { error: basicError } = await supabase
+            .from('beneficiaries')
+            .update({
+              household_head: householdHead,
+              barangay: form.barangay,
+              household_size: familyMembers.length,
+            })
+            .eq('id', userId)
+          saveError = basicError
+        }
+      } else {
+        const insertResult = await supabase
+          .from('beneficiaries')
+          .insert({ id: userId, household_head: householdHead, username: chosenUsername || null, ...detailFields })
+        saveError = insertResult.error
+
+        // Older databases may not have all the columns yet — save the basics
+        // and try the household details separately instead of blocking.
+        let usedFallback = false
+        if (saveError?.code === '42703') {
+          usedFallback = true
+          const basicResult = await supabase.from('beneficiaries').insert({
+            id: userId,
+            household_head: householdHead,
+            barangay: form.barangay,
+            household_size: familyMembers.length,
+          })
+          saveError = basicResult.error
+        }
+        if (!saveError && usedFallback) {
+          const { error: detailError } = await supabase
+            .from('beneficiaries')
+            .update(detailFields)
+            .eq('id', userId)
+          if (detailError && detailError.code !== '42703') saveError = detailError
+        }
       }
       if (saveError) {
         setError(saveError.message || 'Could not save your household profile. Try again.')
@@ -1361,11 +1425,13 @@ function FinishRegistration({ userId, email, username, onDone }) {
 
   return (
     <Card className="mt-4 border-2 border-beneficiary-border p-4 sm:p-6">
-      <h2 className="text-sm font-bold text-ink">Finish your registration</h2>
+      <h2 className="text-sm font-bold text-ink">
+        {existing ? 'Household details for the registry' : 'Finish your registration'}
+      </h2>
       <p className="mb-4 text-xs text-faint">
-        Your login ({email || 'your email'}) is ready, but your household details are still missing.
-        Fill in your name, where you live, and everyone in your household so the MSWDO can verify you
-        and assign your aid here.
+        {existing
+          ? 'Check and update the details sent to the MSWDO: your name, where you live, and everyone in your household. Saving here updates your registry record.'
+          : `Your login (${email || 'your email'}) is ready, but your household details are still missing. Fill these in so the MSWDO can verify you and assign your aid here.`}
       </p>
       {error && (
         <p role="alert" className="mb-3 rounded-lg bg-warn-bg px-3 py-2 text-xs font-semibold text-warn-text">
@@ -1453,7 +1519,7 @@ function FinishRegistration({ userId, email, username, onDone }) {
         <div className="sticky bottom-32 z-20 flex justify-end rounded-xl border border-line-soft bg-white/95 px-3 py-2 shadow-lg backdrop-blur lg:static lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none">
           <button type="submit" disabled={saving}
             className="w-full rounded-lg bg-[#1d5fa8] px-5 py-2.5 text-sm font-bold text-white transition hover:bg-[#174a85] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto">
-            {saving ? 'Saving…' : 'Save household profile'}
+            {saving ? 'Saving…' : existing ? 'Save household details' : 'Save household profile'}
           </button>
         </div>
       </form>

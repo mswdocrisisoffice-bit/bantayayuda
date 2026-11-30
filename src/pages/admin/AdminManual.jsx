@@ -129,7 +129,7 @@ const SECTIONS = [
     ],
     tips: [
       'Beneficiaries no longer choose items. They only fill in their household details once (name, barangay, home address, contact number, family members, and 4Ps status); staff decide what each household receives.',
-      'A household with no registry row gets a Finish your registration form at the top of their dashboard (Overview and My aid & QR). Once saved, their details appear here for verification and editing.',
+      'The household fill-up form is always available in the beneficiary dashboard under Profile → Household details for the registry, and appears on Overview / My aid & QR whenever details are incomplete. Saving there updates the registry row, including family members and household size.',
       'Bulk assignment uses the same quantity for every selected household. Check the total shown before saving — stock must cover quantity × households, but assigning aid never deducts inventory.',
       'Newly assigned QRs appear in the beneficiary dashboard right away while it is open; no refresh is needed.',
       'Only verified households can be assigned aid. Use Remove verification in the modal to undo a mistaken check.',
