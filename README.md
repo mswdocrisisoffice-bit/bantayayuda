@@ -120,20 +120,19 @@ supabase/schema.sql              # full DB schema + RLS policies
   status, and family members (name, relation, age, sex); the member count becomes
   the registry's household size. Saving updates the existing row created at
   signup, so admin sees the latest details for verification.
-- Staff check the household in **Beneficiary registry → Verify & assign aid**,
-  choose the item, quantity, and donation source, and the QR appears in the
-  household's **My aid & QR** tab right away. No e-signature step.
-- Multiple households can be ticked and assigned the same item at once. Any
-  unverified household is verified automatically; quantity is per household
-  (total = quantity × households) and each household receives its own QR.
-  The beneficiary dashboard refreshes via Supabase realtime when aid is assigned
+- Staff check the household in **Beneficiary registry → Verify & assign aid**
+  for a single household or walk-in, choose the item, quantity, and donation
+  source, and the QR appears in the household's **My aid & QR** tab right away.
+  No e-signature step.
+- **Batch Management** (admin only) is the only place to assign aid to multiple
+  households. It plans a distribution event with confirmed donations, verified
+  households, a date and a barangay, then creates one QR per household per item.
+  Staff scan them in Release aid and move the batch through Pending → Ongoing
+  → Completed. Active batches reject a donation or household that is already
+  planned elsewhere, and quantities are checked against both the donation
+  record and Inventory on hand.
+- The beneficiary dashboard refreshes via Supabase realtime when aid is assigned
   or released.
-- **Batch Management** (admin only) plans a distribution event with confirmed
-  donations, verified households, a date and a barangay. It creates the same
-  QR-bearing aid records; staff scan them in Release aid and move the batch
-  through Pending → Ongoing → Completed. Active batches reject a donation or
-  household that is already planned elsewhere, and quantities are checked
-  against both the donation record and Inventory on hand.
 - Assigned aid is saved as `confirmed` (so donor reports keep working) with
   `assigned_by` set. Staff then **Release aid**: scan or type the code and tap
   Give this aid & confirm release, which sets `released_at`/`released_by`.

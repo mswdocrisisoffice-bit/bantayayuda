@@ -9,7 +9,6 @@ import {
   returnDistributionsToInventory,
 } from '../../lib/inventoryReturns.js'
 import VerifyAssignModal from './VerifyAssignModal.jsx'
-import BulkAssignModal from './BulkAssignModal.jsx'
 
 const emptyMember = { name: '', relation: '', age: '', sex: '' }
 
@@ -554,8 +553,6 @@ export default function BeneficiaryRegistryTab() {
   const [expandedId, setExpandedId] = useState(null)
   const [archiveTarget, setArchiveTarget] = useState(null)
   const [assignTarget, setAssignTarget] = useState(null)
-  const [selectedIds, setSelectedIds] = useState(() => new Set())
-  const [bulkTarget, setBulkTarget] = useState(null)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
 
@@ -705,37 +702,6 @@ export default function BeneficiaryRegistryTab() {
     { label: 'Inactive 30+ days', value: counts.inactive, accent: '#A32D2D', icon: 'clock' },
   ]
 
-  const selectableIds = filtered.filter((h) => !h.profile_incomplete).map((h) => h.id)
-  const selectedHouseholds = households.filter((h) => selectedIds.has(h.id))
-
-  function toggleSelected(id) {
-    setSelectedIds((prev) => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
-  }
-
-  function toggleAllShown() {
-    setSelectedIds((prev) => {
-      const next = new Set(prev)
-      const allShown = selectableIds.length > 0 && selectableIds.every((id) => next.has(id))
-      selectableIds.forEach((id) => {
-        if (allShown) next.delete(id)
-        else next.add(id)
-      })
-      return next
-    })
-  }
-
-  function openBulkAssign() {
-    if (selectedHouseholds.length === 0) return
-    setNotice('')
-    setError('')
-    setBulkTarget(selectedHouseholds)
-  }
-
   return (
     <>
       {/* ── Header ── */}
@@ -823,51 +789,10 @@ export default function BeneficiaryRegistryTab() {
         </div>
       )}
 
-      {selectedIds.size > 0 && (
-        <Card className="mb-3 border-2 border-admin/20 bg-admin-light/30 p-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-admin text-[10px] font-bold text-white">
-                {selectedIds.size}
-              </span>
-              <div>
-                <p className="text-xs font-bold text-ink">
-                  household{selectedIds.size === 1 ? '' : 's'} selected
-                </p>
-                <p className="text-[10px] text-faint">
-                  They will be verified if needed, then get the same item with a separate QR each.
-                </p>
-              </div>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              <button
-                type="button"
-                onClick={toggleAllShown}
-                className="rounded-lg border border-line bg-white px-2.5 py-1.5 text-[11px] font-bold text-ink hover:border-admin"
-              >
-                {selectableIds.length > 0 && selectableIds.every((id) => selectedIds.has(id))
-                  ? 'Deselect shown'
-                  : `Select shown (${selectableIds.length})`}
-              </button>
-              <button
-                type="button"
-                onClick={() => setSelectedIds(new Set())}
-                className="rounded-lg border border-line bg-white px-2.5 py-1.5 text-[11px] font-bold text-muted hover:border-admin"
-              >
-                Clear
-              </button>
-              <button
-                type="button"
-                onClick={openBulkAssign}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-admin px-3 py-1.5 text-[11px] font-bold text-white hover:bg-admin-dark"
-              >
-                <Icon path={icons.gift} className="h-3.5 w-3.5" />
-                Verify &amp; assign to {selectedIds.size}
-              </button>
-            </div>
-          </div>
-        </Card>
-      )}
+      <p className="mb-3 text-[11px] text-faint">
+        For one household, use <span className="font-bold text-admin-dark">Verify &amp; assign aid</span> below.
+        To plan the same aid for many households, open <span className="font-bold text-admin-dark">Batch Management</span> from the Admin menu.
+      </p>
 
       {loading && <p className="text-xs text-faint">Loading…</p>}
       {!loading && filtered.length === 0 && (
@@ -923,21 +848,6 @@ export default function BeneficiaryRegistryTab() {
                 className="cursor-pointer p-3.5 transition hover:bg-line-soft/40 sm:p-4"
               >
                 <div className="flex items-start gap-3">
-                  <label
-                    className={`shrink-0 pt-1 ${h.profile_incomplete ? 'opacity-40' : 'cursor-pointer'}`}
-                    title={h.profile_incomplete ? 'Finish household registration before selecting' : 'Select for bulk assignment'}
-                    onClick={(e) => e.stopPropagation()}
-                    onKeyDown={(e) => e.stopPropagation()}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={selectedIds.has(h.id)}
-                      disabled={!!h.profile_incomplete}
-                      onChange={() => toggleSelected(h.id)}
-                      aria-label={`Select ${tidy(h.household_head) || 'household'} for bulk assignment`}
-                      className="h-4 w-4 accent-[#A32D2D]"
-                    />
-                  </label>
                   <Avatar name={tidy(h.household_head)} size="sm" />
                   <div className="min-w-0 flex-1">
                     <div className="text-sm font-bold leading-snug text-ink [overflow-wrap:anywhere]">
@@ -1135,16 +1045,6 @@ export default function BeneficiaryRegistryTab() {
         />
       )}
 
-      {bulkTarget && (
-        <BulkAssignModal
-          households={bulkTarget}
-          onClose={() => {
-            setBulkTarget(null)
-            setSelectedIds(new Set())
-          }}
-          onChanged={() => load()}
-        />
-      )}
     </>
   )
 }

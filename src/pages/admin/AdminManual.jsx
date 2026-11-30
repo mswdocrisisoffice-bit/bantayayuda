@@ -119,7 +119,7 @@ const SECTIONS = [
     summary: 'Check a household, verify it, assign its aid, or archive it.',
     steps: [
       'Use the filter chips: All, For verification, Verified, Eligible, Active 7 days, Inactive 30+ days, Recent aid, 4Ps, and Possible duplicates.',
-      'To give the same aid to several households, tick the checkbox on each card (or tap Select shown), then tap Verify & assign to N. Unverified households are verified automatically; enter one item, quantity per household, unit, and donation source. Each household gets its own QR.',
+      'This page is for one household at a time (including walk-ins). To give the same aid to several households, open Batch Management from the Admin menu — that is the only multi-household assignment tool.',
       'Each household shows an account activity badge (Active now, days, weeks, months, or years inactive) based on the beneficiary’s last login.',
       'Tap Verify & assign aid to review the household details. Tap Confirm & verify household once they check out.',
       'In step 2, choose the item, quantity, unit, and which confirmed donation it comes from. Tap Assign aid & create QR.',
@@ -131,7 +131,7 @@ const SECTIONS = [
     tips: [
       'Beneficiaries no longer choose items. They only fill in their household details once (name, barangay, home address, contact number, family members, and 4Ps status); staff decide what each household receives.',
       'The household fill-up form is always available in the beneficiary dashboard under Profile → Household details for the registry, and appears on Overview / My aid & QR whenever details are incomplete. Saving there updates the registry row, including family members and household size.',
-      'Bulk assignment uses the same quantity for every selected household. Check the total shown before saving — stock must cover quantity × households, but assigning aid never deducts inventory.',
+      'Multi-household assignment happens only in Batch Management. Its quantity is per household (total = quantity × households); assigning aid never deducts inventory.',
       'Newly assigned QRs appear in the beneficiary dashboard right away while it is open; no refresh is needed.',
       'Only verified households can be assigned aid. Use Remove verification in the modal to undo a mistaken check.',
       'Possible duplicates helps you spot the same family entered twice before you assign more aid.',
@@ -159,6 +159,7 @@ const SECTIONS = [
       'Batch totals are checked against the donation record and Inventory on hand before saving. Creating a batch never deducts stock — stock still changes only when a confirmed donation is recorded.',
       'A donation or household already in a Pending/Ongoing batch is hidden from new batches. Mark the old batch Completed before reusing them.',
       'Batches use the same aid records as the registry, so reports and aid history stay consistent.',
+      'There is no separate bulk button in the registry anymore — every multi-household assignment is a batch, keeping the plan, QRs and release progress in one place.',
     ],
     warn: 'Run 20261202_batch_management.sql in the Supabase SQL Editor once before using Batch Management.',
   },
