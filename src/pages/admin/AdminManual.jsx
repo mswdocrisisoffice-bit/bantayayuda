@@ -116,7 +116,7 @@ const SECTIONS = [
     id: 'beneficiaries',
     title: 'Individual aid',
     icon: 'beneficiaries',
-    summary: 'A separate item under Batch Management in the blue Admin menu, for one household at a time.',
+    summary: 'Hidden under Batch distribution in the blue Admin menu; open it to reveal this page for one household at a time.',
     steps: [
       'Use the filter chips: All, For verification, Verified, Eligible, Active 7 days, Inactive 30+ days, Recent aid, 4Ps, and Possible duplicates.',
       'This page is for one household at a time (including walk-ins). To give the same aid to several households, open Batch distribution under Batch Management in the blue Admin menu — that is the only multi-household assignment tool.',
@@ -145,7 +145,7 @@ const SECTIONS = [
     id: 'batches',
     title: 'Batch Management',
     icon: 'batch',
-    summary: 'A group in the blue Admin menu with two items: Batch distribution for events and Individual aid for one household.',
+    summary: 'Batch distribution plans events for many households; clicking it reveals the hidden Individual aid item for one household.',
     steps: [
       'Open Batch distribution under Batch Management in the blue Admin menu (or the Batch button on a phone) and tap New batch.',
       'Enter the batch name and number, distribution date, barangay, status and any notes.',
@@ -156,7 +156,7 @@ const SECTIONS = [
       'Scan each QR in Release aid to record the actual hand-over; the batch progress updates with the released count.',
     ],
     tips: [
-      'The blue Admin menu has a Batch Management group with two separate items: Batch distribution plans an event for many households, and Individual aid handles one household or a walk-in. Old links to the beneficiary registry still open Individual aid.',
+      'In the blue Admin menu, click Batch distribution to reveal the hidden Individual aid item. Batch distribution plans an event for many households; Individual aid handles one household or a walk-in. Old links to the beneficiary registry still open Individual aid.',
       'Batch totals are checked against the donation record and Inventory on hand before saving. Creating a batch never deducts stock — stock still changes only when a confirmed donation is recorded.',
       'A donation or household already in a Pending/Ongoing batch is hidden from new batches. Mark the old batch Completed before reusing them.',
       'Batches use the same aid records as the registry, so reports and aid history stay consistent.',

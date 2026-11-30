@@ -124,9 +124,10 @@ supabase/schema.sql              # full DB schema + RLS policies
   assign aid** for a single household or walk-in, choose the item, quantity, and
   donation source, and the QR appears in the household's **My aid & QR** tab
   right away. No e-signature step.
-- **Batch Management** (admin only) is a group in the blue Admin sidebar with
-  two items: **Batch distribution** for group events and **Individual aid** for
-  one household. Batch distribution is the only place to assign aid to multiple
+- **Batch Management** (admin only) lives in the blue Admin sidebar: **Batch
+  distribution** plans group events and, when clicked, reveals the hidden
+  **Individual aid** item for one household. Batch distribution is the only
+  place to assign aid to multiple
   households. It plans a distribution event with confirmed donations, a date and
   a barangay, then lists the registered beneficiary accounts in that barangay
   (with their barangay shown) and creates one QR per household per item.
