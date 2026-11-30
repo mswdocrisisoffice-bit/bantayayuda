@@ -209,8 +209,9 @@ const SECTIONS = [
     id: 'reports',
     title: 'Reports and comments',
     icon: 'reports',
-    summary: 'Print or export activity reports for a chosen period.',
+    summary: 'Print or export activity reports for a chosen period. Clicking Reports in the blue menu also reveals the hidden Report generator and Requisition (RIS) items.',
     steps: [
+      'Click Reports in the blue Admin menu to reveal its hidden branches: Report generator and Requisition (RIS).',
       'Pick a quick date range or set your own dates. Days with activity shows how busy each day was.',
       'Switch between Charts & insights, Stock status, Beneficiaries, Barangay summary, Donors & comments, and Donor registry.',
       'Tap Export CSV to download the tab you are looking at, or Print report for a paper copy.',
@@ -231,7 +232,7 @@ const SECTIONS = [
     icon: 'generator',
     summary: 'Prepare the editable accomplishment report for printing or PDF.',
     steps: [
-      'Open Report generator and fill in the editable template fields.',
+      'Click Reports in the blue Admin menu, then open the hidden Report generator item and fill in the editable template fields.',
       'Edit the accomplishment lists so they match the period you are reporting.',
       'Add photos to the photo slots and complete the signature blocks.',
       'Tap Print / Save as PDF when the report is ready.',
@@ -247,6 +248,7 @@ const SECTIONS = [
     icon: 'generator',
     summary: 'Create, issue, and track Requisition and Issue Slips.',
     steps: [
+      'Click Reports in the blue Admin menu, then open the hidden Requisition (RIS) item.',
       'Filter the list by Draft, Issued, or Cancelled.',
       'Tap New RIS, fill in the request, then choose Save & preview or Save & mark as issued.',
       'Use View / Print to produce a paper copy, or Edit to correct a draft.',

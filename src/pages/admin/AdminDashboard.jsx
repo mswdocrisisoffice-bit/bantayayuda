@@ -40,7 +40,7 @@ export const icons = {
 export const TABS = [
   { label: 'Overview', to: '/admin/dashboard', icon: 'overview' },
   { label: 'Donations', to: '/admin/donations', icon: 'donations' },
-  { label: 'Batch distribution', to: '/admin/batches', icon: 'batch', expandable: true },
+  { label: 'Batch distribution', to: '/admin/batches', icon: 'batch' },
   { label: 'Individual aid', to: '/admin/batches/individual', icon: 'beneficiaries' },
   { label: 'Release aid', to: '/admin/distribution', icon: 'distribution' },
   { label: 'Inventory', to: '/admin/inventory', icon: 'inventory' },
@@ -52,17 +52,26 @@ export const TABS = [
   { label: 'User manual', to: '/admin/manual', icon: 'manual' },
 ]
 
+/* Hidden sidebar children. Each parent reveals them when clicked. */
+const SUBMENU = {
+  '/admin/batches': [TABS[3]],
+  '/admin/reports': [TABS[7], TABS[8]],
+}
+
 export function AdminTabs({ collapsed, setCollapsed, mobileOpen, setMobileOpen }) {
   const { pathname } = useLocation()
   const navigate = useNavigate()
   /* On a phone the drawer always shows full labels, even if it was collapsed on desktop. */
   const showLabels = !collapsed || mobileOpen
 
-  /* Individual aid is a child of Batch distribution, so it stays hidden until
-     staff opens that item — just like the old New/Existing beneficiary menu. */
-  const [batchOpen, setBatchOpen] = useState(false)
+  /* Hidden children stay tucked under their parent until it is clicked —
+     just like the old New/Existing beneficiary menu. */
+  const [openMenus, setOpenMenus] = useState({})
   useEffect(() => {
-    if (pathname === '/admin/batches/individual') setBatchOpen(true)
+    const parent = Object.keys(SUBMENU).find((to) =>
+      SUBMENU[to].some((child) => child.to === pathname)
+    )
+    if (parent) setOpenMenus((prev) => ({ ...prev, [parent]: true }))
   }, [pathname])
 
   async function handleLogout() {
@@ -73,8 +82,8 @@ export function AdminTabs({ collapsed, setCollapsed, mobileOpen, setMobileOpen }
   const groups = [
     { title: null, items: [TABS[0]] },
     { title: 'Batch Management', items: [TABS[2]] },
-    { title: 'Operations', items: [TABS[4], TABS[5], TABS[8]] },
-    { title: 'Data & Reports', items: [TABS[1], TABS[6], TABS[7], TABS[9]] },
+    { title: 'Operations', items: [TABS[4], TABS[5]] },
+    { title: 'Data & Reports', items: [TABS[1], TABS[6], TABS[9]] },
     { title: 'Account', items: [TABS[10], TABS[11]] },
   ]
 
@@ -115,48 +124,55 @@ export function AdminTabs({ collapsed, setCollapsed, mobileOpen, setMobileOpen }
               )}
               <div className="space-y-0.5">
                 {g.items.map((t) => {
-                  const onBatchRoute =
-                    t.to === '/admin/batches' || t.to === '/admin/batches/individual'
-                  const active = t.expandable ? onBatchRoute : pathname === t.to
-                  const expanded = !!t.expandable && batchOpen
+                  const children = SUBMENU[t.to] || []
+                  const onChildRoute = children.some((c) => c.to === pathname)
+                  const active = pathname === t.to || onChildRoute
+                  const expanded = children.length > 0 && !!openMenus[t.to]
                   return (
                     <div key={t.to}>
                       <Link
                         to={t.to}
                         onClick={() => {
-                          if (t.expandable) setBatchOpen((v) => !v)
+                          if (children.length) {
+                            setOpenMenus((prev) => ({ ...prev, [t.to]: !prev[t.to] }))
+                          }
                           setMobileOpen(false)
                         }}
                         title={showLabels ? undefined : t.label}
-                        aria-expanded={t.expandable ? expanded : undefined}
+                        aria-expanded={children.length ? expanded : undefined}
                         className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2.5 text-xs font-bold transition-colors ${
                           active ? 'bg-admin text-white' : 'text-white/65 hover:bg-white/10 hover:text-white'
                         } ${showLabels ? '' : 'justify-center'}`}
                       >
                         <Icon path={icons[t.icon]} className="h-4 w-4 shrink-0" />
                         {showLabels && <span className="truncate">{t.label}</span>}
-                        {t.expandable && showLabels && (
+                        {children.length > 0 && showLabels && (
                           <Icon
                             path={expanded ? icons.chevronDown : icons.chevronRight}
                             className="ml-auto h-3.5 w-3.5 shrink-0 opacity-70"
                           />
                         )}
                       </Link>
-                      {t.expandable && expanded && (
-                        <Link
-                          to={TABS[3].to}
-                          onClick={() => setMobileOpen(false)}
-                          className={`mt-0.5 flex items-center gap-2 rounded-lg px-2.5 py-2 text-[11px] font-bold transition-colors ${
-                            showLabels ? 'ml-6' : 'justify-center'
-                          } ${
-                            pathname === TABS[3].to
-                              ? 'bg-white/15 text-white'
-                              : 'text-white/55 hover:bg-white/10 hover:text-white'
-                          }`}
-                        >
-                          <Icon path={icons[TABS[3].icon]} className="h-3.5 w-3.5 shrink-0" />
-                          {showLabels && <span className="truncate">{TABS[3].label}</span>}
-                        </Link>
+                      {children.length > 0 && expanded && (
+                        <div className="space-y-0.5">
+                          {children.map((child) => (
+                            <Link
+                              key={child.to}
+                              to={child.to}
+                              onClick={() => setMobileOpen(false)}
+                              className={`mt-0.5 flex items-center gap-2 rounded-lg px-2.5 py-2 text-[11px] font-bold transition-colors ${
+                                showLabels ? 'ml-6' : 'justify-center'
+                              } ${
+                                pathname === child.to
+                                  ? 'bg-white/15 text-white'
+                                  : 'text-white/55 hover:bg-white/10 hover:text-white'
+                              }`}
+                            >
+                              <Icon path={icons[child.icon]} className="h-3.5 w-3.5 shrink-0" />
+                              {showLabels && <span className="truncate">{child.label}</span>}
+                            </Link>
+                          ))}
+                        </div>
                       )}
                     </div>
                   )

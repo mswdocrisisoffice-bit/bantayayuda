@@ -138,6 +138,9 @@ supabase/schema.sql              # full DB schema + RLS policies
   → Completed. Active batches reject a donation or household that is already
   planned elsewhere, and quantities are checked against both the donation
   record and Inventory on hand.
+- **Reports** is also a branch in the blue Admin sidebar: clicking it reveals
+  the hidden **Report generator** and **Requisition (RIS)** items underneath.
+  Direct links to either child auto-open the Reports branch.
 - The beneficiary dashboard refreshes via Supabase realtime when aid is assigned
   or released.
 - Assigned aid is saved as `confirmed` (so donor reports keep working) with
