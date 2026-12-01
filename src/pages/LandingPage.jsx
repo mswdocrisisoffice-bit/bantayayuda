@@ -41,10 +41,10 @@ const CATEGORY_ICONS = {
 }
 
 const STEPS = [
-  { icon: 'edit', title: 'Donation recorded', text: 'DSWD/LGU staff log every donation received.' },
-  { icon: 'shield', title: 'Household verified', text: 'Staff check each household before assigning aid.' },
-  { icon: 'gift', title: 'Aid assigned', text: 'Staff choose the item and donation source; a QR appears in the household’s dashboard.' },
-  { icon: 'check', title: 'Released', text: 'Staff scan that QR to confirm the hand-over at the distribution table.' },
+  { icon: 'edit', title: 'Donation recorded', text: 'Staff log the donation.' },
+  { icon: 'shield', title: 'Household verified', text: 'Staff check the household.' },
+  { icon: 'gift', title: 'Aid assigned', text: 'Item and QR appear in the household dashboard.' },
+  { icon: 'check', title: 'Released', text: 'Staff scan the QR to release aid.' },
 ]
 
 const TRUST = [
@@ -186,11 +186,10 @@ export default function LandingPage() {
 
           <div className="max-w-2xl">
             <h1 className="text-3xl font-extrabold leading-tight sm:text-5xl">
-              Relief goods, tracked from donor to doorstep.
+              Track relief goods.
             </h1>
             <p className="mt-3 max-w-xl text-sm text-white/75 sm:mt-4 sm:text-base">
-              See where every donation goes. A transparent record of relief across all 22 barangays of Manolo Fortich,
-              built for donors, beneficiaries, and DSWD/LGU staff.
+              See where donations go.
             </p>
 
             <div className="mt-6 flex flex-col gap-3 sm:mt-7 sm:flex-row sm:flex-wrap">
@@ -239,7 +238,6 @@ export default function LandingPage() {
       {/* How it works */}
       <div className="mx-auto max-w-5xl px-4 pt-10 sm:pt-14">
         <h2 className="mb-1 text-xl font-bold text-ink">How a donation reaches a family</h2>
-        <p className="mb-5 text-sm text-faint">Four steps, each one recorded and visible.</p>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
           {STEPS.map((s, i) => (
@@ -258,7 +256,6 @@ export default function LandingPage() {
       {/* Recent donations feed + community map */}
       <div className="mx-auto max-w-5xl px-4 py-10 sm:py-14">
         <h2 className="mb-1 text-xl font-bold text-ink">Happening now</h2>
-        <p className="mb-5 text-sm text-faint">Public donations and where aid has reached so far.</p>
 
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-5">
           <Card className="overflow-hidden p-0 lg:col-span-3">
@@ -282,14 +279,12 @@ export default function LandingPage() {
             <div className="p-3 sm:p-4">
               <p className="mb-3 flex items-start gap-1.5 rounded-lg bg-line-soft/50 px-3 py-2 text-[11px] leading-relaxed text-faint">
                 <Icon path={icons.shield} className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                Only confirmed public donations are listed. The newest entries show first; tap See all for the rest.
-                Entries the MSWDO corrects or archives are removed from this feed automatically.
+                Confirmed public donations only. Tap See all for more.
               </p>
               {loading && <p className="p-4 text-xs text-faint">Loading…</p>}
               {!loading && feed.length === 0 && (
                 <div className="rounded-lg border border-dashed border-line-soft py-10 text-center">
-                  <p className="text-sm text-faint">No public donations recorded yet.</p>
-                  <p className="mt-1 text-xs text-faint">Entries appear here once an admin records and confirms them.</p>
+                  <p className="text-sm text-faint">No public donations yet.</p>
                 </div>
               )}
 
@@ -360,7 +355,6 @@ export default function LandingPage() {
                 </span>
                 <h3 className="text-sm font-bold text-ink">Coverage map</h3>
               </div>
-              <p className="mt-1 pl-10 text-xs text-faint">Manolo Fortich, Bukidnon — 22 barangays.</p>
             </div>
             <div className="p-3 sm:p-4">
               <BarangayMap height="300px" />
@@ -379,8 +373,7 @@ export default function LandingPage() {
                 <span className="text-base font-bold text-white">BantayAyuda</span>
               </div>
               <p className="mt-3 text-xs leading-relaxed text-white/60">
-                A transparent relief goods and distribution tracking system for Manolo Fortich, Bukidnon —
-                connecting donors, beneficiaries, and DSWD/LGU staff.
+                Relief tracking for Manolo Fortich.
               </p>
             </div>
 
@@ -408,7 +401,7 @@ export default function LandingPage() {
           </div>
         </div>
         <div className="border-t border-white/10 px-4 py-4 text-center text-[11px] text-white/50">
-          BantayAyuda · Relief goods and distribution tracking for Manolo Fortich, Bukidnon
+          BantayAyuda · Manolo Fortich
         </div>
       </footer>
     </div>
