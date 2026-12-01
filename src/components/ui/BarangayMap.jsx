@@ -236,7 +236,7 @@ export default function BarangayMap({ height = '320px', privacy = 'initial' }) {
     // so the map can never paint on top of the PIN lock screen. z-35 lifts popups above the
     // phone's bottom nav (z-30) while staying below the PIN buttons (z-40) and overlays.
     <div className="relative z-[35] isolate">
-      <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] font-semibold text-muted">
+      <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[10px] font-semibold text-muted sm:text-[11px]">
         <label className="flex items-center gap-1.5">
           <input type="checkbox" checked={showDonors} onChange={(e) => setShowDonors(e.target.checked)} />
           <StatusDot color={DONOR_COLOR} shape="diamond" />
@@ -256,14 +256,14 @@ export default function BarangayMap({ height = '320px', privacy = 'initial' }) {
         )}
       </div>
 
-      <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-faint">
+      <div className="mb-2 hidden flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-faint sm:flex">
         <span className="flex items-center gap-1"><StatusDot color={STATUS_COLORS.none} /> No activity</span>
         <span className="flex items-center gap-1"><StatusDot color={STATUS_COLORS.hasDonations} /> Has donations</span>
         <span className="flex items-center gap-1"><StatusDot color={STATUS_COLORS.partial} /> Partially served</span>
         <span className="flex items-center gap-1"><StatusDot color={STATUS_COLORS.full} /> Fully served</span>
       </div>
 
-      <div style={{ height, width: '100%' }} className="relative overflow-hidden rounded-lg border border-line">
+      <div style={{ height, width: '100%' }} className="barangay-map-frame relative min-w-0 overflow-hidden rounded-lg border border-line">
         <MapContainer
           bounds={MANOLO_FORTICH_BOUNDS_ARRAY}
           boundsOptions={{ padding: [12, 12] }}
@@ -313,7 +313,7 @@ export default function BarangayMap({ height = '320px', privacy = 'initial' }) {
                 title={`Brgy. ${b.name}`}
               >
                 <Popup className="map-info-popup" autoPanPadding={[12, 12]} maxHeight={150}>
-                  <div style={{ fontSize: '12px', minWidth: '190px' }}>
+                  <div style={{ fontSize: '12px' }}>
                     <div style={{ fontWeight: 'bold', marginBottom: '4px' }}>Brgy. {b.name} — Recipients</div>
                     {loading && <div>Loading…</div>}
                     {!loading && (
@@ -362,7 +362,7 @@ export default function BarangayMap({ height = '320px', privacy = 'initial' }) {
                 title={`Donors — Brgy. ${b.name}`}
               >
                 <Popup className="map-info-popup" autoPanPadding={[12, 12]} maxHeight={150}>
-                  <div style={{ fontSize: '12px', minWidth: '210px' }}>
+                  <div style={{ fontSize: '12px' }}>
                     <div style={{ fontWeight: 'bold', marginBottom: '4px' }}>Brgy. {b.name} — Donors</div>
                     {loading && <div>Loading…</div>}
                     {!loading && (

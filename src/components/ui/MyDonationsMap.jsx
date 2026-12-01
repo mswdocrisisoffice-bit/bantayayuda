@@ -46,7 +46,7 @@ export default function MyDonationsMap({ donations, height = '320px' }) {
 
   if (grouped.length === 0) {
     return (
-      <div style={{ height }} className="flex items-center justify-center rounded-lg border border-dashed border-line-soft bg-cream text-center">
+      <div style={{ height }} className="barangay-map-frame flex min-w-0 items-center justify-center rounded-lg border border-dashed border-line-soft bg-cream text-center">
         <p className="max-w-xs px-4 text-sm text-faint">
           Once an admin records your donation with a barangay, it will show up here so you can see exactly where it went.
         </p>
@@ -56,7 +56,7 @@ export default function MyDonationsMap({ donations, height = '320px' }) {
 
   return (
     // z-[35] + isolate keep the popup above the phone nav but below the PIN overlays.
-    <div style={{ height, width: '100%' }} className="relative z-[35] isolate overflow-hidden rounded-lg border border-line">
+    <div style={{ height, width: '100%' }} className="barangay-map-frame relative z-[35] isolate min-w-0 overflow-hidden rounded-lg border border-line">
       <MapContainer
         bounds={MANOLO_FORTICH_BOUNDS_ARRAY}
         boundsOptions={{ padding: [12, 12] }}
@@ -77,7 +77,7 @@ export default function MyDonationsMap({ donations, height = '320px' }) {
         {grouped.map(({ pos, items }) => (
           <Marker key={pos.name} position={[pos.lat, pos.lng]} icon={makeIcon(DONATION_COLOR)} title={`Brgy. ${pos.name}`}>
             <Popup className="map-info-popup" autoPanPadding={[12, 12]} maxHeight={150}>
-              <div style={{ fontSize: '12px', minWidth: '190px' }}>
+              <div style={{ fontSize: '12px' }}>
                 <div style={{ fontWeight: 'bold', marginBottom: '4px' }}>Brgy. {pos.name}</div>
                 <div style={{ marginBottom: '4px', color: '#63625C' }}>
                   {items.length} of your donation{items.length > 1 ? 's' : ''} went here

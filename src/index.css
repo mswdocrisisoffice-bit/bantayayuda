@@ -106,6 +106,41 @@ canvas {
 .map-info-popup .leaflet-popup-content {
   margin: 10px 14px;
   line-height: 1.35;
+  min-width: 190px;
+  max-width: 260px;
+}
+
+/* The map frame must never push a phone page sideways, even when Leaflet
+   panels and popups are absolutely positioned inside it. */
+.barangay-map-frame {
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (max-width: 640px) {
+  .barangay-map-frame {
+    height: 240px !important;
+  }
+
+  .map-info-popup .leaflet-popup-content {
+    width: min(220px, calc(100vw - 72px)) !important;
+    min-width: 0 !important;
+    max-width: calc(100vw - 72px) !important;
+    margin: 10px 12px;
+    max-height: 190px;
+    overflow-y: auto;
+  }
+
+  .map-barangay-label {
+    font-size: 8px !important;
+    padding: 1px 3px !important;
+  }
+
+  .leaflet-control-attribution {
+    max-width: 60%;
+    font-size: 8px;
+    text-align: right;
+  }
 }
 
 /* The donor diamond shares its coordinate with the recipient dot. Only the
