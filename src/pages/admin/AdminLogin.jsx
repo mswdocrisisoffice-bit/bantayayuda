@@ -113,7 +113,7 @@ export default function AdminLogin() {
 
     setLoading(false)
     if (!data?.session) {
-      setNotice('Account created. Check your email and click the confirmation link — this page will continue automatically once it is confirmed.')
+      setNotice('Account created. Check your email to confirm.')
       stopWatching.current = watchEmailConfirmation({
         email,
         password,
@@ -129,7 +129,7 @@ export default function AdminLogin() {
     <AuthLayout
       role="admin"
       title={isRegister ? 'Register MSWDO account' : 'Administrator login'}
-      subtitle={isRegister ? 'Create a staff account with an access code' : 'DSWD / LGU staff access only'}
+      subtitle={isRegister ? 'Create a staff account' : 'MSWDO staff sign-in'}
     >
       <form onSubmit={handleSubmit} className="space-y-3">
         {isRegister && (
@@ -197,9 +197,7 @@ export default function AdminLogin() {
                 onChange={(e) => setAccessCode(e.target.value.toUpperCase())}
                 className={inputClass}
               />
-              <p className="mt-1 text-[11px] text-faint">
-                Ask the system administrator for the code. Never share it with non-staff.
-              </p>
+              <p className="mt-1 text-[11px] text-faint">Ask the system administrator for the code.</p>
             </div>
           </>
         )}
@@ -208,7 +206,7 @@ export default function AdminLogin() {
         {notice && <p className="rounded-lg bg-beneficiary-light px-3 py-2 text-xs font-semibold text-beneficiary-dark">{notice}</p>}
 
         <Button type="submit" variant="admin" disabled={loading}>
-          {loading ? 'Please wait…' : isRegister ? 'Create admin account' : 'Log in to workspace'}
+          {loading ? 'Please wait…' : isRegister ? 'Create account' : 'Log in'}
         </Button>
       </form>
 
@@ -226,11 +224,6 @@ export default function AdminLogin() {
         {isRegister ? 'Already have an account? Log in' : 'Need an MSWDO account? Register'}
       </button>
 
-      <p className="mt-4 rounded-lg bg-line-soft/60 px-3 py-2 text-[11px] leading-relaxed text-faint">
-        {isRegister
-          ? 'An access code is required so only authorized MSWDO staff can create an admin account.'
-          : 'Admin accounts are created by the MSWDO. If you need access, ask the system administrator for a code.'}
-      </p>
 
       <Link to="/" className="mt-3 block text-center text-xs text-faint sm:hidden">
         ← Back to home

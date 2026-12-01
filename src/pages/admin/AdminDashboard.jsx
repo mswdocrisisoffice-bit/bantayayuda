@@ -28,6 +28,7 @@ export const icons = {
   generator: <><path d="M6 2h9l5 5v15a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z" /><path d="M15 2v5h5" /><path d="M8 13h8" /><path d="M8 17h5" /></>,
   archive: <><rect x="2.5" y="4" width="19" height="4.5" rx="1" /><path d="M4 8.5V19a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V8.5" /><path d="M10 12.5h4" /></>,
   doc: <><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /><path d="M9 13h6" /><path d="M9 17h6" /></>,
+  record: <><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /><path d="M9 13h6" /><path d="M9 17h4" /></>,
   barangay: <><path d="M12 2 3 7v13h18V7z" /><path d="M9 21v-6h6v6" /></>,
   staff: <><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7" /></>,
   manual: <><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" /><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" /></>,
@@ -50,6 +51,7 @@ export const TABS = [
   { label: 'Archive', to: '/admin/archive', icon: 'archive' },
   { label: 'Staff profile', to: '/admin/staff-profile', icon: 'staff' },
   { label: 'User manual', to: '/admin/manual', icon: 'manual' },
+  { label: 'Distribution record', to: '/admin/distribution-record', icon: 'record' },
 ]
 
 /* Hidden sidebar children. Each parent reveals them when clicked. */
@@ -82,7 +84,7 @@ export function AdminTabs({ collapsed, setCollapsed, mobileOpen, setMobileOpen }
   const groups = [
     { title: null, items: [TABS[0]] },
     { title: 'Batch Management', items: [TABS[2]] },
-    { title: 'Operations', items: [TABS[4], TABS[5]] },
+    { title: 'Operations', items: [TABS[4], TABS[5], TABS[12]] },
     { title: 'Data & Reports', items: [TABS[1], TABS[6], TABS[9]] },
     { title: 'Account', items: [TABS[10], TABS[11]] },
   ]
@@ -453,7 +455,6 @@ export default function AdminDashboard() {
                 {greeting}<span className="hidden sm:inline"> · {dateLabel}</span>
               </div>
               <h1 className="text-lg font-bold leading-tight sm:text-xl">Administrator dashboard</h1>
-              <p className="mt-0.5 hidden text-xs text-white/75 sm:block">DSWD / LGU staff view · live overview of relief operations</p>
               <p className="mt-0.5 text-[11px] text-white/75 sm:hidden">{dateLabel}</p>
             </div>
           </div>
@@ -516,7 +517,7 @@ export default function AdminDashboard() {
 
               <div className="mt-2 flex items-center justify-between text-[10px] font-bold text-admin-dark sm:mt-3">
                 <span className="sm:hidden" style={{ color: s.accent }}>
-                  {loading ? '' : s.sub.replace(' of Manolo Fortich', '').replace(' given aid', ' aided').replace(' confirmed', ' ok')}
+                  {loading ? '' : s.sub.replace(' of Manolo Fortich', '').replace(' given aid', ' aided')}
                 </span>
                 <span className="hidden sm:inline">{s.map ? 'View map' : 'Open page'}</span>
                 <span aria-hidden="true">→</span>
@@ -534,7 +535,7 @@ export default function AdminDashboard() {
         })}
       </div>
       <div className="mx-auto mt-2 w-fit rounded-lg border border-line bg-white/85 px-3 py-1 text-center text-[11px] font-semibold text-muted sm:hidden">
-        Tap a card to open its page or the aid map.
+        Tap cards to open pages.
       </div>
 
       {/* ── Stock alerts: same ≤10 cutoff as the Inventory and Reports pages ── */}
@@ -565,7 +566,7 @@ export default function AdminDashboard() {
           </div>
         ) : stockAlerts.length === 0 && expiringItems.length === 0 ? (
           <div className="rounded-lg border border-donor-border bg-donor-light px-3 py-2.5 text-xs font-semibold text-donor-dark">
-            All items are stocked above {LOW_STOCK_THRESHOLD} units and none are expiring soon.
+            No low-stock or expiring items.
           </div>
         ) : (
           <>
@@ -573,7 +574,7 @@ export default function AdminDashboard() {
               <>
                 <div className="mb-3 grid grid-cols-2 gap-2 sm:max-w-sm">
                   <div className="rounded-lg border border-warn-border bg-warn-bg px-3 py-2">
-                    <div className="text-[11px] font-semibold text-warn-text">Low stock (≤ {LOW_STOCK_THRESHOLD})</div>
+                    <div className="text-[11px] font-semibold text-warn-text">Low stock ({LOW_STOCK_THRESHOLD} or fewer)</div>
                     <div className="mt-1 text-xl font-bold leading-none text-warn-text">{lowStockItems.length}</div>
                   </div>
                   <div className="rounded-lg border border-admin-border bg-admin-light px-3 py-2">
@@ -621,7 +622,7 @@ export default function AdminDashboard() {
             {expiringItems.length > 0 && (
               <div className="mt-3 border-t border-line-soft pt-3">
                 <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-warn-text">
-                  Expiring soon (≤ {EXPIRY_WARNING_DAYS} days)
+                  Expiring soon (within {EXPIRY_WARNING_DAYS} days)
                 </p>
                 <div className="flex flex-wrap gap-2">
                   {expiringItems.slice(0, 5).map((i) => {
@@ -662,7 +663,7 @@ export default function AdminDashboard() {
         </div>
         <BarangayMap key={mapKey} height="280px" privacy="full" />
         <div className="mt-3 rounded-lg border border-beneficiary-border bg-beneficiary-light/70 px-3 py-2 text-[11px] font-semibold text-beneficiary-dark">
-          Tap a pin to see registered households, donations, and aid assigned by staff. Old pending claims are not counted here.
+          Tap a pin for households, donations, and aid.
         </div>
       </Card>
     </>

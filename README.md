@@ -90,7 +90,8 @@ src/
 │   ├── LandingPage.jsx          # role selection + public donation feed
 │   ├── donor/                   # login, dashboard, distribution status
 │   ├── admin/                   # login, dashboard, donations/registry/release tabs
-│   │   └── VerifyAssignModal.jsx # verify household → assign item + donation → QR
+│   │   ├── VerifyAssignModal.jsx # verify household → assign item + donation → QR
+│   │   └── DistributionRecordTab.jsx # released aid record + per-item totals, CSV/print
 │   └── beneficiary/             # register, aid/QR panel, dashboard, aid history
 ├── components/
 │   ├── ui/                      # Button, Card, Badge, PasswordInput
@@ -154,6 +155,12 @@ supabase/schema.sql              # full DB schema + RLS policies
   Give this aid & confirm release, which sets `released_at`/`released_by`.
   A QR can only be released once. The code is the record's `serial_number`; the
   QR encodes `BANTAYAYUDA-CLAIM:<code>`.
+- **Distribution record** (admin sidebar → Operations, or the link on Release
+  aid) lists every QR that was actually handed over: item, quantity, household,
+  barangay, batch, release date/time, releasing staff, and code. Its
+  **What was distributed** panel totals the quantity per item and unit, and the
+  filtered record can be exported to CSV or printed. Assigned aid that has not
+  been released is not included.
 - A private donation can be enabled by an admin from **Reports → Donor registry
   tab → Private donor list**. The donor list and private donor list sit side by
   side. Enabled donors appear in the staff aid-assignment list with only the

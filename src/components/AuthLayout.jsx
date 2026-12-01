@@ -10,11 +10,9 @@ function Icon({ path, className = 'h-4 w-4', style }) {
 }
 
 const icons = {
-  check: <><circle cx="12" cy="12" r="9" /><path d="M8 12.5l3 3 5-6" /></>,
   donor: <path d="M12 21s-7-4.6-9.3-9A5.2 5.2 0 0 1 12 6.5 5.2 5.2 0 0 1 21.3 12C19 16.4 12 21 12 21z" />,
   admin: <><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z" /><path d="M9 12l2 2 4-4" /></>,
   beneficiary: <><path d="M3 11l9-8 9 8" /><path d="M5 10v10h14V10" /><path d="M9 20v-6h6v6" /></>,
-  lock: <><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></>,
   arrow: <path d="M5 12h14M13 6l6 6-6 6" />,
 }
 
@@ -27,9 +25,8 @@ const THEMES = {
     icon: 'bg-donor-light text-donor-dark',
     iconPath: icons.donor,
     role: 'Donor portal',
-    headline: 'Every donation has a destination.',
-    blurb: 'Follow your relief goods from the moment they are recorded to the family that receives them.',
-    points: ['Track each donation in real time', 'See the barangay and households helped', 'All 22 barangays of Manolo Fortich'],
+    headline: 'Track where your donation goes.',
+    blurb: 'See donation status and the households helped.',
   },
   admin: {
     panel: 'from-[#5c1515] via-[#2a0b0b] to-[#081a31]',
@@ -39,9 +36,8 @@ const THEMES = {
     icon: 'bg-admin-light text-admin-dark',
     iconPath: icons.admin,
     role: 'Administrator',
-    headline: 'One secure workspace for relief operations.',
-    blurb: 'Confirm donations, verify households, assign and release aid, and print official reports — all in one place.',
-    points: ['Duplicate-aid checks before release', 'Household registry and inventory', 'Official RIS and report printing'],
+    headline: 'MSWDO relief workspace.',
+    blurb: 'Manage donations, households, aid, and reports.',
   },
   beneficiary: {
     panel: 'from-[#0f3a6b] via-[#0b2545] to-[#081a31]',
@@ -51,9 +47,8 @@ const THEMES = {
     icon: 'bg-beneficiary-light text-beneficiary-dark',
     iconPath: icons.beneficiary,
     role: 'Beneficiary portal',
-    headline: "Your family's aid, in one place.",
-    blurb: 'See every relief item your household has received and keep your contact details up to date.',
-    points: ['View your assigned aid and QR codes', 'Show your QR to receive aid from staff', 'Update your contact information'],
+    headline: 'Track your aid here.',
+    blurb: 'See assigned items and your QR.',
   },
 }
 
@@ -97,23 +92,7 @@ export default function AuthLayout({ role = 'donor', title, subtitle, children }
                 {t.headline}
               </h1>
               <p className="mt-3 max-w-md text-sm leading-relaxed text-white/70">{t.blurb}</p>
-
-              <ul className="mt-6 hidden space-y-3 lg:block">
-                {t.points.map((p) => (
-                  <li key={p} className="flex items-center gap-2.5 text-xs font-semibold text-white/80">
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full" style={{ background: t.soft }}>
-                      <Icon path={icons.check} className="h-3.5 w-3.5" style={{ color: t.accent }} />
-                    </span>
-                    {p}
-                  </li>
-                ))}
-              </ul>
             </div>
-          </div>
-
-          <div className="relative mt-8 hidden items-center gap-2 text-[11px] text-white/50 lg:flex">
-            <Icon path={icons.lock} className="h-3.5 w-3.5" />
-            Secure access · Municipal Social Welfare and Development Office
           </div>
         </aside>
 
@@ -138,7 +117,7 @@ export default function AuthLayout({ role = 'donor', title, subtitle, children }
             </div>
 
             <p className="mt-4 text-center text-[11px] text-faint">
-              BantayAyuda · Relief goods and distribution tracking for Manolo Fortich
+              BantayAyuda · Manolo Fortich
             </p>
           </div>
         </main>

@@ -117,10 +117,21 @@ export default function VerifyAssignModal({ household, onClose, onChanged = () =
   const needsDonor = availableDonors.length > 0
   const giftQty = positiveWholeNumber(quantity)
   const overStock = selected && giftQty != null && giftQty > Number(selected.quantity_on_hand)
-  const canAssign = !!verified && !!selected && giftQty != null && !overStock && (!needsDonor || !!donationId) && !busy
+  const canAssign =
+    household.status !== 'deceased' &&
+    !!verified &&
+    !!selected &&
+    giftQty != null &&
+    !overStock &&
+    (!needsDonor || !!donationId) &&
+    !busy
 
   async function verify(value = true) {
     if (busy) return
+    if (household.status === 'deceased') {
+      setError('This household is marked deceased and cannot receive new aid. Restore it first in the registry.')
+      return
+    }
     if (!value && !window.confirm(`Remove verification from ${household.household_head || 'this household'}? They will not receive new aid until verified again.`)) return
     setBusy(true)
     setError('')

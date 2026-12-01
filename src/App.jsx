@@ -16,6 +16,7 @@ import DonationsTab from './pages/admin/DonationsTab.jsx'
 import BatchManagementTab from './pages/admin/BatchManagementTab.jsx'
 import BeneficiaryRegistryTab from './pages/admin/BeneficiaryRegistryTab.jsx'
 import ReviewDistributionsTab from './pages/admin/ReviewDistributionsTab.jsx'
+import DistributionRecordTab from './pages/admin/DistributionRecordTab.jsx'
 import InventoryTab from './pages/admin/InventoryTab.jsx'
 import ReportsTab from './pages/admin/ReportsTab.jsx'
 import RisTab from './pages/admin/RisTab.jsx'
@@ -77,6 +78,7 @@ export default function App() {
           <Route path="/admin/batches" element={<BatchManagementTab />} />
           <Route path="/admin/batches/individual" element={<BeneficiaryRegistryTab />} />
           <Route path="/admin/distribution" element={<ReviewDistributionsTab />} />
+          <Route path="/admin/distribution-record" element={<DistributionRecordTab />} />
           <Route path="/admin/inventory" element={<InventoryTab />} />
           <Route path="/admin/reports" element={<ReportsTab />} />
           <Route path="/admin/ris" element={<RisTab />} />

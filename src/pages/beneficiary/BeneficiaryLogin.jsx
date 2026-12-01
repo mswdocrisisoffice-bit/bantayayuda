@@ -41,7 +41,7 @@ export default function BeneficiaryLogin() {
     <AuthLayout
       role="beneficiary"
       title="Beneficiary login"
-      subtitle="Record your aid with a QR reference"
+      subtitle="Sign in to your account"
     >
       <form onSubmit={handleSubmit} className="space-y-3">
         <div>
@@ -72,7 +72,7 @@ export default function BeneficiaryLogin() {
         {error && <p className="rounded-lg bg-beneficiary-light px-3 py-2 text-xs font-semibold text-beneficiary-dark">{error}</p>}
 
         <Button type="submit" variant="beneficiary" disabled={loading}>
-          {loading ? 'Please wait…' : 'Log in to my account'}
+          {loading ? 'Please wait…' : 'Log in'}
         </Button>
       </form>
 

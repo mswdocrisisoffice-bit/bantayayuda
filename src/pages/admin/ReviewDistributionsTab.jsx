@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import Card from '../../components/ui/Card.jsx'
 import Badge from '../../components/ui/Badge.jsx'
 import PageBanner from '../../components/ui/PageBanner.jsx'
@@ -14,10 +15,43 @@ const inputClass =
 const MIGRATION = 'supabase/migrations/20261201_verified_assigned_aid.sql'
 
 const STATUS_FILTERS = [
-  { value: 'ready', label: 'Ready to release' },
-  { value: 'released', label: 'Released' },
+  { value: 'ready', label: 'Ready to release', hint: 'Assigned QR, not handed over yet' },
+  { value: 'released', label: 'Released', hint: 'QR scanned and aid already given' },
+  { value: 'all', label: 'All', hint: 'Both waiting and already released' },
+]
+
+const PERIOD_OPTIONS = [
+  { value: 'day', label: 'Day' },
+  { value: 'week', label: 'Weekly' },
+  { value: 'month', label: 'Monthly' },
   { value: 'all', label: 'All' },
 ]
+
+function isoDay(d) {
+  return [
+    d.getFullYear(),
+    String(d.getMonth() + 1).padStart(2, '0'),
+    String(d.getDate()).padStart(2, '0'),
+  ].join('-')
+}
+
+/* Date filter uses the hand-over date for released aid, otherwise the date
+   the aid was assigned, so a short period never hides the records at hand. */
+function periodDates(kind) {
+  const now = new Date()
+  if (kind === 'day') return { from: isoDay(now), to: isoDay(now) }
+  if (kind === 'week') {
+    const start = new Date(now)
+    start.setDate(start.getDate() - 6)
+    return { from: isoDay(start), to: isoDay(now) }
+  }
+  if (kind === 'month') return { from: isoDay(new Date(now.getFullYear(), now.getMonth(), 1)), to: isoDay(now) }
+  return { from: '', to: '' }
+}
+
+function recordDay(row) {
+  return String(row.released_at || row.created_at || '').slice(0, 10)
+}
 
 function Icon({ path, className = 'h-4 w-4' }) {
   return (
@@ -44,7 +78,7 @@ function fmtDate(iso) {
 
 function migrationError(message) {
   return /release_distribution|function|column/i.test(String(message || ''))
-    ? `One-time database setup needed. Run ${MIGRATION} in the Supabase SQL Editor, then try again.`
+    ? `Database setup is missing. Run ${MIGRATION} in the Supabase SQL Editor, then try again.`
     : message || 'Could not release this aid. Check your connection and try again.'
 }
 
@@ -60,6 +94,7 @@ export default function ReviewDistributionsTab() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [statusFilter, setStatusFilter] = useState('ready')
+  const [period, setPeriod] = useState('all')
   const [search, setSearch] = useState('')
   const [scanned, setScanned] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -120,14 +155,33 @@ export default function ReviewDistributionsTab() {
     }
 
     setScanned(row || null)
-    setNotice(
-      row
-        ? row.released_at
-          ? `Code ${parsed} was already released on ${fmtDate(row.released_at)}.`
-          : `Code ${parsed} found. Check the aid below, then confirm release.`
-        : `No aid record found for ${parsed}.`
-    )
-  }, [rows])
+    let message = row
+      ? row.released_at
+        ? `Code ${parsed} was already released on ${fmtDate(row.released_at)}.`
+        : `Code ${parsed} found. Check the aid below, then confirm release.`
+      : `No aid record found for ${parsed}.`
+
+    // A scanned code outside the chosen status/period must not look "missing":
+    // open it under All so the record stays visible in the list below too.
+    let shownInAll = false
+    if (row && statusFilter !== 'all') {
+      const belongsHere = row.released_at ? statusFilter === 'released' : statusFilter === 'ready'
+      if (!belongsHere) {
+        setStatusFilter('all')
+        shownInAll = true
+      }
+    }
+    if (row && period !== 'all') {
+      const range = periodDates(period)
+      const day = recordDay(row)
+      if ((range.from && day < range.from) || (range.to && day > range.to)) {
+        setPeriod('all')
+        shownInAll = true
+      }
+    }
+    if (shownInAll) message += ' Shown under All.'
+    setNotice(message)
+  }, [rows, statusFilter, period])
 
   const counts = useMemo(() => ({
     ready: rows.filter((r) => !r.released_at).length,
@@ -137,15 +191,21 @@ export default function ReviewDistributionsTab() {
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
+    const range = periodDates(period)
     return rows.filter((row) => {
       if (statusFilter === 'ready' && row.released_at) return false
       if (statusFilter === 'released' && !row.released_at) return false
+      if (range.from || range.to) {
+        const day = recordDay(row)
+        if (range.from && day < range.from) return false
+        if (range.to && day > range.to) return false
+      }
       if (!q) return true
       const typed = parseClaimCode(q) || q
       return [row.serial_number, row.household_head, row.barangay, row.item]
         .some((value) => String(value || '').toLowerCase().includes(typed.toLowerCase()))
     })
-  }, [rows, search, statusFilter])
+  }, [rows, search, statusFilter, period])
 
   async function release() {
     if (!scanned || busy) return
@@ -180,20 +240,28 @@ export default function ReviewDistributionsTab() {
     <>
       <PageBanner
         title="Release aid"
-        description="Scan the QR shown in the beneficiary dashboard to see the assigned item, then confirm the hand-over. Items are assigned in Individual aid (under Batch Management)."
+        description="Scan the QR in the beneficiary’s dashboard to see the assigned item, then confirm the hand-over. Assign items in Individual aid (under Batch Management)."
         icon={<Icon path={icons.qr} className="h-6 w-6" />}
         className="mb-4"
-      />
+      >
+        <Link
+          to="/admin/distribution-record"
+          className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 px-3 py-2.5 text-xs font-bold text-white transition hover:bg-white/25"
+        >
+          Distribution record →
+        </Link>
+      </PageBanner>
 
       <div className="mb-4 grid grid-cols-3 gap-2 sm:gap-3">
         {[
-          { label: 'Ready to release', value: counts.ready, tone: 'text-warn-text' },
-          { label: 'Released', value: counts.released, tone: 'text-donor-dark' },
-          { label: 'Assigned total', value: counts.total, tone: 'text-admin-dark' },
+          { label: 'Ready to release', value: counts.ready, tone: 'text-warn-text', sub: 'Assigned · not yet given' },
+          { label: 'Released', value: counts.released, tone: 'text-donor-dark', sub: 'Already handed over' },
+          { label: 'Assigned total', value: counts.total, tone: 'text-admin-dark', sub: 'Waiting + released' },
         ].map((c) => (
           <Card key={c.label} className="p-3 sm:p-4">
             <div className="text-[10px] font-semibold uppercase tracking-wide text-faint">{c.label}</div>
             <div className={`mt-1 text-xl font-extrabold sm:text-2xl ${c.tone}`}>{loading ? '…' : c.value}</div>
+            <div className="mt-1 hidden text-[10px] text-faint sm:block">{c.sub}</div>
           </Card>
         ))}
       </div>
@@ -206,11 +274,17 @@ export default function ReviewDistributionsTab() {
             <input
               value={search}
               onChange={(e) => { setSearch(e.target.value); setNotice('') }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  lookup(search)
+                }
+              }}
               placeholder="Scan or type the QR code, household name, or item"
               className={inputClass}
             />
             <p className="mt-1 text-[11px] text-faint">
-              Scanning is the hand-over confirmation. Typing the code works too if the camera is unavailable.
+              Scan the QR — or type its code and press Enter — to load the record. You can also tap a record in the list below.
             </p>
           </div>
           <div className="pb-0.5">
@@ -294,16 +368,42 @@ export default function ReviewDistributionsTab() {
           {STATUS_FILTERS.map((f) => (
             <button
               key={f.value}
-              onClick={() => { setStatusFilter(f.value); setScanned(null) }}
+              type="button"
+              title={f.hint}
+              onClick={() => { setStatusFilter(f.value); setScanned(null); setNotice('') }}
               className={`rounded-full px-3 py-1.5 text-[11px] font-bold transition ${
                 statusFilter === f.value
                   ? 'bg-admin text-white'
                   : 'bg-line-soft text-muted hover:bg-line'
               }`}
             >
-              {f.label}
+              {f.label} · {f.value === 'ready' ? counts.ready : f.value === 'released' ? counts.released : counts.total}
             </button>
           ))}
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          <span className="mr-1 text-[11px] font-bold text-muted">Period:</span>
+          {PERIOD_OPTIONS.map((p) => (
+            <button
+              key={p.value}
+              type="button"
+              onClick={() => { setPeriod(p.value); setScanned(null); setNotice('') }}
+              className={`rounded-full px-3 py-1.5 text-[11px] font-bold transition ${
+                period === p.value
+                  ? 'border border-admin bg-admin-light text-admin-dark'
+                  : 'border border-line-soft bg-white text-muted hover:border-admin hover:text-admin-dark'
+              }`}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+        <div className="mt-2 rounded-lg border border-line-soft bg-line-soft/40 px-3 py-2 text-[11px] leading-relaxed text-muted">
+          <span className="font-bold text-ink">
+            Showing: {STATUS_FILTERS.find((f) => f.value === statusFilter)?.label} · {PERIOD_OPTIONS.find((p) => p.value === period)?.label}.
+          </span>{' '}
+          {STATUS_FILTERS.find((f) => f.value === statusFilter)?.hint}. Short periods use the hand-over date for
+          released aid and the assignment date for aid still waiting. Tap any record below to check its details.
         </div>
 
         {/* All assigned aid, so staff can also release by tapping a row */}
@@ -317,10 +417,14 @@ export default function ReviewDistributionsTab() {
               <Icon path={icons.inbox} className="h-5 w-5" />
             </span>
             <p className="text-sm font-bold text-ink">No aid here</p>
-            <p className="max-w-sm text-xs text-faint">
-              {statusFilter === 'ready'
-                ? 'Aid assigned in Individual aid will appear here until its QR is scanned at release.'
-                : 'Try another status or search term.'}
+            <p className="max-w-md text-xs text-faint">
+              {period !== 'all'
+                ? 'No records in this period. Tap All under Period to see the full list.'
+                : statusFilter === 'ready'
+                  ? 'No QR is waiting to be released. Tap Released to see completed hand-overs, or All to see both.'
+                  : statusFilter === 'released'
+                    ? 'No aid has been handed over yet. Tap Ready to release to see the assigned QRs.'
+                    : 'No assigned aid found. Assign items in Individual aid (under Batch Management) or plan a batch.'}
             </p>
           </div>
         ) : (

@@ -159,55 +159,55 @@ const BADGE_DEFS = [
 ]
 
 const GUIDE_STEPS = [
-  { icon: 'user', title: '1. Your account', text: 'Your donor account keeps every donation, receipt and delivery update in one place.' },
-  { icon: 'gift', title: '2. Donation recorded', text: 'MSWDO staff log the donation you gave — the item, quantity, category and barangay.' },
-  { icon: 'shield', title: '3. Verified & prepared', text: 'Staff check the items and prepare them for registered households in the barangay.' },
-  { icon: 'check', title: '4. Delivered & released', text: 'Staff verify the household, assign the item, and scan the QR to confirm the hand-over.' },
+  { icon: 'user', title: '1. Account', text: 'All your donations in one place.' },
+  { icon: 'gift', title: '2. Recorded', text: 'MSWDO logs the item and barangay.' },
+  { icon: 'shield', title: '3. Prepared', text: 'Staff check and prepare the items.' },
+  { icon: 'check', title: '4. Released', text: 'Staff verify the household and scan the QR.' },
 ]
 
 const GUIDE_FAQ = [
   {
     q: 'What is "Most needed right now"?',
-    a: 'These are the items the MSWDO has run out of, has 10 or fewer left, or that will expire within 30 days (the item and expiration date are shown). Giving one of them helps the office prepare aid for households fastest. Tell the MSWDO which item you would like to give so staff can record it under your account.',
+    a: 'Items with no stock, 10 or fewer left, or expiring within 30 days. Tell the MSWDO if you want to give one.',
   },
   {
-    q: 'Why is my donation not showing on my dashboard yet?',
-    a: 'Donations are entered by MSWDO staff. If you gave an item recently, give the office a little time to record it. If it still does not appear after a few days, visit your barangay office or the MSWDO and ask them to link the donation to your account.',
+    q: 'Why is my donation not showing yet?',
+    a: 'Staff record donations. Ask the MSWDO or barangay office to link it to your account if it is missing.',
   },
   {
     q: 'Can I edit or delete a donation?',
-    a: 'No. Donation entries are official records and can only be corrected by staff. Contact the MSWDO if something is wrong with the item, quantity or barangay on your record.',
+    a: 'No. Ask the MSWDO to correct official records.',
   },
   {
-    q: 'Why do I only see the recipient\'s first name?',
-    a: 'Your dashboard shows how your donation was used using only the household head\'s first name. Full names, contact details and exact household identities stay private to MSWDO staff.',
+    q: 'Why do I only see the first name?',
+    a: 'Full household details are private to MSWDO staff.',
   },
   {
     q: 'What does "Partially distributed" mean?',
-    a: 'It means part of the donation has already reached households, but there is still some quantity left to distribute. "Distributed" means the whole donation has been given out.',
+    a: 'Part has been given out. "Distributed" means all of it.',
   },
   {
-    q: 'How are the barangay counts computed?',
-    a: 'Each donation is logged under the barangay where it will be used. The map and your statistics count the different barangays that appear on your donations.',
+    q: 'How are barangay counts computed?',
+    a: 'Counts come from the barangay on each donation.',
   },
   {
     q: 'How do I change my name, photo or password?',
-    a: 'Open Settings. You can update your profile photo, full name, username and password there. Your email address is tied to your login and is shown for reference.',
+    a: 'Open Settings to update your profile and password.',
   },
 ]
 
 const FAQ_HELP = [
   {
     q: 'Who do I contact if my donation is missing?',
-    a: 'Visit the MSWDO office in Manolo Fortich or ask your barangay office to check the donation record. Bring any receipt or photo you have of the handover.',
+    a: 'Ask the MSWDO or your barangay office. Bring your receipt if you have one.',
   },
   {
     q: 'Is my personal information public?',
-    a: 'No. Your account details are only visible to you and authorised MSWDO staff. Public pages show donation totals, not your private information.',
+    a: 'No. Public pages show totals only.',
   },
   {
     q: 'Can I download a copy of my donations?',
-    a: 'Yes. Go to Settings → Data & privacy and choose "Download my record". It saves a CSV file you can open in Excel or Google Sheets.',
+    a: 'Open Settings → Data & privacy → Download my record.',
   },
 ]
 
@@ -797,7 +797,7 @@ export default function DonorDashboard() {
                     <h1 className="truncate text-lg font-bold capitalize leading-tight sm:text-xl">{displayName}</h1>
                     <p className="mt-0.5 hidden truncate text-xs text-white/75 sm:block">{email}</p>
                     <p className="mt-0.5 text-[11px] text-white/75">
-                      {memberSince ? `Donor since ${fmtDate(memberSince)}` : 'Thank you for helping families in Manolo Fortich'}
+                      {memberSince ? `Donor since ${fmtDate(memberSince)}` : 'Thanks for helping.'}
                     </p>
                   </div>
                 </div>
@@ -864,7 +864,7 @@ export default function DonorDashboard() {
                   <div>
                     <h2 className="text-sm font-bold text-ink">Most needed right now</h2>
                     <p className="mt-0.5 max-w-md text-[11px] text-faint">
-                      Items with no stock or {LOW_STOCK_THRESHOLD} or fewer on hand, plus stock expiring within {EXPIRY_WARNING_DAYS} days. Let the MSWDO know if you'd like to give one of these.
+                      Low stock or expiring soon.
                     </p>
                   </div>
                 </div>
@@ -967,8 +967,7 @@ export default function DonorDashboard() {
                 <div>
                   <p className="text-sm font-bold text-ink">No donations on your record yet</p>
                   <p className="mt-1 max-w-md text-xs text-faint">
-                    Once the MSWDO staff records a donation under your account, it will appear here — together with
-                    where it went and how many families it reached.
+                    Donations recorded by MSWDO staff will appear here.
                   </p>
                 </div>
                 <button
@@ -1000,8 +999,7 @@ export default function DonorDashboard() {
                           : 'Your first delivery is on the way'}
                       </h2>
                       <p className="mt-1 max-w-md text-xs text-white/70">
-                        {stats.completion}% of your donations have been fully delivered. Every gift is tracked from
-                        the MSWDO storage room to the family's door.
+                        {stats.completion}% fully delivered.
                       </p>
                     </div>
                     <button
@@ -1136,9 +1134,6 @@ export default function DonorDashboard() {
                         )
                       })}
                     </div>
-                    <p className="mt-3 border-t border-line-soft pt-3 text-[11px] text-faint">
-                      Every bar is a month of giving. Keep the streak going — even one small donation counts.
-                    </p>
                   </Card>
 
                   <Card className="p-4 sm:p-6">
@@ -1335,8 +1330,8 @@ export default function DonorDashboard() {
               <h2 className="text-sm font-bold text-ink">Your coverage</h2>
               <p className="mb-3 text-xs text-faint">
                 {stats.barangayCount > 0
-                  ? `You have helped ${stats.barangayCount} of 22 barangays. The map below shows aid progress across the whole municipality.`
-                  : 'Your barangays will appear here after your first donation is recorded.'}
+                  ? `You have helped ${stats.barangayCount} of 22 barangays.`
+                  : 'Your barangays appear here after your first donation.'}
               </p>
               <div className="flex flex-wrap gap-2">
                 {stats.byBarangay.length === 0 && (
@@ -1567,10 +1562,6 @@ export default function DonorDashboard() {
                 <div className="relative">
                   <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#c8e29a]">Quick guide</p>
                   <h2 className="mt-1 text-xl font-extrabold sm:text-2xl">How your donation makes a difference</h2>
-                  <p className="mt-1 max-w-xl text-xs text-white/70">
-                    From the moment the MSWDO records your gift to the moment a family signs for it, here is what
-                    happens — and where you can follow along.
-                  </p>
                 </div>
               </div>
               <div className="grid gap-4 p-4 sm:grid-cols-2 sm:p-6 lg:grid-cols-4">
@@ -1589,12 +1580,11 @@ export default function DonorDashboard() {
             <div className="grid gap-5 lg:grid-cols-2">
               <Card className="p-4 sm:p-6">
                 <h2 className="text-sm font-bold text-ink">Understanding your status</h2>
-                <p className="mb-4 text-xs text-faint">What the labels on each donation mean</p>
                 <div className="space-y-3">
                   {[
-                    { status: 'none', text: 'Your donation is recorded and waiting to be given to a registered household.' },
-                    { status: 'partial', text: 'Part of your donation has reached families, and the rest is still being distributed.' },
-                    { status: 'full', text: 'The whole donation has been given out. Every item is accounted for.' },
+                    { status: 'none', text: 'Waiting for distribution.' },
+                    { status: 'partial', text: 'Part has been distributed.' },
+                    { status: 'full', text: 'All items delivered.' },
                   ].map((row) => (
                     <div key={row.status} className="rounded-xl border border-line-soft p-3">
                       <DistPill info={{ status: row.status }} />
@@ -1605,14 +1595,13 @@ export default function DonorDashboard() {
               </Card>
 
               <Card className="p-4 sm:p-6">
-                <h2 className="text-sm font-bold text-ink">Make the most of your dashboard</h2>
-                <p className="mb-4 text-xs text-faint">A quick tour of the sidebar menu</p>
+                <h2 className="mb-4 text-sm font-bold text-ink">Menu</h2>
                 <div className="space-y-3">
                   {[
-                    { icon: 'grid', title: 'Overview', text: 'Your impact, recent donations, monthly activity and achievements.' },
-                    { icon: 'map', title: 'Map', text: 'See the barangays you have helped and the aid progress across the municipality.' },
-                    { icon: 'clock', title: 'History', text: 'Search and filter every donation, including who received it.' },
-                    { icon: 'settings', title: 'Settings', text: 'Update your photo and name, change your password, and download your record.' },
+                    { icon: 'grid', title: 'Overview', text: 'Your impact and recent donations.' },
+                    { icon: 'map', title: 'Map', text: 'Barangays you helped.' },
+                    { icon: 'clock', title: 'History', text: 'All donation records.' },
+                    { icon: 'settings', title: 'Settings', text: 'Profile and password.' },
                   ].map((item) => (
                     <div key={item.title} className="flex items-start gap-3">
                       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-black/5 text-muted">
@@ -1629,20 +1618,13 @@ export default function DonorDashboard() {
             </div>
 
             <Card className="p-4 sm:p-6">
-              <div className="mb-3 flex items-center gap-2">
+              <div className="flex items-center gap-2">
                 <span className="flex h-8 w-8 items-center justify-center rounded-lg" style={{ background: GREEN_SOFT, color: GREEN_DARK }}>
                   <Icon path={icons.award} className="h-4 w-4" />
                 </span>
-                <div>
-                  <h2 className="text-sm font-bold text-ink">A little extra motivation</h2>
-                  <p className="text-xs text-faint">Badges are just for fun — your real impact is the families you reach.</p>
-                </div>
+                <h2 className="text-sm font-bold text-ink">Achievements</h2>
               </div>
-              <p className="text-xs leading-relaxed text-muted">
-                The achievements on your overview unlock as you record more donations, reach more barangays, and
-                fully deliver aid to households. There is nothing to claim or pay for — they are simply a record of
-                your generosity.
-              </p>
+              <p className="mt-3 text-xs text-muted">Badges unlock as you give more.</p>
             </Card>
 
             <Card className="p-4 sm:p-6">
@@ -1653,7 +1635,7 @@ export default function DonorDashboard() {
 
             <Card className="p-4 sm:p-6">
               <h2 className="mb-1 text-sm font-bold text-ink">Still need help?</h2>
-              <p className="mb-3 text-xs text-faint">The MSWDO and your barangay office can check donation records with you.</p>
+              <p className="mb-3 text-xs text-faint">Ask the MSWDO or your barangay office.</p>
               <Faq items={FAQ_HELP} accent={GREEN} />
             </Card>
           </div>
@@ -1780,7 +1762,7 @@ export default function DonorDashboard() {
                 {/* Data & privacy */}
                 <Card className="p-4 sm:p-6">
                   <h2 className="mb-1 text-sm font-bold text-ink">Data &amp; privacy</h2>
-                  <p className="mb-4 text-xs text-faint">Keep a copy of your record, or review how your data is handled.</p>
+                  <p className="mb-4 text-xs text-faint">Download your record.</p>
                   <div className="space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line-soft p-3">
                       <div className="flex items-start gap-3">
@@ -1789,7 +1771,7 @@ export default function DonorDashboard() {
                         </span>
                         <div>
                           <div className="text-xs font-bold text-ink">Download my record</div>
-                          <div className="text-[11px] text-faint">Every donation as a CSV file you can open in Excel.</div>
+                          <div className="text-[11px] text-faint">Download donations as CSV.</div>
                         </div>
                       </div>
                       <button
@@ -1809,8 +1791,7 @@ export default function DonorDashboard() {
                       <div>
                         <div className="text-xs font-bold text-ink">Your privacy is protected</div>
                         <div className="text-[11px] leading-relaxed text-faint">
-                          You only see the first name of each household head who received your donation. Full
-                          identities stay private to authorised MSWDO staff.
+                          Recipient names are shown as first names only.
                         </div>
                       </div>
                     </div>

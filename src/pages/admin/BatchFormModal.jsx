@@ -28,14 +28,14 @@ const displayName = (h) =>
 function loadErrorMessage(message) {
   const text = String(message || '')
   if (/batches|batch_|batch_id|verification_status|permission denied|is_admin/i.test(text)) {
-    return `One-time database setup needed. Run 20261201_verified_assigned_aid.sql and ${MIGRATION} in the Supabase SQL Editor, then try again. (${text})`
+    return `Database setup is missing. Run 20261201_verified_assigned_aid.sql and ${MIGRATION} in the Supabase SQL Editor, then try again. (${text})`
   }
   return `Could not load donations or households: ${text}`
 }
 
 function migrationError(message) {
   return /relation .*batches|relation .*batch_|column .*batch_id|function is_admin|verify_household|permission denied/i.test(String(message || ''))
-    ? `One-time database setup needed. Run ${MIGRATION} in the Supabase SQL Editor, then try again.`
+    ? `Database setup is missing. Run ${MIGRATION} in the Supabase SQL Editor, then try again.`
     : message || 'Could not save the batch. Check your connection and try again.'
 }
 
@@ -100,8 +100,9 @@ export default function BatchFormModal({ onClose, onCreated }) {
           .order('created_at', { ascending: false }),
         supabase
           .from('beneficiaries')
-          .select('id, household_head, last_name, first_name, middle_name, barangay, household_size, contact_number, permanent_address, address, phone, family_members, is_4ps_beneficiary, verification_status')
+          .select('id, household_head, last_name, first_name, middle_name, barangay, household_size, contact_number, permanent_address, address, phone, family_members, is_4ps_beneficiary, verification_status, status')
           .neq('status', 'archived')
+          .neq('status', 'deceased')
           .order('household_head'),
         supabase.from('inventory').select('item, quantity_on_hand, unit'),
         supabase.from('batches').select('id, status').neq('status', 'completed'),
@@ -547,7 +548,7 @@ export default function BatchFormModal({ onClose, onCreated }) {
                             <div className="flex overflow-hidden rounded border border-line">
                               <button type="button" onClick={() => switchMode(d.id, false)}
                                 className={`px-2 py-1 text-[10px] font-bold ${!splitMode ? 'bg-admin text-white' : 'bg-white text-muted hover:bg-line-soft'}`}>
-                                Per household
+                                Qty / household
                               </button>
                               <button type="button" onClick={() => switchMode(d.id, true)}
                                 className={`border-l border-line px-2 py-1 text-[10px] font-bold ${splitMode ? 'bg-admin text-white' : 'bg-white text-muted hover:bg-line-soft'}`}>
@@ -570,13 +571,13 @@ export default function BatchFormModal({ onClose, onCreated }) {
                         <p className={`mt-1 text-[10px] font-semibold ${over ? 'text-warn-text' : 'text-faint'}`}>
                           {splitMode
                             ? problem?.entered == null
-                              ? 'Type the total amount below, then select the households to split it across.'
+                              ? 'Type the total in this box, then select the households to share it.'
                               : householdCount === 0
-                                ? 'Select households below to split this amount.'
+                                ? 'Select households to share this amount.'
                                 : problem.perHousehold == null
-                                ? `Split total is smaller than ${householdCount} household${householdCount === 1 ? '' : 's'}.`
-                                : `${problem.perHousehold} ${d.unit || ''} each × ${householdCount} household${householdCount === 1 ? '' : 's'} = ${problem.total} ${d.unit || ''} assigned${problem.remainder ? ` · ${problem.remainder} ${d.unit || ''} left over` : ''}`
-                            : `${problem.total} ${d.unit || ''} total for ${householdCount} household${householdCount === 1 ? '' : 's'}`}
+                                ? `Enter at least ${householdCount} so each household gets 1.`
+                                : `${problem.perHousehold} ${d.unit || ''} for each of ${householdCount} household${householdCount === 1 ? '' : 's'} = ${problem.total} ${d.unit || ''}${problem.remainder ? ` · ${problem.remainder} ${d.unit || ''} left over` : ''}`
+                            : `Total to assign: ${problem.total} ${d.unit || ''} for ${householdCount} household${householdCount === 1 ? '' : 's'}`}
                           {over ? ' — exceeds donation quantity or stock' : ''}
                         </p>
                       )}
@@ -592,7 +593,7 @@ export default function BatchFormModal({ onClose, onCreated }) {
               <div>
                 <p className="text-xs font-bold text-ink">Select eligible households ({selectedHouseholds.size})</p>
                 <p className="text-[11px] text-faint">
-                  Registered beneficiary accounts in the chosen barangay, with their barangay shown. Unverified accounts are verified automatically. An existing unreleased QR is reused (no duplicate), and only accounts in another active batch are disabled.
+                  All registered accounts in the chosen barangay are listed, including accounts not yet verified. Selecting an unverified account verifies it when the batch is created. An unreleased QR is reused instead of creating a duplicate. Accounts already in another Pending or Ongoing batch cannot be selected.
                 </p>
               </div>
               <button type="button" onClick={toggleAllShown} disabled={selectableShown.length === 0}
@@ -624,7 +625,7 @@ export default function BatchFormModal({ onClose, onCreated }) {
                   No registered households{householdBarangay ? ` in Brgy. ${householdBarangay}` : ''}.
                 </p>
                 <p className="mt-1 text-[10px] text-faint">
-                  Beneficiaries appear here after they register and choose their barangay. If accounts already exist, check that 20261201_verified_assigned_aid.sql was run in Supabase.
+                  Accounts appear here after beneficiaries register and choose a barangay. If they registered but are missing, run 20261201_verified_assigned_aid.sql in Supabase.
                 </p>
               </div>
             ) : (
@@ -654,7 +655,7 @@ export default function BatchFormModal({ onClose, onCreated }) {
                       }`}>
                         {unavailable ? h.unavailableReason
                           : h.existingQrs.length ? `QR ready (${h.existingQrs.length})`
-                            : verified ? 'Verified' : 'For verification'}
+                            : verified ? 'Verified' : 'Pending verification'}
                       </span>
                     </label>
                   )
@@ -664,13 +665,13 @@ export default function BatchFormModal({ onClose, onCreated }) {
             <p className="mt-2 text-[10px] text-faint">
               Showing {filteredHouseholds.length} of {households.length} registered household{households.length === 1 ? '' : 's'}
               {householdBarangay ? ` in Brgy. ${householdBarangay}` : ''}.
-              {unverifiedShown.length > 0 && ` ${unverifiedShown.length} will be verified when the batch is created.`}
+              {unverifiedShown.length > 0 && ` ${unverifiedShown.length} not-yet-verified account${unverifiedShown.length === 1 ? '' : 's'} will be verified when the batch is created.`}
             </p>
           </section>
 
           <div className="rounded-xl border-2 border-beneficiary-border bg-beneficiary-light/50 px-3 py-2 text-xs font-semibold text-beneficiary-dark">
-            Up to {qrCount} QR{qrCount === 1 ? '' : 's'} — {pickedDonations.length} item{pickedDonations.length === 1 ? '' : 's'} × {householdCount} household{householdCount === 1 ? '' : 's'}.
-            An existing unreleased QR for the same item is reused instead of creating a duplicate. They appear in each household’s My aid &amp; QR tab; staff scan them in Release aid.
+            Up to {qrCount} QR{qrCount === 1 ? '' : 's'}: {pickedDonations.length} item{pickedDonations.length === 1 ? '' : 's'} × {householdCount} household{householdCount === 1 ? '' : 's'}.
+            A household’s existing unreleased QR for the same item is reused, so no duplicate is made. The QR appears in My aid &amp; QR; staff scan it in Release aid.
           </div>
 
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

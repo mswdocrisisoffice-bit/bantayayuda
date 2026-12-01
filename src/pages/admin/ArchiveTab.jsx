@@ -40,7 +40,7 @@ const TYPES = {
   },
   household: {
     label: 'Household', table: 'beneficiaries', accent: '#0e7490', icon: 'users',
-    restore: { status: 'active', archived_at: null },
+    restore: { status: 'active', archived_at: null, deceased_at: null, status_note: null },
     hint: 'Hidden from the active Individual aid registry.',
   },
   comment: {
@@ -208,11 +208,20 @@ export default function ArchiveTab() {
       stockResult = null
     }
 
-    const { data: updatedRows, error: err } = await supabase
+    let updateRes = await supabase
       .from(t.table)
       .update(t.restore)
       .eq('id', item.id)
       .select('id')
+    if (updateRes.error && /deceased_at|status_note/i.test(updateRes.error.message || '')) {
+      // Older databases without the status-history columns can still be restored.
+      updateRes = await supabase
+        .from(t.table)
+        .update({ status: 'active', archived_at: null })
+        .eq('id', item.id)
+        .select('id')
+    }
+    const { data: updatedRows, error: err } = updateRes
 
     setBusyKey(null)
 

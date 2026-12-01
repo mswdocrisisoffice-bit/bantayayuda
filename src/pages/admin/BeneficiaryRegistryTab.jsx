@@ -111,21 +111,36 @@ function EditHouseholdRow({ household, onCancel, onSaved }) {
     const householdHead = [form.lastName, form.firstName, form.middleName]
       .filter(Boolean)
       .join(', ')
-    const { error } = await supabase
+    const barangayChanged = tidy(form.barangay) !== tidy(household.barangay || '')
+    const base = {
+      household_head: householdHead,
+      last_name: form.lastName,
+      first_name: form.firstName,
+      middle_name: form.middleName,
+      barangay: form.barangay,
+      permanent_address: form.permanentAddress,
+      household_size: Number(form.householdSize) || 0,
+      contact_number: form.contactNumber,
+      is_4ps_beneficiary: form.is4Ps,
+      family_members: familyMembers.filter((m) => m.name.trim() !== ''),
+    }
+    let { error } = await supabase
       .from('beneficiaries')
       .update({
-        household_head: householdHead,
-        last_name: form.lastName,
-        first_name: form.firstName,
-        middle_name: form.middleName,
-        barangay: form.barangay,
-        permanent_address: form.permanentAddress,
-        household_size: Number(form.householdSize) || 0,
-        contact_number: form.contactNumber,
-        is_4ps_beneficiary: form.is4Ps,
-        family_members: familyMembers.filter((m) => m.name.trim() !== ''),
+        ...base,
+        // A transfer keeps the old barangay so staff can see where the family came from.
+        ...(barangayChanged
+          ? {
+              previous_barangay: household.barangay || null,
+              barangay_changed_at: new Date().toISOString(),
+            }
+          : {}),
       })
       .eq('id', household.id)
+    if (error && /previous_barangay|barangay_changed_at/i.test(error.message || '')) {
+      // Still save the new barangay if the transfer-history migration is not applied.
+      ;({ error } = await supabase.from('beneficiaries').update(base).eq('id', household.id))
+    }
     setSaving(false)
     if (!error) onSaved()
   }
@@ -152,12 +167,17 @@ function EditHouseholdRow({ household, onCancel, onSaved }) {
           placeholder="Middle name"
           className="rounded-lg border border-line bg-white px-3 py-2 text-xs outline-none focus:border-admin"
         />
-        <input
-          value={form.barangay}
-          onChange={(e) => update('barangay', e.target.value)}
-          placeholder="Barangay"
-          className="rounded-lg border border-line bg-white px-3 py-2 text-xs outline-none focus:border-admin"
-        />
+        <div>
+          <input
+            value={form.barangay}
+            onChange={(e) => update('barangay', e.target.value)}
+            placeholder="Barangay"
+            className="w-full rounded-lg border border-line bg-white px-3 py-2 text-xs outline-none focus:border-admin"
+          />
+          <p className="mt-1 text-[10px] text-faint">
+            Changing this keeps the old barangay as a transfer note.
+          </p>
+        </div>
         <input
           value={form.permanentAddress}
           onChange={(e) => update('permanentAddress', e.target.value)}
@@ -438,7 +458,7 @@ function ArchiveHouseholdModal({ household, onClose, onArchived }) {
                   </span>
                   <span className="mt-0.5 block text-[11px] leading-relaxed text-faint">
                     Stock goes back up by the quantity recorded for each selected distribution.
-                    Items with no matching inventory record are skipped and kept on record.
+                    Items with no matching inventory record stay in the record, but stock is not changed.
                   </span>
                 </span>
               </label>
@@ -532,15 +552,16 @@ function ArchiveHouseholdModal({ household, onClose, onArchived }) {
 
 const FILTER_CHIPS = [
   { key: 'all', label: 'All' },
-  { key: 'unverified', label: 'For verification' },
+  { key: 'unverified', label: 'Pending verification' },
   { key: 'verified', label: 'Verified' },
   { key: 'pending', label: 'Pending profile' },
+  { key: 'deceased', label: 'Deceased' },
   { key: 'eligible', label: 'Eligible' },
-  { key: 'active', label: 'Active 7 days' },
-  { key: 'inactive', label: 'Inactive 30+ days' },
-  { key: 'recent', label: 'Recent aid' },
+  { key: 'active', label: 'Logged in within 7 days' },
+  { key: 'inactive', label: 'No login for 30+ days' },
+  { key: 'recent', label: 'Aid in last 30 days' },
   { key: '4ps', label: '4Ps' },
-  { key: 'dupes', label: 'Possible duplicates' },
+  { key: 'dupes', label: 'Possible duplicate registrations' },
 ]
 
 export default function BeneficiaryRegistryTab({ embedded = false }) {
@@ -637,6 +658,54 @@ export default function BeneficiaryRegistryTab({ embedded = false }) {
     load()
   }
 
+  async function markDeceased(h) {
+    setNotice('')
+    setError('')
+    const name = tidy(h.household_head) || 'this household'
+    if (
+      !window.confirm(
+        `Mark ${name} as deceased?\n\nThe record stays in the registry and reports with a Deceased badge, but it will no longer appear in aid assignment lists.`
+      )
+    ) {
+      return
+    }
+    const note = window.prompt('Optional note (who reported it, date, etc.):', h.status_note || '') || ''
+    let { error } = await supabase
+      .from('beneficiaries')
+      .update({
+        status: 'deceased',
+        deceased_at: new Date().toISOString(),
+        status_note: note,
+      })
+      .eq('id', h.id)
+    if (error && /deceased_at|status_note/i.test(error.message || '')) {
+      // The status badge still works before the migration is applied.
+      ;({ error } = await supabase.from('beneficiaries').update({ status: 'deceased' }).eq('id', h.id))
+    }
+    if (error) setError(`Could not mark as deceased: ${error.message}`)
+    else {
+      setNotice(`${name} is marked deceased. The record remains visible in Reports.`)
+      load()
+    }
+  }
+
+  async function restoreActive(h) {
+    setNotice('')
+    setError('')
+    let { error } = await supabase
+      .from('beneficiaries')
+      .update({ status: 'active', deceased_at: null, status_note: null })
+      .eq('id', h.id)
+    if (error && /deceased_at|status_note/i.test(error.message || '')) {
+      ;({ error } = await supabase.from('beneficiaries').update({ status: 'active' }).eq('id', h.id))
+    }
+    if (error) setError(`Could not restore this household: ${error.message}`)
+    else {
+      setNotice('Household restored to active. It can receive aid again.')
+      load()
+    }
+  }
+
   /* Households that share the same name are flagged: usually the same family registered twice */
   const dupCountByName = useMemo(() => {
     const map = {}
@@ -661,7 +730,8 @@ export default function BeneficiaryRegistryTab({ embedded = false }) {
       unverified: households.filter((h) => (h.verification_status || 'unverified') !== 'verified').length,
       verified: households.filter((h) => h.verification_status === 'verified').length,
       pending: households.filter((h) => h.profile_incomplete).length,
-      eligible: households.filter((h) => !h.last_aid_within_30_days).length,
+      deceased: households.filter((h) => h.status === 'deceased').length,
+      eligible: households.filter((h) => h.status !== 'deceased' && !h.last_aid_within_30_days).length,
       active: households.filter((h) => daysSinceLogin(h) <= 7).length,
       inactive: households.filter((h) => daysSinceLogin(h) >= 30).length,
       recent: households.filter((h) => h.last_aid_within_30_days).length,
@@ -678,7 +748,8 @@ export default function BeneficiaryRegistryTab({ embedded = false }) {
         if (filter === 'unverified') return (h.verification_status || 'unverified') !== 'verified'
         if (filter === 'verified') return h.verification_status === 'verified'
         if (filter === 'pending') return !!h.profile_incomplete
-        if (filter === 'eligible') return !h.last_aid_within_30_days
+        if (filter === 'deceased') return h.status === 'deceased'
+        if (filter === 'eligible') return h.status !== 'deceased' && !h.last_aid_within_30_days
         if (filter === 'active') return daysSinceLogin(h) <= 7
         if (filter === 'inactive') return daysSinceLogin(h) >= 30
         if (filter === 'recent') return !!h.last_aid_within_30_days
@@ -698,8 +769,8 @@ export default function BeneficiaryRegistryTab({ embedded = false }) {
   const summary = [
     { label: 'Total households', value: counts.all, accent: '#0e7490', icon: 'users' },
     { label: 'Eligible for aid', value: counts.eligible, accent: '#2f855a', icon: 'check' },
-    { label: 'Active accounts (7d)', value: counts.active, accent: '#2f855a', icon: 'check' },
-    { label: 'Inactive 30+ days', value: counts.inactive, accent: '#A32D2D', icon: 'clock' },
+    { label: 'Logged in within 7 days', value: counts.active, accent: '#2f855a', icon: 'check' },
+    { label: 'No login for 30+ days', value: counts.inactive, accent: '#A32D2D', icon: 'clock' },
   ]
 
   return (
@@ -708,7 +779,7 @@ export default function BeneficiaryRegistryTab({ embedded = false }) {
       {!embedded && (
         <PageBanner
           title="Individual aid"
-          description="Verify one household, assign its aid and QR, and spot duplicate aid."
+          description="Verify one household, assign its aid and QR, and spot possible duplicate registrations."
           icon={<Icon path={icons.users} className="h-6 w-6 sm:h-7 sm:w-7" />}
           className="mb-3"
         />
@@ -809,6 +880,7 @@ export default function BeneficiaryRegistryTab({ embedded = false }) {
         {filtered.map((h) => {
           const open = expandedId === h.id
           const editing = editingId === h.id
+          const deceased = h.status === 'deceased'
           const recent = !!h.last_aid_within_30_days
           const dupe = isDupe(h)
           const members = h.family_members || []
@@ -838,7 +910,7 @@ export default function BeneficiaryRegistryTab({ embedded = false }) {
               className={`overflow-hidden rounded-card bg-white shadow-[0_2px_6px_rgba(0,0,0,0.08)] ${
                 open ? 'md:col-span-2' : ''
               }`}
-              style={{ borderLeft: `5px solid ${recent ? '#E8A33D' : '#4A7A2E'}` }}
+              style={{ borderLeft: `5px solid ${deceased ? '#6B7280' : recent ? '#E8A33D' : '#4A7A2E'}` }}
             >
               <div
                 role="button"
@@ -870,13 +942,35 @@ export default function BeneficiaryRegistryTab({ embedded = false }) {
                         </span>
                       )}
                     </div>
+                    {(h.previous_barangay || h.deceased_at) && (
+                      <div className="mt-1 text-[10px] text-faint">
+                        {h.previous_barangay && (
+                          <>
+                            Moved from Brgy. {tidy(h.previous_barangay)}
+                            {h.barangay_changed_at
+                              ? ` · ${new Date(h.barangay_changed_at).toLocaleDateString()}`
+                              : ''}
+                          </>
+                        )}
+                        {h.previous_barangay && h.deceased_at ? ' · ' : ''}
+                        {h.deceased_at && (
+                          <>
+                            Marked deceased {new Date(h.deceased_at).toLocaleDateString()}
+                          </>
+                        )}
+                      </div>
+                    )}
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
                       <span
                         className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
-                          recent ? 'bg-warn-bg text-warn-text' : 'bg-beneficiary-light text-beneficiary-dark'
+                          deceased
+                            ? 'bg-admin text-white'
+                            : recent
+                              ? 'bg-warn-bg text-warn-text'
+                              : 'bg-beneficiary-light text-beneficiary-dark'
                         }`}
                       >
-                        {recent ? 'Recent aid · review' : 'Eligible'}
+                        {deceased ? 'Deceased' : recent ? 'Aid in last 30 days' : 'Eligible'}
                       </span>
                       <span
                         className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${ACTIVITY_TONES[act.tone]}`}
@@ -894,7 +988,7 @@ export default function BeneficiaryRegistryTab({ embedded = false }) {
                         </span>
                       ) : (
                         <span className="rounded-full bg-line-soft px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-muted">
-                          For verification
+                          Pending verification
                         </span>
                       )}
                       {h.is_4ps_beneficiary && (
@@ -944,6 +1038,25 @@ export default function BeneficiaryRegistryTab({ embedded = false }) {
                     </div>
                   </div>
 
+                  {(h.previous_barangay || h.status_note) && (
+                    <div className="mt-3 rounded-lg bg-line-soft/60 px-3 py-2 text-[11px] text-muted">
+                      {h.previous_barangay && (
+                        <div>
+                          <span className="font-bold text-ink">Transferred:</span> Brgy.{' '}
+                          {tidy(h.previous_barangay)} → Brgy. {tidy(h.barangay) || '—'}
+                          {h.barangay_changed_at
+                            ? ` · ${new Date(h.barangay_changed_at).toLocaleDateString()}`
+                            : ''}
+                        </div>
+                      )}
+                      {h.status_note && (
+                        <div className="mt-0.5">
+                          <span className="font-bold text-ink">Note:</span> {h.status_note}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   {dupe && (
                     <div className="mt-3 rounded-lg bg-admin-light px-3 py-2 text-[11px] text-admin-dark">
                       Another household has the same name ({(dupCountByName[normName(h.household_head)] || 1) - 1} more).
@@ -985,17 +1098,27 @@ export default function BeneficiaryRegistryTab({ embedded = false }) {
                     </p>
                   ) : (
                     <div className="mt-4 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-                      <button
-                        onClick={() => {
-                          setNotice('')
-                          setError('')
-                          setAssignTarget(h)
-                        }}
-                        className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-donor px-3.5 py-2 text-[11px] font-bold text-white shadow-sm hover:bg-donor-dark"
-                      >
-                        <Icon path={icons.gift} className="h-3.5 w-3.5" />
-                        {h.verification_status === 'verified' ? 'Assign aid' : 'Verify & assign aid'}
-                      </button>
+                      {deceased ? (
+                        <button
+                          onClick={() => restoreActive(h)}
+                          className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-beneficiary px-3.5 py-2 text-[11px] font-bold text-white shadow-sm hover:bg-beneficiary-dark"
+                        >
+                          <Icon path={icons.check} className="h-3.5 w-3.5" />
+                          Restore as active
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => {
+                            setNotice('')
+                            setError('')
+                            setAssignTarget(h)
+                          }}
+                          className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-donor px-3.5 py-2 text-[11px] font-bold text-white shadow-sm hover:bg-donor-dark"
+                        >
+                          <Icon path={icons.gift} className="h-3.5 w-3.5" />
+                          {h.verification_status === 'verified' ? 'Assign aid' : 'Verify & assign aid'}
+                        </button>
+                      )}
                       <button
                         onClick={() => setEditingId(h.id)}
                         className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-white px-3.5 py-2 text-[11px] font-bold text-ink shadow-sm hover:bg-line-soft"
@@ -1003,6 +1126,15 @@ export default function BeneficiaryRegistryTab({ embedded = false }) {
                         <Icon path={icons.edit} className="h-3.5 w-3.5" />
                         Edit
                       </button>
+                      {!deceased && (
+                        <button
+                          onClick={() => markDeceased(h)}
+                          className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-white px-3.5 py-2 text-[11px] font-bold text-admin shadow-sm hover:bg-admin-light"
+                        >
+                          <Icon path={icons.archive} className="h-3.5 w-3.5" />
+                          Mark deceased
+                        </button>
+                      )}
                       <button
                         onClick={() => {
                           setNotice('')
@@ -1023,12 +1155,12 @@ export default function BeneficiaryRegistryTab({ embedded = false }) {
       </div>
 
       <p className="mt-4 text-[11px] text-faint">
-        Tick several households to verify and assign the same item to all of them at once; each
-        household gets its own QR. You can also open one household and use Verify &amp; assign aid.
-        Only verified households can receive aid. The QR appears in the household's beneficiary
-        dashboard and staff scan it in Release aid to hand over the aid. "Recent aid · review"
-        flags households that received aid within the last 30 days, so you can avoid duplicate aid.
-        Archived households appear in the Archive tab and can be restored from there.
+        Select several households to verify and give the same item to each one; each household gets its own QR.
+        You can also open one household and use Verify &amp; assign aid. Only verified households can receive aid.
+        The QR appears in the household’s beneficiary dashboard; staff scan it in Release aid to record the hand-over.
+        “Aid in last 30 days” marks households that received aid recently, so you can avoid giving duplicates.
+        Changing a barangay keeps the old one as a transfer note. Deceased households stay visible with a badge but cannot receive new aid.
+        Archived households appear in Archive and can be restored there.
       </p>
 
       {archiveTarget && (

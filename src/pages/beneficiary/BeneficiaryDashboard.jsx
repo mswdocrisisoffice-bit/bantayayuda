@@ -57,40 +57,40 @@ function fmtDateTime(iso) {
 const AID_ACCENTS = ['#1d5fa8', '#2f855a', '#0e7490', '#b7791f']
 
 const HELP_STEPS = [
-  { icon: 'history', title: 'Check your aid history', text: 'Every item you received should appear in Aid history with the date it was confirmed.' },
-  { icon: 'phone', title: 'Report a missing item', text: 'If an item is not listed, tell your barangay office or the MSWDO so they can check the record.' },
-  { icon: 'user', title: 'Keep your details current', text: 'An updated mobile number and address helps staff reach you when aid is available.' },
-  { icon: 'lock', title: 'Protect your account', text: 'Use your own password and never share it with anyone.' },
-  { icon: 'qr', title: 'Show your aid QR', text: 'Once the MSWDO assigns your aid, show the QR in My aid & QR so staff can release it.' },
+  { icon: 'history', title: 'Check aid history', text: 'See received items and dates.' },
+  { icon: 'phone', title: 'Report missing aid', text: 'Ask your barangay office or MSWDO.' },
+  { icon: 'user', title: 'Keep details current', text: 'Update your contact details.' },
+  { icon: 'lock', title: 'Protect your account', text: 'Do not share your password.' },
+  { icon: 'qr', title: 'Show your QR', text: 'Show it when collecting aid.' },
 ]
 
 const HELP_FAQ = [
   {
-    q: 'A distribution is missing from my history. What should I do?',
-    a: 'Report it to your barangay office or the MSWDO. Tell them the item, the approximate date, and the name of the household head on the record. They can check whether the distribution was recorded under a different name or contact number.',
+    q: 'A distribution is missing. What should I do?',
+    a: 'Tell the MSWDO the item, date, and household head name.',
   },
   {
     q: 'Why do I get a QR code for my aid?',
-    a: 'The MSWDO assigns your item and generates the QR after checking your household. Show it at the distribution table; staff scan it to confirm what you receive and record the release.',
+    a: 'Staff generate it after verification. Show it when collecting aid.',
   },
   {
     q: 'Can I change my household head or barangay here?',
-    a: 'No. Those details are tied to your official aid record and can only be changed by authorised staff. Visit your barangay office or the MSWDO with the correct information.',
+    a: 'No. Ask the MSWDO or barangay office to correct official records.',
   },
   {
     q: 'What if I forget my password?',
-    a: 'Ask your barangay office or the MSWDO to help reset your account. Once you can log in again, open Profile → Password & security and choose a new password that only you know.',
+    a: 'Ask the MSWDO to reset it, then set a new password in Security.',
   },
   {
     q: 'Is my information safe?',
-    a: 'Yes. Your account is protected by a login password, and your household details are only visible to you and authorised MSWDO staff.',
+    a: 'Yes. Your details are visible only to you and MSWDO staff.',
   },
 ]
 
 const STATUS_GUIDE = [
-  { title: 'Ready to claim', tone: 'transit', text: 'Staff verified your household and assigned this item. Show your QR at the distribution table.' },
-  { title: 'Released', tone: 'confirmed', text: 'Staff scanned your QR and handed over the aid. The record stays in your history.' },
-  { title: 'Pending', tone: 'pending', text: 'An older entry is still being checked or completed by staff.' },
+  { title: 'Ready to claim', tone: 'transit', text: 'Show your QR to collect the item.' },
+  { title: 'Released', tone: 'confirmed', text: 'Staff scanned your QR and gave the aid.' },
+  { title: 'Pending', tone: 'pending', text: 'Older entry still being checked.' },
 ]
 
 const tabTitles = {
@@ -555,10 +555,7 @@ export default function BeneficiaryDashboard() {
                         <Icon path={icons.inbox} className="h-5 w-5" />
                       </span>
                       <p className="text-sm font-bold text-ink">No aid recorded yet</p>
-                      <p className="max-w-sm text-xs text-faint">
-                        Once the MSWDO verifies your household and assigns an item, it appears here.
-                        If you think something is missing, open Help &amp; guide below.
-                      </p>
+                      <p className="max-w-sm text-xs text-faint">Assigned aid will appear here.</p>
                     </div>
                   ) : (
                     <div className="space-y-2 p-3 sm:p-4">
@@ -695,9 +692,9 @@ export default function BeneficiaryDashboard() {
                   <p className="text-xs leading-relaxed text-faint">
                     {verified
                       ? totalAid > 0
-                        ? `${totalAid} aid record${totalAid === 1 ? '' : 's'} assigned by the MSWDO. Show your QR at the distribution table to receive them.`
-                        : 'Your household is confirmed for aid. The MSWDO will assign your item soon — you do not need to do anything else.'
-                      : 'Keep your household details up to date. Once MSWDO staff check and confirm your household, your assigned item and QR appear here automatically.'}
+                        ? `${totalAid} aid assigned. Show your QR at the distribution table.`
+                        : 'Verified. Your aid will appear here.'
+                      : 'Keep your details up to date. Your aid and QR appear after verification.'}
                   </p>
                   {memberSince && (
                     <div className="mt-3 border-t border-line-soft pt-3 text-xs text-faint">
@@ -958,8 +955,7 @@ export default function BeneficiaryDashboard() {
                   </div>
                 </div>
                 <p className="mt-3 text-xs leading-relaxed text-faint">
-                  This email is used to sign in. If it needs to change, ask your barangay office or the MSWDO for
-                  help — for your protection it cannot be edited here.
+                  Used to sign in. Ask the MSWDO to change it.
                 </p>
               </Card>
 
@@ -997,9 +993,6 @@ export default function BeneficiaryDashboard() {
                   <div className="relative">
                     <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#9cc3e8]">Help &amp; guide</p>
                     <h2 className="mt-1 text-xl font-extrabold">Using your beneficiary dashboard</h2>
-                    <p className="mt-1 max-w-xl text-xs text-white/70">
-                      Everything you need to check your aid, keep your details updated and protect your account.
-                    </p>
                   </div>
                 </div>
                 <div className="grid gap-4 p-4 sm:grid-cols-2 sm:p-6 lg:grid-cols-4">
@@ -1018,7 +1011,6 @@ export default function BeneficiaryDashboard() {
               <div className="grid gap-4 lg:grid-cols-2">
                 <Card className="p-4 sm:p-6">
                   <h2 className="text-sm font-bold text-ink">What the statuses mean</h2>
-                  <p className="mb-4 text-xs text-faint">The labels you may see on aid records</p>
                   <div className="space-y-3">
                     {STATUS_GUIDE.map((row) => (
                       <div key={row.title} className="rounded-xl border border-line-soft p-3">
@@ -1031,7 +1023,6 @@ export default function BeneficiaryDashboard() {
 
                 <Card className="p-4 sm:p-6">
                   <h2 className="text-sm font-bold text-ink">Where to get help</h2>
-                  <p className="mb-4 text-xs text-faint">You do not need to solve account or aid problems alone.</p>
                   <div className="space-y-3 text-xs text-muted">
                     <div className="flex items-start gap-3 rounded-xl border border-line-soft p-3">
                       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-beneficiary-light text-beneficiary-dark">
@@ -1039,7 +1030,7 @@ export default function BeneficiaryDashboard() {
                       </span>
                       <div>
                         <div className="font-bold text-ink">Your barangay office</div>
-                        <p className="mt-0.5 leading-relaxed">Ask about a missing distribution, your household record, or a password reset.</p>
+                        <p className="mt-0.5 leading-relaxed">Missing aid, records, or password help.</p>
                       </div>
                     </div>
                     <div className="flex items-start gap-3 rounded-xl border border-line-soft p-3">
@@ -1048,7 +1039,7 @@ export default function BeneficiaryDashboard() {
                       </span>
                       <div>
                         <div className="font-bold text-ink">MSWDO Manolo Fortich</div>
-                        <p className="mt-0.5 leading-relaxed">Visit the office for corrections to your official aid record or account concerns.</p>
+                        <p className="mt-0.5 leading-relaxed">Official record corrections and account concerns.</p>
                       </div>
                     </div>
                   </div>
@@ -1057,10 +1048,7 @@ export default function BeneficiaryDashboard() {
 
               <Card className="p-4 sm:p-6">
                 <h2 className="mb-1 text-sm font-bold text-ink">Message the MSWDO</h2>
-                <p className="mb-4 text-xs text-faint">
-                  Send a note about a missing distribution, a wrong record, or an account concern.
-                  Staff will see it in the admin dashboard and can reply here.
-                </p>
+                <p className="mb-4 text-xs text-faint">Send a note to MSWDO staff.</p>
 
                 {flags.length > 0 && (
                   <div className="mb-4 space-y-2">
@@ -1095,7 +1083,7 @@ export default function BeneficiaryDashboard() {
               <Card className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
                 <div>
                   <div className="text-sm font-bold text-ink">Ready to review your aid?</div>
-                  <div className="text-xs text-faint">Your full distribution history is one tap away.</div>
+                  <div className="text-xs text-faint">See your full history.</div>
                 </div>
                 <Link
                   to="/beneficiary/history"
@@ -1439,8 +1427,8 @@ function FinishRegistration({ userId, email, username, household, onDone }) {
       </h2>
       <p className="mb-4 text-xs text-faint">
         {existing
-          ? 'Check and update the details sent to the MSWDO: your name, where you live, and everyone in your household. Saving here updates your registry record.'
-          : `Your login (${email || 'your email'}) is ready, but your household details are still missing. Fill these in so the MSWDO can verify you and assign your aid here.`}
+          ? 'Check and update your household details.'
+          : 'Fill in your household details so MSWDO can verify you.'}
       </p>
       {error && (
         <p role="alert" className="mb-3 rounded-lg bg-warn-bg px-3 py-2 text-xs font-semibold text-warn-text">
@@ -1475,7 +1463,7 @@ function FinishRegistration({ userId, email, username, household, onDone }) {
               onChange={(e) => update('contactNumber', e.target.value)} className="input-base" />
           </Field>
           <div className="sm:col-span-2">
-            <Field label="Home address" hint="Purok / sitio / street — where aid can reach you.">
+            <Field label="Home address" hint="Purok / sitio / street">
               <textarea required rows={3} maxLength={200} value={form.address}
                 placeholder="Purok 3, Sitio Centro" onChange={(e) => update('address', e.target.value)}
                 className="input-base" />
@@ -1492,9 +1480,7 @@ function FinishRegistration({ userId, email, username, household, onDone }) {
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="text-xs font-bold text-ink">Family members ({familyMembers.length})</p>
-              <p className="text-[11px] text-faint">
-                List everyone in the household, including yourself as the head. This becomes the household size in the registry.
-              </p>
+              <p className="text-[11px] text-faint">Include yourself as the head.</p>
             </div>
             <button type="button" onClick={addMember}
               className="rounded-lg border border-line bg-white px-2.5 py-1 text-[11px] font-bold text-admin-dark hover:border-admin">

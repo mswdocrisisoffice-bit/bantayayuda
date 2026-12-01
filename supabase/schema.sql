@@ -44,6 +44,10 @@ create table beneficiaries (
   contact_number text,
   username text,
   status text not null default 'active',
+  previous_barangay text,
+  barangay_changed_at timestamptz,
+  deceased_at timestamptz,
+  status_note text,
   archived_at timestamptz,
   created_at timestamptz default now()
 );

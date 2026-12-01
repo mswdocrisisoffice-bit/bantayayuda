@@ -17,7 +17,7 @@ function Icon({ path, className = 'h-4 w-4' }) {
    stays hidden until Batch is opened in the blue sidebar (Menu on a phone). */
 const MOBILE_NAV = [
   { label: 'Overview', to: '/admin/dashboard', icon: 'overview' },
-  { label: 'Review', to: '/admin/distribution', icon: 'distribution' },
+  { label: 'Release', to: '/admin/distribution', icon: 'distribution' },
   { label: 'Batch', to: '/admin/batches', icon: 'batch' },
   { label: 'Reports', to: '/admin/reports', icon: 'reports' },
 ]

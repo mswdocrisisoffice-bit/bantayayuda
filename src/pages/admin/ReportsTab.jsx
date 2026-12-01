@@ -483,6 +483,16 @@ function BeneficiarySection({
                 No aid yet
               </span>
             )}
+            {group.profile_incomplete && (
+              <span className="rounded bg-donor-light px-2 py-1 text-[10px] font-bold text-donor-dark">
+                Pending profile
+              </span>
+            )}
+            {group.status === 'deceased' && (
+              <span className="rounded bg-admin px-2 py-1 text-[10px] font-bold text-white">
+                Deceased
+              </span>
+            )}
             <span className="flex items-center gap-1">
               {categories.map((cat) => (
                 <span
@@ -516,9 +526,43 @@ function BeneficiarySection({
         <div className="space-y-2 border-t border-line-soft bg-line-soft/30 p-4">
           {group.items.length === 0 ? (
             <div className="rounded-lg border border-line bg-white px-3 py-2.5 text-xs text-muted">
-              Registered household with no aid assigned yet. Give aid in{' '}
-              <span className="font-bold text-admin-dark">Batch Management → Individual aid</span>{' '}
-              or plan it in <span className="font-bold text-admin-dark">Batch distribution</span>.
+              {group.profile_incomplete ? (
+                <>
+                  Beneficiary account created, but the household profile is not complete yet. It is included here as a
+                  pending beneficiary; ask them to finish their profile or complete it from the registry.
+                </>
+              ) : (
+                <>
+                  Registered household with no aid assigned yet. Give aid in{' '}
+                  <span className="font-bold text-admin-dark">Batch Management → Individual aid</span>{' '}
+                  or plan it in <span className="font-bold text-admin-dark">Batch distribution</span>.
+                </>
+              )}
+              {group.email && <span className="mt-1 block text-[11px] text-faint">{group.email}</span>}
+              {(group.previous_barangay || group.deceased_at || group.status_note) && (
+                <span className="mt-1 block text-[11px] text-faint">
+                  {group.previous_barangay && (
+                    <>
+                      Moved from Brgy. {group.previous_barangay} → Brgy. {group.barangay || '—'}
+                      {group.barangay_changed_at
+                        ? ` · ${new Date(group.barangay_changed_at).toLocaleDateString()}`
+                        : ''}
+                    </>
+                  )}
+                  {group.deceased_at && (
+                    <>
+                      {group.previous_barangay ? ' · ' : ''}
+                      Marked deceased {new Date(group.deceased_at).toLocaleDateString()}
+                    </>
+                  )}
+                  {group.status_note && (
+                    <>
+                      {(group.previous_barangay || group.deceased_at) ? ' · ' : ''}
+                      {group.status_note}
+                    </>
+                  )}
+                </span>
+              )}
               {group.household_size > 0 && (
                 <span className="mt-1 block text-[11px] text-faint">
                   Household size: {group.household_size}
@@ -885,16 +929,22 @@ export default function ReportsTab() {
 
   async function loadAll() {
     setLoading(true)
-    const [donationsRes, distributionsRes, inventoryRes, donorsRes, beneficiariesRes, flagsRes] = await Promise.all([
+    const [donationsRes, distributionsRes, inventoryRes, donorsRes, beneficiariesRes, beneficiaryProfilesRes, flagsRes] = await Promise.all([
       supabase.from('donations').select('*').order('created_at', { ascending: false }),
       supabase.from('distributions').select('*').order('created_at', { ascending: false }),
       supabase.from('inventory').select('*').order('category', { ascending: true }).order('item', { ascending: true }),
       supabase.from('profiles').select('*').eq('role', 'donor'),
       supabase
         .from('beneficiaries')
-        .select('id, household_head, barangay, contact_number, household_size, verification_status, created_at')
+        .select('id, household_head, barangay, contact_number, household_size, verification_status, status, previous_barangay, barangay_changed_at, deceased_at, status_note, created_at')
         .neq('status', 'archived')
         .order('household_head'),
+      // Same as the Beneficiary registry: accounts created before the household
+      // form is finished still count as beneficiaries in the report.
+      supabase
+        .from('profiles')
+        .select('id, email, full_name, username, role, created_at')
+        .eq('role', 'beneficiary'),
       supabase
         .from('donation_flags')
         .select('*')
@@ -906,7 +956,35 @@ export default function ReportsTab() {
     setDistributions((distributionsRes.data || []).filter((d) => !d.archived_at))
     setInventory(inventoryRes.data || [])
     setDonors(donorsRes.data || [])
-    setBeneficiaries(beneficiariesRes.data || [])
+
+    let householdRows = beneficiariesRes.data || []
+    if (beneficiariesRes.error && /previous_barangay|barangay_changed_at|deceased_at|status_note/i.test(beneficiariesRes.error.message || '')) {
+      // Older databases that have not run the transfer/deceased migration yet
+      // still get the full report, just without the extra status notes.
+      const fallback = await supabase
+        .from('beneficiaries')
+        .select('id, household_head, barangay, contact_number, household_size, verification_status, created_at')
+        .neq('status', 'archived')
+        .order('household_head')
+      householdRows = fallback.data || []
+    }
+    const householdIds = new Set(householdRows.map((b) => b.id))
+    const pendingProfiles = (beneficiaryProfilesRes.data || [])
+      .filter((p) => !householdIds.has(p.id))
+      .map((p) => ({
+        id: p.id,
+        household_head: p.full_name || p.email || 'Pending registration',
+        email: p.email,
+        username: p.username || null,
+        barangay: '',
+        contact_number: '',
+        household_size: 0,
+        verification_status: 'pending-profile',
+        profile_incomplete: true,
+        created_at: p.created_at,
+      }))
+
+    setBeneficiaries([...householdRows, ...pendingProfiles])
     setFlags(flagsRes.data || [])
     setLoading(false)
   }
@@ -1057,6 +1135,8 @@ export default function ReportsTab() {
         key,
         household_head: b.household_head,
         barangay: b.barangay,
+        email: b.email,
+        username: b.username,
         latest: b.created_at,
         earliest: b.created_at,
         serial: '',
@@ -1064,6 +1144,12 @@ export default function ReportsTab() {
         registered: true,
         household_size: b.household_size,
         verification_status: b.verification_status,
+        profile_incomplete: b.profile_incomplete,
+        status: b.status,
+        previous_barangay: b.previous_barangay,
+        barangay_changed_at: b.barangay_changed_at,
+        deceased_at: b.deceased_at,
+        status_note: b.status_note,
       }
       const nameKey = normName(b.household_head)
       if (nameKey) {
@@ -1115,7 +1201,7 @@ export default function ReportsTab() {
         // Aid records were already filtered by the search box. Apply it here
         // only to registered households that have no records of their own.
         if (!q || g.items.length > 0) return true
-        return [g.household_head, g.barangay, g.serial]
+        return [g.household_head, g.barangay, g.serial, g.email, g.username]
           .filter(Boolean)
           .some((v) => String(v).toLowerCase().includes(q))
       })
@@ -1866,7 +1952,9 @@ export default function ReportsTab() {
               <div>
                 <h2 className="text-sm font-bold text-ink">Beneficiaries &amp; what they received</h2>
                 <p className="no-print text-[11px] text-faint">
-                  All registered households are listed, including those not given aid yet. Tap one to see its records; archived records move to the Archive tab.
+                  All registered households are listed, including those not given aid yet, accounts still pending profile completion,
+                  and households marked deceased. Transfers and deceased status show as notes here.
+                  Tap one to see its records; archived records move to the Archive tab.
                 </p>
                 {itemFilter && (
                   <button

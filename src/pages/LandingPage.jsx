@@ -53,6 +53,10 @@ const TRUST = [
   { icon: 'lock', label: 'Donor privacy protected' },
 ]
 
+/* Only the newest few entries are shown until a visitor taps "See all". */
+const PREVIEW_COUNT = 3
+const FEED_LIMIT = 50
+
 /* Short, friendly age labels for the public feed. */
 function timeAgo(iso) {
   const then = new Date(iso).getTime()
@@ -75,6 +79,7 @@ function fullDate(iso) {
 
 export default function LandingPage() {
   const [feed, setFeed] = useState([])
+  const [showAll, setShowAll] = useState(false)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [updatedAt, setUpdatedAt] = useState(null)
@@ -87,7 +92,7 @@ export default function LandingPage() {
     // reaches the browser. Fall back to a direct read only on older projects
     // that have not run the privacy migration yet (still masked in the UI).
     async function loadFeed() {
-      const { data: masked, error: rpcError } = await supabase.rpc('public_donation_feed', { p_limit: 8 })
+      const { data: masked, error: rpcError } = await supabase.rpc('public_donation_feed', { p_limit: FEED_LIMIT })
       if (!rpcError) {
         return (masked || []).map((row) => ({ ...row, donor_name: donorInitial(row.donor_name) }))
       }
@@ -99,7 +104,7 @@ export default function LandingPage() {
           .eq('status', 'confirmed')
           .eq('is_private', false)
           .order('created_at', { ascending: false })
-          .limit(8)
+          .limit(FEED_LIMIT)
 
       let { data, error } = await base().is('archived_at', null)
       if (error && /archived_at/i.test(error.message || '')) {
@@ -144,6 +149,8 @@ export default function LandingPage() {
       window.clearInterval(timer)
     }
   }, [])
+
+  const visibleFeed = showAll ? feed : feed.slice(0, PREVIEW_COUNT)
 
   const statTiles = [
     { label: 'Barangays covered', value: '22' },
@@ -275,7 +282,8 @@ export default function LandingPage() {
             <div className="p-3 sm:p-4">
               <p className="mb-3 flex items-start gap-1.5 rounded-lg bg-line-soft/50 px-3 py-2 text-[11px] leading-relaxed text-faint">
                 <Icon path={icons.shield} className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                Only confirmed public donations are listed. Entries the MSWDO corrects or archives are removed from this feed automatically.
+                Only confirmed public donations are listed. The newest entries show first; tap See all for the rest.
+                Entries the MSWDO corrects or archives are removed from this feed automatically.
               </p>
               {loading && <p className="p-4 text-xs text-faint">Loading…</p>}
               {!loading && feed.length === 0 && (
@@ -286,7 +294,7 @@ export default function LandingPage() {
               )}
 
               <div className="space-y-2">
-                {feed.map((entry) => (
+                {visibleFeed.map((entry) => (
                   <div
                     key={entry.id}
                     className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line-soft px-3 py-3 transition-colors hover:bg-line-soft/30 sm:px-4"
@@ -329,6 +337,18 @@ export default function LandingPage() {
                   </div>
                 ))}
               </div>
+
+              {feed.length > PREVIEW_COUNT && (
+                <div className="mt-3 flex justify-center">
+                  <button
+                    type="button"
+                    onClick={() => setShowAll((current) => !current)}
+                    className="rounded-full border border-line-soft bg-white px-5 py-2 text-xs font-bold text-admin-dark transition hover:border-admin hover:bg-admin-light"
+                  >
+                    {showAll ? 'Show less' : `See all (${feed.length})`}
+                  </button>
+                </div>
+              )}
             </div>
           </Card>
 

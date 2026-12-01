@@ -91,7 +91,7 @@ export default function DonorLogin() {
     // confirms the email and signs in — same as the admin/beneficiary portals.
     if (!data?.session) {
       setLoading(false)
-      setNotice('Account created. Check your email and click the confirmation link — this page will continue automatically once it is confirmed.')
+      setNotice('Account created. Check your email to confirm.')
       stopWatching.current = watchEmailConfirmation({
         email,
         password,
@@ -123,7 +123,7 @@ export default function DonorLogin() {
     <AuthLayout
       role="donor"
       title={isRegister ? 'Register as donor' : 'Donor login'}
-      subtitle={isRegister ? 'Create your donor account' : 'Log in to track your donations'}
+      subtitle={isRegister ? 'Create a donor account' : 'Sign in to your account'}
     >
       <form onSubmit={handleSubmit} className="space-y-3">
         {isRegister && (
@@ -219,15 +219,13 @@ export default function DonorLogin() {
                 className={inputClass}
               />
             </div>
-            <p className="text-[11px] text-faint">
-              Tap the eye icon to check what you typed. Both passwords must match.
-            </p>
+            <p className="text-[11px] text-faint">Both passwords must match.</p>
           </>
         )}
         {error && <p className="rounded-lg bg-admin-light px-3 py-2 text-xs font-semibold text-admin-dark">{error}</p>}
         {notice && <p className="rounded-lg bg-beneficiary-light px-3 py-2 text-xs font-semibold text-beneficiary-dark">{notice}</p>}
         <Button type="submit" variant="donor" disabled={loading}>
-          {loading ? 'Please wait…' : isRegister ? 'Create account' : 'Log in to my account'}
+          {loading ? 'Please wait…' : isRegister ? 'Create account' : 'Log in'}
         </Button>
       </form>
 

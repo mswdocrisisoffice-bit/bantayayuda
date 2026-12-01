@@ -10,7 +10,6 @@ import { submitDonation, cachedFetch } from '../../lib/offlineQueue.js'
 import { onlyDigits, positiveWholeNumber } from '../../lib/quantity.js'
 import { loadStaffIdentity } from '../../lib/staffIdentity.js'
 import { BARANGAY_POSITIONS } from '../../components/ui/BarangayMap.jsx'
-import { CashPaymentPanel, PaymentAccountsManager } from './PaymentAccounts.jsx'
 
 /* ── Built-in donation category → item list ── */
 export const CATEGORIES = {
@@ -1386,7 +1385,7 @@ export default function DonationsTab() {
 
   const cashItemName = (form.item === OTHER ? form.customItem : form.item) || ''
   const isCash =
-    /cash|pera|gcash|php/i.test(cashItemName) ||
+    /cash|pera|php/i.test(cashItemName) ||
     /cash/i.test(isNewCategory ? form.customCategory : form.category)
 
   return (
@@ -1394,7 +1393,7 @@ export default function DonationsTab() {
       {/* ── Header ── */}
       <PageBanner
         title="Donations"
-        description="Verify donors and record entries on their behalf. To edit or archive an entry, open it from Inventory."
+        description="Record donations for donors, including guests. To edit or archive an entry, open it from Inventory."
         icon={
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6">
             <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z" />
@@ -1480,7 +1479,7 @@ export default function DonationsTab() {
                     {donorHistory.length} previous donation{donorHistory.length === 1 ? '' : 's'}
                   </div>
                   {donorHistory[0]?.created_at && (
-                    <div>Last: {new Date(donorHistory[0].created_at).toLocaleDateString()}</div>
+                    <div>Last donation: {new Date(donorHistory[0].created_at).toLocaleDateString()}</div>
                   )}
                 </div>
               </div>
@@ -1534,7 +1533,7 @@ export default function DonationsTab() {
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <p className="text-xs font-bold text-ink">Priority items to donate</p>
-                <p className="text-[11px] text-faint">Out of stock or ≤{LOW_STOCK_THRESHOLD} on hand. Tap one to fill this form.</p>
+                <p className="text-[11px] text-faint">Out of stock or {LOW_STOCK_THRESHOLD} or fewer on hand. Tap one to fill this form.</p>
               </div>
               {priorityItems.length > 0 && (
                 <span className="rounded-full bg-warn-bg px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-warn-text">
@@ -1733,8 +1732,6 @@ export default function DonationsTab() {
             )}
           </div>
 
-          {isCash && <CashPaymentPanel />}
-
           {manageableCategories.length > 0 && (
             <details className="sm:col-span-2 rounded-xl border border-line-soft bg-line-soft/30 px-3 py-2.5">
               <summary className="cursor-pointer text-xs font-bold text-admin-dark">
@@ -1910,8 +1907,6 @@ export default function DonationsTab() {
           )}
         </div>
       </form>
-
-      <PaymentAccountsManager embedded />
       </Card>
     </>
   )
