@@ -489,13 +489,6 @@ export default function BeneficiaryDashboard() {
                   <Icon path={icons.shield} className="h-3 w-3" />
                   {verified ? 'Verified household' : 'For verification'}
                 </span>
-                <button
-                  type="button"
-                  onClick={handleLogout}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/30 bg-white/10 px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-white/20"
-                >
-                  <Icon path={icons.logout} className="h-3.5 w-3.5" /> Log out
-                </button>
               </div>
             </div>
           </div>

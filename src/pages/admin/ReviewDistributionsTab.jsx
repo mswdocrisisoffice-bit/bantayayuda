@@ -7,7 +7,7 @@ import ClaimQr from '../../components/ClaimQr.jsx'
 import QrScanField from '../../components/QrScanField.jsx'
 import { supabase } from '../../lib/supabase.js'
 import { parseClaimCode } from '../../lib/claimQr.js'
-import { donorDisplayLabel } from '../../lib/donorDisplay.js'
+import { donorInitial } from '../../lib/donorDisplay.js'
 
 const inputClass =
   'w-full rounded-lg border border-line bg-white px-3 py-2.5 text-sm text-ink outline-none transition focus:border-admin focus:ring-2 focus:ring-admin/15'
@@ -112,7 +112,7 @@ export default function ReviewDistributionsTab() {
         .limit(400),
       supabase
         .from('donations')
-        .select('id, donor_name, is_private')
+        .select('id, donor_name')
         .neq('status', 'archived'),
     ])
 
@@ -124,7 +124,7 @@ export default function ReviewDistributionsTab() {
     }
     setDonorNames(
       Object.fromEntries(
-        (donationsRes.data || []).map((d) => [d.id, donorDisplayLabel(d)])
+        (donationsRes.data || []).map((d) => [d.id, donorInitial(d.donor_name)])
       )
     )
     setLoading(false)
