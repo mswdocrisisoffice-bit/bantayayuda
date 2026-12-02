@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import Card from '../../components/ui/Card.jsx'
 import Avatar from '../../components/ui/Avatar.jsx'
 import PageBanner from '../../components/ui/PageBanner.jsx'
@@ -8,8 +9,15 @@ import {
   loadReturnableDistributions,
   returnDistributionsToInventory,
 } from '../../lib/inventoryReturns.js'
+import {
+  DEFAULT_AID_LIMIT_SETTINGS,
+  aidLimitPeriodLabel,
+  aidLimitState,
+  loadAidLimitSettings,
+} from '../../lib/aidLimits.js'
 import VerifyAssignModal from './VerifyAssignModal.jsx'
 
+const AID_LIMIT_MIGRATION = 'supabase/migrations/20261204_beneficiary_aid_limits.sql'
 const emptyMember = { name: '', relation: '', age: '', sex: '' }
 
 /* ── Small inline icons (same style as Reports and Archive) ── */
@@ -568,6 +576,9 @@ export default function BeneficiaryRegistryTab({ embedded = false }) {
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('all')
   const [households, setHouseholds] = useState([])
+  const [distributions, setDistributions] = useState([])
+  const [aidLimitSettings, setAidLimitSettings] = useState({ ...DEFAULT_AID_LIMIT_SETTINGS })
+  const [aidLimitSetupNeeded, setAidLimitSetupNeeded] = useState(false)
   const [activity, setActivity] = useState({})
   const [loading, setLoading] = useState(true)
   const [editingId, setEditingId] = useState(null)
@@ -579,7 +590,7 @@ export default function BeneficiaryRegistryTab({ embedded = false }) {
 
   async function load(showSpinner = false) {
     if (showSpinner) setLoading(true)
-    const [householdsRes, profilesRes, activityRes] = await Promise.all([
+    const [householdsRes, profilesRes, activityRes, distributionsRes, limitResult] = await Promise.all([
       supabase
         .from('beneficiaries')
         .select('*')
@@ -590,6 +601,12 @@ export default function BeneficiaryRegistryTab({ embedded = false }) {
         .select('id, email, full_name, username, role, created_at')
         .eq('role', 'beneficiary'),
       supabase.rpc('beneficiary_account_activity'),
+      supabase
+        .from('distributions')
+        .select('id, household_id, status, released_at, archived_at, created_at')
+        .eq('status', 'confirmed')
+        .is('archived_at', null),
+      loadAidLimitSettings(),
     ])
 
     const householdRows = householdsRes.data || []
@@ -617,6 +634,9 @@ export default function BeneficiaryRegistryTab({ embedded = false }) {
       }))
 
     setHouseholds([...householdRows, ...pendingRows])
+    setDistributions(distributionsRes.data || [])
+    setAidLimitSettings(limitResult.settings)
+    setAidLimitSetupNeeded(!!limitResult.error)
     setActivity(
       Object.fromEntries(
         (activityRes.data || []).map((row) => [row.id, row])
@@ -724,6 +744,20 @@ export default function BeneficiaryRegistryTab({ embedded = false }) {
     return days == null ? Infinity : days
   }
 
+  const distByHousehold = useMemo(
+    () =>
+      distributions.reduce((acc, row) => {
+        if (!row.household_id) return acc
+        if (!acc[row.household_id]) acc[row.household_id] = []
+        acc[row.household_id].push(row)
+        return acc
+      }, {}),
+    [distributions]
+  )
+
+  const limitStateFor = (h) =>
+    aidLimitState(h, distByHousehold[h.id] || [], aidLimitSettings)
+
   const counts = useMemo(
     () => ({
       all: households.length,
@@ -731,14 +765,16 @@ export default function BeneficiaryRegistryTab({ embedded = false }) {
       verified: households.filter((h) => h.verification_status === 'verified').length,
       pending: households.filter((h) => h.profile_incomplete).length,
       deceased: households.filter((h) => h.status === 'deceased').length,
-      eligible: households.filter((h) => h.status !== 'deceased' && !h.last_aid_within_30_days).length,
+      eligible: households.filter(
+        (h) => h.status !== 'deceased' && !h.last_aid_within_30_days && !limitStateFor(h).reached
+      ).length,
       active: households.filter((h) => daysSinceLogin(h) <= 7).length,
       inactive: households.filter((h) => daysSinceLogin(h) >= 30).length,
       recent: households.filter((h) => h.last_aid_within_30_days).length,
       '4ps': households.filter((h) => h.is_4ps_beneficiary).length,
       dupes: households.filter((h) => (dupCountByName[normName(h.household_head)] || 0) > 1).length,
     }),
-    [households, dupCountByName, activity]
+    [households, dupCountByName, activity, distByHousehold, aidLimitSettings]
   )
 
   const filtered = useMemo(() => {
@@ -749,7 +785,9 @@ export default function BeneficiaryRegistryTab({ embedded = false }) {
         if (filter === 'verified') return h.verification_status === 'verified'
         if (filter === 'pending') return !!h.profile_incomplete
         if (filter === 'deceased') return h.status === 'deceased'
-        if (filter === 'eligible') return h.status !== 'deceased' && !h.last_aid_within_30_days
+        if (filter === 'eligible') {
+          return h.status !== 'deceased' && !h.last_aid_within_30_days && !limitStateFor(h).reached
+        }
         if (filter === 'active') return daysSinceLogin(h) <= 7
         if (filter === 'inactive') return daysSinceLogin(h) >= 30
         if (filter === 'recent') return !!h.last_aid_within_30_days
@@ -764,7 +802,7 @@ export default function BeneficiaryRegistryTab({ embedded = false }) {
             .filter(Boolean)
             .some((v) => String(v).toLowerCase().includes(q))
       )
-  }, [households, filter, search, dupCountByName, activity])
+  }, [households, filter, search, dupCountByName, activity, distByHousehold, aidLimitSettings])
 
   const summary = [
     { label: 'Total households', value: counts.all, accent: '#0e7490', icon: 'users' },
@@ -848,6 +886,14 @@ export default function BeneficiaryRegistryTab({ embedded = false }) {
         <div className="mb-3 rounded-lg bg-warn-bg px-4 py-2.5 text-xs font-semibold text-warn-text">{error}</div>
       )}
 
+      {aidLimitSetupNeeded && (
+        <div className="mb-3 rounded-lg bg-warn-bg px-4 py-2.5 text-xs font-semibold text-warn-text">
+          Aid limits are not set up yet. Apply{' '}
+          <code className="font-mono">{AID_LIMIT_MIGRATION}</code> in the Supabase SQL Editor, then reload.
+          Until then, households can still be assigned aid without a limit.
+        </div>
+      )}
+
       {notice && (
         <div className="mb-3 flex items-start justify-between gap-3 rounded-lg border border-beneficiary-dark bg-beneficiary-light px-4 py-2.5 text-xs font-semibold text-beneficiary-dark">
           <span>{notice}</span>
@@ -883,6 +929,7 @@ export default function BeneficiaryRegistryTab({ embedded = false }) {
           const deceased = h.status === 'deceased'
           const recent = !!h.last_aid_within_30_days
           const dupe = isDupe(h)
+          const limit = limitStateFor(h)
           const members = h.family_members || []
           const act = accountActivity(
             activity[h.id]?.last_sign_in_at,
@@ -963,15 +1010,33 @@ export default function BeneficiaryRegistryTab({ embedded = false }) {
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
                       <span
                         className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
-                          deceased
+                          deceased || limit.reached
                             ? 'bg-admin text-white'
                             : recent
                               ? 'bg-warn-bg text-warn-text'
                               : 'bg-beneficiary-light text-beneficiary-dark'
                         }`}
                       >
-                        {deceased ? 'Deceased' : recent ? 'Aid in last 30 days' : 'Eligible'}
+                        {deceased
+                          ? 'Deceased'
+                          : limit.reached
+                            ? 'Aid limit reached'
+                            : recent
+                              ? 'Aid in last 30 days'
+                              : 'Eligible'}
                       </span>
+                      {!deceased && limit.limit != null && (
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
+                            limit.reached
+                              ? 'bg-admin-light text-admin-dark'
+                              : 'bg-line-soft text-muted'
+                          }`}
+                          title={`${limit.used} of ${limit.limit} aid record${limit.limit === 1 ? '' : 's'} used · ${aidLimitPeriodLabel(limit.period)}`}
+                        >
+                          {limit.used}/{limit.limit} aid used
+                        </span>
+                      )}
                       <span
                         className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${ACTIVITY_TONES[act.tone]}`}
                         title={act.at ? `Last login: ${new Date(act.at).toLocaleString()}` : 'No login recorded'}
@@ -1036,7 +1101,29 @@ export default function BeneficiaryRegistryTab({ embedded = false }) {
                         ? 'Never logged in'
                         : `${act.days} day${act.days === 1 ? '' : 's'} since last login`}
                     </div>
+                    <div>
+                      <span className="font-semibold text-ink">Aid limit:</span>{' '}
+                      {limit.limit == null
+                        ? 'No limit set'
+                        : `${limit.used} of ${limit.limit} used · ${aidLimitPeriodLabel(limit.period)}`}
+                      {' · '}
+                      <Link
+                        to="/admin/aid-limits"
+                        className="font-bold text-admin-dark hover:underline"
+                      >
+                        Manage
+                      </Link>
+                    </div>
                   </div>
+
+                  {limit.reached && !deceased && (
+                    <div className="mt-3 rounded-lg border border-admin bg-admin-light px-3 py-2 text-[11px] text-admin-dark">
+                      <span className="font-bold">Aid limit reached.</span> This household already has{' '}
+                      {limit.used} of {limit.limit} counted aid record{limit.limit === 1 ? '' : 's'}. Raise
+                      the limit, archive an unreleased QR, or wait for the next period before assigning more
+                      aid.
+                    </div>
+                  )}
 
                   {(h.previous_barangay || h.status_note) && (
                     <div className="mt-3 rounded-lg bg-line-soft/60 px-3 py-2 text-[11px] text-muted">
@@ -1105,6 +1192,16 @@ export default function BeneficiaryRegistryTab({ embedded = false }) {
                         >
                           <Icon path={icons.check} className="h-3.5 w-3.5" />
                           Restore as active
+                        </button>
+                      ) : limit.reached ? (
+                        <button
+                          type="button"
+                          disabled
+                          title="Raise this household's aid limit or archive an unreleased aid record first."
+                          className="inline-flex cursor-not-allowed items-center justify-center gap-1.5 rounded-lg bg-line-soft px-3.5 py-2 text-[11px] font-bold text-muted"
+                        >
+                          <Icon path={icons.gift} className="h-3.5 w-3.5" />
+                          Aid limit reached
                         </button>
                       ) : (
                         <button

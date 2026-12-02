@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import ClaimQr from '../../components/ClaimQr.jsx'
 import { supabase } from '../../lib/supabase.js'
 import { getLocalUser } from '../../lib/offlineQueue.js'
@@ -6,6 +7,12 @@ import { onlyDigits, positiveWholeNumber } from '../../lib/quantity.js'
 import { donorDisplayLabel } from '../../lib/donorDisplay.js'
 import { makeClaimCode } from '../../lib/claimQr.js'
 import { aidStatus } from '../../lib/aidStatus.js'
+import {
+  DEFAULT_AID_LIMIT_SETTINGS,
+  aidLimitPeriodLabel,
+  aidLimitState,
+  loadAidLimitSettings,
+} from '../../lib/aidLimits.js'
 
 const MIGRATION = 'supabase/migrations/20261201_verified_assigned_aid.sql'
 
@@ -55,6 +62,7 @@ export default function VerifyAssignModal({ household, onClose, onChanged = () =
   const [inventory, setInventory] = useState([])
   const [donations, setDonations] = useState([])
   const [existing, setExisting] = useState([])
+  const [aidLimitSettings, setAidLimitSettings] = useState({ ...DEFAULT_AID_LIMIT_SETTINGS })
   const [loadingOptions, setLoadingOptions] = useState(true)
   const [item, setItem] = useState('')
   const [quantity, setQuantity] = useState('')
@@ -67,7 +75,7 @@ export default function VerifyAssignModal({ household, onClose, onChanged = () =
   useEffect(() => {
     let alive = true
     async function load() {
-      const [user, inv, don, aid] = await Promise.all([
+      const [user, inv, don, aid, limitResult] = await Promise.all([
         getLocalUser(),
         supabase
           .from('inventory')
@@ -83,16 +91,17 @@ export default function VerifyAssignModal({ household, onClose, onChanged = () =
           .order('created_at', { ascending: false }),
         supabase
           .from('distributions')
-          .select('id, item, quantity, unit, serial_number, status, released_at, created_at')
+          .select('id, item, quantity, unit, serial_number, status, released_at, archived_at, created_at')
           .eq('household_id', household.id)
-          .order('created_at', { ascending: false })
-          .limit(20),
+          .order('created_at', { ascending: false }),
+        loadAidLimitSettings(),
       ])
       if (!alive) return
       setAdminId(user?.id || null)
       setInventory(inv.data || [])
       setDonations(don.data || [])
       setExisting(aid.data || [])
+      setAidLimitSettings(limitResult.settings)
       setLoadingOptions(false)
     }
     load()
@@ -107,6 +116,8 @@ export default function VerifyAssignModal({ household, onClose, onChanged = () =
     return () => window.removeEventListener('keydown', onKey)
   }, [busy, onClose])
 
+  const limitState = aidLimitState(household, existing, aidLimitSettings)
+  const visibleExisting = existing.filter((r) => !r.archived_at)
   const selected = inventory.find((i) => i.item === item)
   const availableDonors = useMemo(
     () => donations.filter((d) =>
@@ -124,6 +135,7 @@ export default function VerifyAssignModal({ household, onClose, onChanged = () =
     giftQty != null &&
     !overStock &&
     (!needsDonor || !!donationId) &&
+    !limitState.reached &&
     !busy
 
   async function verify(value = true) {
@@ -146,7 +158,7 @@ export default function VerifyAssignModal({ household, onClose, onChanged = () =
     }
     setVerified(value)
     setVerifiedAt(value ? new Date().toISOString() : '')
-    if (value) setStep('assign')
+    if (value && !limitState.reached) setStep('assign')
     onChanged?.()
   }
 
@@ -157,7 +169,7 @@ export default function VerifyAssignModal({ household, onClose, onChanged = () =
     setError('')
 
     const claimCode = makeClaimCode()
-    const { error: insertError } = await supabase
+    const { data: inserted, error: insertError } = await supabase
       .from('distributions')
       .insert({
         serial_number: claimCode,
@@ -182,12 +194,28 @@ export default function VerifyAssignModal({ household, onClose, onChanged = () =
         // the actual hand-over when the QR is scanned in Release aid.
         status: 'confirmed',
       })
+      .select('id, item, quantity, unit, serial_number, status, released_at, archived_at, created_at')
+      .single()
 
     setBusy(false)
     if (insertError) {
       setError(migrationError(insertError.message))
       return
     }
+    setExisting((rows) => [
+      inserted || {
+        id: claimCode,
+        item: selected.item,
+        quantity: giftQty,
+        unit: unit || selected.unit || null,
+        serial_number: claimCode,
+        status: 'confirmed',
+        released_at: null,
+        archived_at: null,
+        created_at: new Date().toISOString(),
+      },
+      ...rows,
+    ])
     setCode(claimCode)
     setStep('done')
     onChanged?.()
@@ -305,6 +333,29 @@ export default function VerifyAssignModal({ household, onClose, onChanged = () =
                 </div>
               </div>
 
+              {limitState.limit != null && (
+                <div
+                  className={`rounded-xl border px-3 py-2.5 text-[11px] ${
+                    limitState.reached
+                      ? 'border-admin bg-admin-light text-admin-dark'
+                      : 'border-line bg-line-soft/40 text-muted'
+                  }`}
+                >
+                  <p className="font-bold">
+                    Aid limit: {limitState.used} of {limitState.limit} used ·{' '}
+                    {aidLimitPeriodLabel(limitState.period)}
+                  </p>
+                  <p className="mt-1 leading-relaxed">
+                    {limitState.reached
+                      ? 'This household has reached its aid limit, so another QR cannot be assigned yet.'
+                      : `${limitState.remaining} slot${limitState.remaining === 1 ? '' : 's'} left. Each assigned QR uses one slot.`}{' '}
+                    <Link to="/admin/aid-limits" className="font-bold underline">
+                      Manage aid limits
+                    </Link>
+                  </p>
+                </div>
+              )}
+
               <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                 <button
                   type="button"
@@ -327,10 +378,12 @@ export default function VerifyAssignModal({ household, onClose, onChanged = () =
                     <button
                       type="button"
                       onClick={() => setStep('assign')}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-admin px-4 py-2 text-xs font-bold text-white hover:bg-admin-dark"
+                      disabled={limitState.reached}
+                      title={limitState.reached ? 'Raise the household limit or archive an unreleased aid record first.' : undefined}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-admin px-4 py-2 text-xs font-bold text-white hover:bg-admin-dark disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <Icon path={icons.gift} className="h-3.5 w-3.5" />
-                      Continue to assign aid
+                      {limitState.reached ? 'Aid limit reached' : 'Continue to assign aid'}
                     </button>
                   </>
                 ) : (
@@ -354,6 +407,27 @@ export default function VerifyAssignModal({ household, onClose, onChanged = () =
               <div className="rounded-lg border border-beneficiary-border bg-beneficiary-light/40 px-3 py-2 text-[11px] font-semibold text-beneficiary-dark">
                 Household verified. Choose what they will receive; the QR goes straight to their dashboard.
               </div>
+
+              {limitState.limit != null && (
+                <div
+                  className={`rounded-lg border px-3 py-2 text-[11px] ${
+                    limitState.reached
+                      ? 'border-admin bg-admin-light text-admin-dark'
+                      : 'border-line bg-line-soft/40 text-muted'
+                  }`}
+                >
+                  <span className="font-bold">
+                    {limitState.used} of {limitState.limit} aid used
+                  </span>{' '}
+                  · {aidLimitPeriodLabel(limitState.period)}.{' '}
+                  {limitState.reached
+                    ? 'Another QR cannot be assigned until the limit is raised or an unreleased aid record is archived.'
+                    : `${limitState.remaining} slot${limitState.remaining === 1 ? '' : 's'} remaining for this household.`}{' '}
+                  <Link to="/admin/aid-limits" className="font-bold underline">
+                    Manage limits
+                  </Link>
+                </div>
+              )}
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="sm:col-span-2">
@@ -438,11 +512,11 @@ export default function VerifyAssignModal({ household, onClose, onChanged = () =
                 </div>
               </div>
 
-              {existing.length > 0 && (
+              {visibleExisting.length > 0 && (
                 <div className="rounded-lg border border-line-soft p-3">
                   <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-muted">Aid already assigned</p>
                   <div className="max-h-28 space-y-1 overflow-y-auto">
-                    {existing.map((r) => {
+                    {visibleExisting.map((r) => {
                       const st = aidStatus(r)
                       return (
                         <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
@@ -475,7 +549,7 @@ export default function VerifyAssignModal({ household, onClose, onChanged = () =
                   className="inline-flex items-center gap-1.5 rounded-lg bg-admin px-4 py-2 text-xs font-bold text-white hover:bg-admin-dark disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <Icon path={icons.qr} className="h-3.5 w-3.5" />
-                  {busy ? 'Saving…' : 'Assign aid & create QR'}
+                  {busy ? 'Saving…' : limitState.reached ? 'Aid limit reached' : 'Assign aid & create QR'}
                 </button>
               </div>
             </form>

@@ -43,6 +43,12 @@ function formatDateTime(iso) {
   })
 }
 
+/* Claimed = the QR was scanned and the item handed over (released_at set).
+   Unclaimed = assigned in Individual aid / Batch distribution but not released. */
+function claimStatus(row) {
+  return row?.released_at ? 'Claimed' : 'Unclaimed'
+}
+
 const LOW_STOCK_THRESHOLD = 10
 
 /* ── Small inline icons used by the page header, stat cards and tabs ── */
@@ -399,6 +405,13 @@ function DistributionRow({
         </button>
         <div className="flex items-center gap-3">
           <span
+            className={`rounded-md px-2 py-1 text-[10px] font-bold ${
+              dist.released_at ? 'bg-donor-light text-donor-dark' : 'bg-warn-bg text-warn-text'
+            }`}
+          >
+            {dist.released_at ? 'Claimed' : 'Unclaimed'}
+          </span>
+          <span
             className="rounded-md px-2.5 py-1 text-xs font-bold"
             style={{ background: c.bg, color: c.accent }}
           >
@@ -417,7 +430,14 @@ function DistributionRow({
             <div><span className="text-faint">Evacuation center:</span> {dist.evacuation_center || '—'}</div>
             <div><span className="text-faint">Contact:</span> {dist.contact_primary || '—'}</div>
             <div><span className="text-faint">4Ps beneficiary:</span> {dist.is_4ps_beneficiary ? 'Yes' : 'No'}</div>
-            <div><span className="text-faint">Status:</span> {dist.status || '—'}</div>
+            <div>
+              <span className="text-faint">Claim status:</span>{' '}
+              <span className={dist.released_at ? 'font-bold text-donor-dark' : 'font-bold text-warn-text'}>
+                {dist.released_at ? 'Claimed' : 'Unclaimed'}
+              </span>
+            </div>
+            <div><span className="text-faint">Released:</span> {dist.released_at ? formatDateTime(dist.released_at) : '—'}</div>
+            <div><span className="text-faint">Assignment status:</span> {dist.status || '—'}</div>
             <div><span className="text-faint">Recorded:</span> {formatDateTime(dist.created_at)}</div>
           </div>
           <div className="mt-3 flex flex-wrap gap-2">
@@ -452,6 +472,11 @@ function BeneficiarySection({
     return [...new Set(group.items.map((d) => d.category || 'Uncategorized'))]
   }, [group.items])
 
+  const claims = useMemo(() => {
+    const claimed = group.items.filter((d) => !!d.released_at).length
+    return { claimed, unclaimed: group.items.length - claimed }
+  }, [group.items])
+
   return (
     <div
       className={`overflow-hidden rounded-card bg-white shadow-[0_2px_6px_rgba(0,0,0,0.08)] ${
@@ -477,7 +502,17 @@ function BeneficiarySection({
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             {group.items.length > 0 ? (
-              <SerialChip serial={group.serial} />
+              <>
+                <SerialChip serial={group.serial} />
+                <span className="rounded bg-donor-light px-2 py-1 text-[10px] font-bold text-donor-dark">
+                  {claims.claimed} claimed
+                </span>
+                {claims.unclaimed > 0 && (
+                  <span className="rounded bg-warn-bg px-2 py-1 text-[10px] font-bold text-warn-text">
+                    {claims.unclaimed} unclaimed
+                  </span>
+                )}
+              </>
             ) : (
               <span className="rounded bg-warn-bg px-2 py-1 text-[10px] font-bold text-warn-text">
                 No aid yet
@@ -1269,6 +1304,19 @@ export default function ReportsTab() {
     return filteredDistributions.reduce((sum, d) => sum + (Number(d.quantity) || 0), 0)
   }, [filteredDistributions])
 
+  const claimCounts = useMemo(() => {
+    const claimedRows = filteredDistributions.filter((d) => !!d.released_at)
+    const claimed = claimedRows.length
+    const unclaimed = filteredDistributions.length - claimed
+    const sumQty = (rows) => rows.reduce((sum, d) => sum + (Number(d.quantity) || 0), 0)
+    return {
+      claimed,
+      unclaimed,
+      claimedItems: sumQty(claimedRows),
+      unclaimedItems: sumQty(filteredDistributions) - sumQty(claimedRows),
+    }
+  }, [filteredDistributions])
+
   /* Dates that actually have distribution activity, with counts — used as
      quick-jump suggestions so staff don't have to guess which day to open. */
   const activeDates = useMemo(() => {
@@ -1431,7 +1479,12 @@ export default function ReportsTab() {
   }, [beneficiaries, flags])
 
   function exportDistributionsCsv() {
-    const csv = toCsv(filteredDistributions, [
+    const rows = filteredDistributions.map((d) => ({
+      ...d,
+      claim_status: claimStatus(d),
+      released_at_label: d.released_at ? formatDateTime(d.released_at) : '',
+    }))
+    const csv = toCsv(rows, [
       { key: 'created_at', label: 'Date & time' },
       { key: 'serial_number', label: 'Serial number' },
       { key: 'household_head', label: 'Household head' },
@@ -1440,6 +1493,8 @@ export default function ReportsTab() {
       { key: 'item', label: 'Item' },
       { key: 'quantity', label: 'Quantity' },
       { key: 'unit', label: 'Unit' },
+      { key: 'claim_status', label: 'Claim status' },
+      { key: 'released_at_label', label: 'Released at' },
       { key: 'status', label: 'Status' },
     ])
     downloadCsv(`distributions_report_${dateFrom || 'all'}_${dateTo || 'all'}.csv`, csv)
@@ -1729,32 +1784,85 @@ export default function ReportsTab() {
           {/* ── Summary numbers (always visible, not tabs) ── */}
           <div className="mb-3 grid grid-cols-2 gap-3 sm:grid-cols-4 print:grid-cols-4">
             {[
-              { label: 'Donations in range', value: filteredDonations.length, accent: '#1d5fa8', icon: 'gift' },
-              { label: 'Distribution records', value: filteredDistributions.length, accent: '#2f855a', icon: 'truck' },
-              { label: 'Beneficiaries registered', value: beneficiariesRegisteredCount, accent: '#0e7490', icon: 'users' },
-              { label: 'Total items given out', value: totalItemsGivenOut, accent: '#b45309', icon: 'box' },
-            ].map((c) => (
-              <div
-                key={c.label}
-                className="rounded-card bg-white px-4 py-3.5 shadow-[0_2px_6px_rgba(0,0,0,0.06)] transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_6px_14px_rgba(0,0,0,0.10)]"
-                style={{ borderTop: `4px solid ${c.accent}` }}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="truncate text-[11px] font-semibold text-faint">{c.label}</div>
-                    <div className="mt-1 text-2xl font-extrabold leading-none text-ink">
-                      <CountUp value={c.value} />
+              {
+                label: 'Donations in range', value: filteredDonations.length, accent: '#1d5fa8', icon: 'gift',
+                tab: 'donors', tabLabel: 'Donors & comments',
+              },
+              {
+                label: 'Distribution records',
+                value: filteredDistributions.length,
+                accent: '#2f855a',
+                icon: 'truck',
+                tab: 'beneficiaries',
+                tabLabel: 'Beneficiaries',
+                sub: (
+                  <>
+                    <span className="font-bold text-donor-dark">{claimCounts.claimed} claimed</span>
+                    <span className="text-faint"> · </span>
+                    <span className="font-bold text-warn-text">{claimCounts.unclaimed} unclaimed</span>
+                  </>
+                ),
+              },
+              {
+                label: 'Beneficiaries registered', value: beneficiariesRegisteredCount, accent: '#0e7490', icon: 'users',
+                tab: 'beneficiaries', tabLabel: 'Beneficiaries',
+              },
+              {
+                label: 'Total items in records',
+                value: totalItemsGivenOut,
+                accent: '#b45309',
+                icon: 'box',
+                tab: 'stock',
+                tabLabel: 'Stock status',
+                sub: (
+                  <>
+                    <span className="font-bold text-donor-dark">{claimCounts.claimedItems} claimed</span>
+                    <span className="text-faint"> · </span>
+                    <span className="font-bold text-warn-text">{claimCounts.unclaimedItems} unclaimed</span>
+                  </>
+                ),
+              },
+            ].map((c) => {
+              const active = activeTab === c.tab
+              return (
+                <button
+                  key={c.label}
+                  type="button"
+                  onClick={() => {
+                    setActiveTab(c.tab)
+                    if (c.tab === 'beneficiaries') setItemFilter('')
+                  }}
+                  aria-label={`${c.label}: ${c.value}. Open ${c.tabLabel}.`}
+                  title={`Open ${c.tabLabel}`}
+                  className={`group w-full cursor-pointer rounded-card bg-white px-4 py-3.5 text-left shadow-[0_2px_6px_rgba(0,0,0,0.06)] transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_6px_14px_rgba(0,0,0,0.10)] focus:outline-none focus-visible:ring-2 focus-visible:ring-admin/50 print:break-inside-avoid print:cursor-auto ${
+                    active ? 'ring-2 ring-admin/25' : ''
+                  }`}
+                  style={{ borderTop: `4px solid ${c.accent}` }}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="truncate text-[11px] font-semibold text-faint">{c.label}</div>
+                      <div className="mt-1 text-2xl font-extrabold leading-none text-ink">
+                        <CountUp value={c.value} />
+                      </div>
+                      {c.sub && <div className="mt-1.5 text-[10px] leading-tight">{c.sub}</div>}
+                      <div
+                        className="no-print mt-1.5 text-[10px] font-bold opacity-70 transition group-hover:opacity-100"
+                        style={{ color: c.accent }}
+                      >
+                        Open {c.tabLabel} →
+                      </div>
                     </div>
+                    <span
+                      className="no-print flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-black/5 transition group-hover:bg-black/10"
+                      style={{ color: c.accent }}
+                    >
+                      <Icon path={icons[c.icon]} className="h-5 w-5" />
+                    </span>
                   </div>
-                  <span
-                    className="no-print flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-black/5"
-                    style={{ color: c.accent }}
-                  >
-                    <Icon path={icons[c.icon]} className="h-5 w-5" />
-                  </span>
-                </div>
-              </div>
-            ))}
+                </button>
+              )
+            })}
           </div>
 
           {/* ── Tabs: only one section shows at a time.
@@ -1964,6 +2072,18 @@ export default function ReportsTab() {
                     Showing who received: {itemFilter} ✕
                   </button>
                 )}
+                <div className="no-print mt-2 flex flex-wrap items-center gap-2 text-[11px] font-semibold">
+                  <span className="rounded-full bg-donor-light px-2.5 py-1 text-donor-dark">
+                    {claimCounts.claimed} claimed record{claimCounts.claimed === 1 ? '' : 's'}
+                  </span>
+                  <span className="rounded-full bg-warn-bg px-2.5 py-1 text-warn-text">
+                    {claimCounts.unclaimed} unclaimed record{claimCounts.unclaimed === 1 ? '' : 's'}
+                  </span>
+                  <span className="text-faint">
+                    ({claimCounts.claimedItems + claimCounts.unclaimedItems} item
+                    {claimCounts.claimedItems + claimCounts.unclaimedItems === 1 ? '' : 's'} in range)
+                  </span>
+                </div>
               </div>
               <div className="no-print flex flex-wrap items-center gap-2">
                 <button

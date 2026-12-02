@@ -32,6 +32,7 @@ export const icons = {
   barangay: <><path d="M12 2 3 7v13h18V7z" /><path d="M9 21v-6h6v6" /></>,
   staff: <><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7" /></>,
   manual: <><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" /><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" /></>,
+  limit: <><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z" /><path d="M9 15V9l3 3 3-3v6" /></>,
   logout: <><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><path d="M16 17l5-5-5-5" /><path d="M21 12H9" /></>,
   chevronLeft: <path d="m15 6-6 6 6 6" />,
   chevronRight: <path d="m9 6 6 6-6 6" />,
@@ -52,11 +53,13 @@ export const TABS = [
   { label: 'Staff profile', to: '/admin/staff-profile', icon: 'staff' },
   { label: 'User manual', to: '/admin/manual', icon: 'manual' },
   { label: 'Distribution record', to: '/admin/distribution-record', icon: 'record' },
+  { label: 'Aid limits', to: '/admin/aid-limits', icon: 'limit' },
 ]
 
 /* Hidden sidebar children. Each parent reveals them when clicked. */
 const SUBMENU = {
   '/admin/batches': [TABS[3]],
+  '/admin/distribution': [TABS[13]],
   '/admin/reports': [TABS[7], TABS[8]],
 }
 

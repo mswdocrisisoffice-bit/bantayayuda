@@ -59,7 +59,8 @@ export default function BatchManagementTab({ embedded = false }) {
       supabase
         .from('distributions')
         .select('id, batch_id, household_id, serial_number, item, quantity, unit, status, released_at, household_head')
-        .not('batch_id', 'is', null),
+        .not('batch_id', 'is', null)
+        .is('archived_at', null),
     ])
 
     if (batchRes.error || bdRes.error || bbRes.error || distRes.error) {
@@ -293,10 +294,14 @@ export default function BatchManagementTab({ embedded = false }) {
                                       <p className="text-[10px] text-faint">{h?.barangay ? `Brgy. ${h.barangay}` : 'No barangay'}</p>
                                     </div>
                                     <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                                      qrs.length > 0 && qrs.every((q) => q.released_at)
-                                        ? 'bg-donor-light text-donor-dark' : 'bg-warn-bg text-warn-text'
+                                      qrs.length === 0
+                                        ? 'bg-line-soft text-muted'
+                                        : qrs.every((q) => q.released_at)
+                                          ? 'bg-donor-light text-donor-dark' : 'bg-warn-bg text-warn-text'
                                     }`}>
-                                      {qrs.length > 0 && qrs.every((q) => q.released_at) ? 'Released' : 'For release'}
+                                      {qrs.length === 0
+                                        ? 'No QR'
+                                        : qrs.every((q) => q.released_at) ? 'Released' : 'For release'}
                                     </span>
                                   </div>
                                   <div className="mt-2 flex flex-wrap gap-3">

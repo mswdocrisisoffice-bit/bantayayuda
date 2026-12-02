@@ -4,8 +4,15 @@ import { getLocalUser } from '../../lib/offlineQueue.js'
 import { donorDisplayLabel } from '../../lib/donorDisplay.js'
 import { onlyDigits, positiveWholeNumber } from '../../lib/quantity.js'
 import { makeClaimCode } from '../../lib/claimQr.js'
+import {
+  DEFAULT_AID_LIMIT_SETTINGS,
+  aidLimitPeriodLabel,
+  aidLimitState,
+  loadAidLimitSettings,
+} from '../../lib/aidLimits.js'
 
 const MIGRATION = 'supabase/migrations/20261202_batch_management.sql'
+const LIMIT_MIGRATION = 'supabase/migrations/20261204_beneficiary_aid_limits.sql'
 
 const BARANGAYS = [
   'Alae', 'Damilag', 'Dahilayan', 'Dicklum', 'Guilang-guilang', 'Kalugmanan',
@@ -74,6 +81,8 @@ export default function BatchFormModal({ onClose, onCreated }) {
   const [donations, setDonations] = useState([])
   const [households, setHouseholds] = useState([])
   const [inventory, setInventory] = useState([])
+  const [aidLimitSettings, setAidLimitSettings] = useState({ ...DEFAULT_AID_LIMIT_SETTINGS })
+  const [limitSetupNeeded, setLimitSetupNeeded] = useState(false)
   const [selectedDonations, setSelectedDonations] = useState(() => new Set())
   const [quantities, setQuantities] = useState({})
   /* Donations in "split total" mode divide one typed amount across all chosen
@@ -90,7 +99,7 @@ export default function BatchFormModal({ onClose, onCreated }) {
   useEffect(() => {
     let alive = true
     async function load() {
-      const [user, donRes, hhRes, invRes, batchesRes, bdRes, bbRes, distRes] = await Promise.all([
+      const [user, donRes, hhRes, invRes, batchesRes, bdRes, bbRes, distRes, limitResult] = await Promise.all([
         getLocalUser(),
         supabase
           .from('donations')
@@ -100,7 +109,7 @@ export default function BatchFormModal({ onClose, onCreated }) {
           .order('created_at', { ascending: false }),
         supabase
           .from('beneficiaries')
-          .select('id, household_head, last_name, first_name, middle_name, barangay, household_size, contact_number, permanent_address, address, phone, family_members, is_4ps_beneficiary, verification_status, status')
+          .select('id, household_head, last_name, first_name, middle_name, barangay, household_size, contact_number, permanent_address, address, phone, family_members, is_4ps_beneficiary, verification_status, status, aid_limit_override')
           .neq('status', 'archived')
           .neq('status', 'deceased')
           .order('household_head'),
@@ -110,15 +119,32 @@ export default function BatchFormModal({ onClose, onCreated }) {
         supabase.from('batch_beneficiaries').select('household_id, batch_id'),
         supabase
           .from('distributions')
-          .select('id, household_id, serial_number, item, quantity, unit, donation_id, batch_id')
+          .select('id, household_id, serial_number, item, quantity, unit, donation_id, batch_id, status, released_at, archived_at, created_at')
           .eq('status', 'confirmed')
-          .is('released_at', null)
           .is('archived_at', null),
+        loadAidLimitSettings(),
       ])
       if (!alive) return
 
+      let householdRows = hhRes.data || []
+      let householdError = hhRes.error
+      let limitsMissing = !!limitResult.error
+      if (householdError && /aid_limit_override/i.test(householdError.message || '')) {
+        // Keep Batch Management usable before the aid-limit migration is run.
+        const retry = await supabase
+          .from('beneficiaries')
+          .select('id, household_head, last_name, first_name, middle_name, barangay, household_size, contact_number, permanent_address, address, phone, family_members, is_4ps_beneficiary, verification_status, status')
+          .neq('status', 'archived')
+          .neq('status', 'deceased')
+          .order('household_head')
+        if (!alive) return
+        householdRows = retry.data || []
+        householdError = retry.error
+        limitsMissing = true
+      }
+
       const failed = [
-        donRes.error, hhRes.error, invRes.error, batchesRes.error,
+        donRes.error, householdError, invRes.error, batchesRes.error,
         bdRes.error, bbRes.error, distRes.error,
       ].find(Boolean)
       if (failed) {
@@ -138,7 +164,8 @@ export default function BatchFormModal({ onClose, onCreated }) {
           .filter((r) => activeBatches.has(r.batch_id))
           .map((r) => r.household_id)
       )
-      const unreleasedByHousehold = (distRes.data || []).reduce((acc, d) => {
+      const aidByHousehold = (distRes.data || []).reduce((acc, d) => {
+        if (!d.household_id) return acc
         if (!acc[d.household_id]) acc[d.household_id] = []
         acc[d.household_id].push(d)
         return acc
@@ -149,13 +176,16 @@ export default function BatchFormModal({ onClose, onCreated }) {
       // Registered accounts stay visible even when still unverified. Mark the
       // ones that cannot be planned so staff can see why instead of guessing.
       setHouseholds(
-        (hhRes.data || []).map((h) => ({
+        householdRows.map((h) => ({
           ...h,
           unavailableReason: usedHouseholds.has(h.id) ? 'In another active batch' : '',
-          existingQrs: unreleasedByHousehold[h.id] || [],
+          existingQrs: (aidByHousehold[h.id] || []).filter((d) => !d.released_at),
+          usageRows: aidByHousehold[h.id] || [],
         }))
       )
       setInventory(invRes.data || [])
+      setAidLimitSettings(limitResult.settings)
+      setLimitSetupNeeded(limitsMissing)
       setLoading(false)
     }
     load()
@@ -191,7 +221,10 @@ export default function BatchFormModal({ onClose, onCreated }) {
     })
   }, [households, search, householdBarangay])
 
-  const selectableShown = filteredHouseholds.filter((h) => !h.unavailableReason)
+  const limitFor = (h) => aidLimitState(h, h.usageRows || [], aidLimitSettings)
+  const selectableShown = filteredHouseholds.filter(
+    (h) => !h.unavailableReason && !limitFor(h).reached
+  )
   const unverifiedShown = selectableShown.filter((h) => h.verification_status !== 'verified')
 
   const pickedDonations = donations.filter((d) => selectedDonations.has(d.id))
@@ -288,6 +321,33 @@ export default function BatchFormModal({ onClose, onCreated }) {
     (p) => p.perHousehold == null || p.overDonation || p.overStock
   )
 
+  /* Existing unreleased QRs are reused by item, so only the leftovers create
+     new aid records. This mirrors the save loop below. */
+  function projectedNewForHousehold(h) {
+    const existing = [...(h.existingQrs || [])]
+    let newCount = 0
+    for (const p of quantityProblems) {
+      const d = p.donation
+      const match = existing.findIndex(
+        (q) =>
+          norm(q.item) === norm(d.item) &&
+          (!q.donation_id || !d.id || q.donation_id === d.id)
+      )
+      if (match >= 0) existing.splice(match, 1)
+      else newCount += 1
+    }
+    return newCount
+  }
+
+  const limitProblems = households
+    .filter((h) => selectedHouseholds.has(h.id))
+    .map((h) => {
+      const state = limitFor(h)
+      const adds = projectedNewForHousehold(h)
+      return { household: h, state, adds, projected: state.used + adds }
+    })
+    .filter((p) => p.state.limit != null && p.projected > p.state.limit)
+
   async function save(e) {
     e.preventDefault()
     setError('')
@@ -297,6 +357,15 @@ export default function BatchFormModal({ onClose, onCreated }) {
     }
     if (hasQuantityProblem) {
       setError('Check the quantities — use whole numbers, keep the planned total within the donation and stock on hand, and make sure a split total is at least the number of households.')
+      return
+    }
+    if (limitProblems.length > 0) {
+      const names = limitProblems
+        .map((p) => `${displayName(p.household)} (${p.projected} of ${p.state.limit})`)
+        .join(', ')
+      setError(
+        `Aid limit would be exceeded for ${names}. Remove some items or households, archive an unreleased QR, or raise the limit in Aid limits.`
+      )
       return
     }
 
@@ -593,7 +662,7 @@ export default function BatchFormModal({ onClose, onCreated }) {
               <div>
                 <p className="text-xs font-bold text-ink">Select eligible households ({selectedHouseholds.size})</p>
                 <p className="text-[11px] text-faint">
-                  All registered accounts in the chosen barangay are listed, including accounts not yet verified. Selecting an unverified account verifies it when the batch is created. An unreleased QR is reused instead of creating a duplicate. Accounts already in another Pending or Ongoing batch cannot be selected.
+                  All registered accounts in the chosen barangay are listed, including accounts not yet verified. Selecting an unverified account verifies it when the batch is created. An unreleased QR is reused instead of creating a duplicate. Accounts already in another Pending or Ongoing batch or at their aid limit cannot be selected.
                 </p>
               </div>
               <button type="button" onClick={toggleAllShown} disabled={selectableShown.length === 0}
@@ -602,6 +671,13 @@ export default function BatchFormModal({ onClose, onCreated }) {
                   ? 'Deselect shown' : `Select shown (${selectableShown.length})`}
               </button>
             </div>
+            {limitSetupNeeded && (
+              <p className="mb-2 rounded-lg border border-warn-text bg-warn-bg px-3 py-2 text-[11px] text-warn-text">
+                Aid limits are not set up yet. Run{' '}
+                <span className="font-mono font-semibold">{LIMIT_MIGRATION}</span> in the Supabase SQL
+                Editor so limits are shown and enforced.
+              </p>
+            )}
             <div className="mb-2 grid gap-2 sm:grid-cols-2">
               <label className="block">
                 <span className="mb-1 block text-[10px] font-bold text-muted">Barangay</span>
@@ -631,12 +707,19 @@ export default function BatchFormModal({ onClose, onCreated }) {
             ) : (
               <div className="max-h-64 space-y-1.5 overflow-y-auto">
                 {filteredHouseholds.map((h) => {
+                  const state = limitFor(h)
                   const unavailable = !!h.unavailableReason
+                  const atLimit = state.reached
+                  const disabled = unavailable || atLimit
                   const verified = h.verification_status === 'verified'
+                  const projectedAdds = selectedHouseholds.has(h.id)
+                    ? projectedNewForHousehold(h)
+                    : 0
                   return (
                     <label key={h.id}
-                      className={`flex items-center gap-2 rounded-lg px-3 py-2 text-xs ${unavailable ? 'bg-line-soft/20 opacity-60' : 'bg-line-soft/30'}`}>
-                      <input type="checkbox" disabled={unavailable}
+                      title={atLimit ? 'Raise this household’s aid limit or archive an unreleased aid record first.' : undefined}
+                      className={`flex items-center gap-2 rounded-lg px-3 py-2 text-xs ${disabled ? 'bg-line-soft/20 opacity-60' : 'bg-line-soft/30'}`}>
+                      <input type="checkbox" disabled={disabled}
                         checked={selectedHouseholds.has(h.id)}
                         onChange={() => toggleHousehold(h.id)}
                         className="h-4 w-4 accent-[#1d5fa8]" />
@@ -645,17 +728,20 @@ export default function BatchFormModal({ onClose, onCreated }) {
                         <span className="block text-[10px] font-normal text-faint">
                           Brgy. {h.barangay || 'not set'} · {h.household_size || 0} member{Number(h.household_size) === 1 ? '' : 's'}
                           {h.existingQrs.length > 0 && ` · QR ${h.existingQrs[0].serial_number}${h.existingQrs.length > 1 ? ` +${h.existingQrs.length - 1}` : ''}`}
+                          {state.limit != null && ` · ${state.used}/${state.limit} aid used${projectedAdds ? ` · +${projectedAdds} new` : ''}`}
                         </span>
                       </span>
                       <span className={`ml-auto shrink-0 rounded-full px-2 py-0.5 text-[9px] font-bold ${
                         unavailable ? 'bg-line-soft text-muted'
-                          : h.existingQrs.length ? 'bg-admin-light text-admin-dark'
-                            : verified ? 'bg-donor-light text-donor-dark'
-                              : 'bg-warn-bg text-warn-text'
+                          : atLimit ? 'bg-admin-light text-admin-dark'
+                            : h.existingQrs.length ? 'bg-admin-light text-admin-dark'
+                              : verified ? 'bg-donor-light text-donor-dark'
+                                : 'bg-warn-bg text-warn-text'
                       }`}>
                         {unavailable ? h.unavailableReason
-                          : h.existingQrs.length ? `QR ready (${h.existingQrs.length})`
-                            : verified ? 'Verified' : 'Pending verification'}
+                          : atLimit ? 'Aid limit reached'
+                            : h.existingQrs.length ? `QR ready (${h.existingQrs.length})`
+                              : verified ? 'Verified' : 'Pending verification'}
                       </span>
                     </label>
                   )
@@ -669,9 +755,24 @@ export default function BatchFormModal({ onClose, onCreated }) {
             </p>
           </section>
 
+          {limitProblems.length > 0 && (
+            <div className="rounded-xl border border-admin bg-admin-light px-3 py-2 text-[11px] text-admin-dark">
+              <p className="font-bold">Aid limit would be exceeded</p>
+              <ul className="mt-1 space-y-0.5">
+                {limitProblems.map((p) => (
+                  <li key={p.household.id}>
+                    {displayName(p.household)}: {p.projected} planned but the limit is {p.state.limit}{' '}
+                    ({aidLimitPeriodLabel(p.state.period)}).
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-1">Remove items or households, archive an unreleased QR, or raise the limit in Aid limits.</p>
+            </div>
+          )}
+
           <div className="rounded-xl border-2 border-beneficiary-border bg-beneficiary-light/50 px-3 py-2 text-xs font-semibold text-beneficiary-dark">
             Up to {qrCount} QR{qrCount === 1 ? '' : 's'}: {pickedDonations.length} item{pickedDonations.length === 1 ? '' : 's'} × {householdCount} household{householdCount === 1 ? '' : 's'}.
-            A household’s existing unreleased QR for the same item is reused, so no duplicate is made. The QR appears in My aid &amp; QR; staff scan it in Release aid.
+            A household’s existing unreleased QR for the same item is reused, so no duplicate is made. Every new QR also uses one slot of the household’s aid limit. The QR appears in My aid &amp; QR; staff scan it in Release aid.
           </div>
 
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

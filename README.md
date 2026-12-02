@@ -56,6 +56,11 @@ npm install
     (`batches`, `batch_donations`, `batch_beneficiaries`), links aid records with
     `distributions.batch_id`, and prevents the same donation or household from
     being planned in two active batches.
+    `20261204_beneficiary_aid_limits.sql` adds the admin-configurable household
+    aid limit (`aid_limit_settings`), an optional per-household
+    `beneficiaries.aid_limit_override`, and database guards that block extra
+    assignments and QR releases once a household reaches its limit. Limits can
+    count aid over a lifetime, per year, or per month.
     If the SQL Editor shows an RLS dialog, choose **Run and enable RLS** rather
     than Run without RLS.
 4. Go to **Project Settings → API** and copy your **Project URL** and
@@ -91,6 +96,7 @@ src/
 │   ├── donor/                   # login, dashboard, distribution status
 │   ├── admin/                   # login, dashboard, donations/registry/release tabs
 │   │   ├── VerifyAssignModal.jsx # verify household → assign item + donation → QR
+│   │   ├── AidLimitsTab.jsx      # global and per-household aid limits
 │   │   └── DistributionRecordTab.jsx # released aid record + per-item totals, CSV/print
 │   └── beneficiary/             # register, aid/QR panel, dashboard, aid history
 ├── components/
@@ -98,6 +104,7 @@ src/
 │   ├── ClaimQr.jsx              # QR + code shown in the beneficiary dashboard
 │   └── QrScanField.jsx          # camera/manual QR-code lookup for staff
 ├── lib/
+│   ├── aidLimits.js             # limit settings, periods, usage helpers
 │   ├── aidStatus.js             # shared Ready to claim / Released labels
 │   ├── claimQr.js               # claim code + QR payload helpers
 │   └── supabase.js              # Supabase client
@@ -142,19 +149,32 @@ supabase/schema.sql              # full DB schema + RLS policies
   **Qty / household** or **Split total**: typing a whole amount such as 5000
   for 5 selected households assigns 1000 to each. The share is recalculated
   whenever the household selection changes, and any odd remainder is shown.
+- **Aid limits** (admin sidebar → Release aid → Aid limits) sets a default maximum number of
+  aid records per household and can optionally override it for one household.
+  Choose a lifetime, yearly, or monthly period. An assigned QR already uses one
+  slot; released aid stays counted inside the selected period, and archived
+  records free their slot again. The database rejects a new assignment or QR
+  release that would exceed the limit, and the registry and batch form disable
+  or warn about households that have reached it.
 - **Reports** is also a branch in the blue Admin sidebar: clicking it reveals
   the hidden **Report generator** and **Requisition (RIS)** items underneath.
   Direct links to either child auto-open the Reports branch. The Reports →
   Beneficiaries tab lists **all registered households**, including those with
   no aid assigned yet (marked "No aid yet"); older walk-in aid records without
-  a registry row are still shown.
+  a registry row are still shown. Claimed and unclaimed aid are shown together:
+  a record is **Claimed** when `released_at` is set (QR scanned in Release aid)
+  and **Unclaimed** when it is assigned but not yet released. The summary cards
+  and each household card show both counts, and the distribution CSV includes
+  Claim status and Released at columns.
 - The beneficiary dashboard refreshes via Supabase realtime when aid is assigned
   or released.
 - Assigned aid is saved as `confirmed` (so donor reports keep working) with
   `assigned_by` set. Staff then **Release aid**: scan or type the code and tap
   Give this aid & confirm release, which sets `released_at`/`released_by`.
-  A QR can only be released once. The code is the record's `serial_number`; the
-  QR encodes `BANTAYAYUDA-CLAIM:<code>`.
+  If the wrong household or item was assigned, use **Decline / cancel this aid**
+  instead: the QR moves to Archive, disappears from the beneficiary dashboard,
+  and frees its aid-limit slot. A QR can only be released once. The code is the
+  record's `serial_number`; the QR encodes `BANTAYAYUDA-CLAIM:<code>`.
 - **Distribution record** (admin sidebar → Operations, or the link on Release
   aid) lists every QR that was actually handed over: item, quantity, household,
   barangay, batch, release date/time, releasing staff, and code. Its

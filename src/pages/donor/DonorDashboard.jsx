@@ -548,12 +548,12 @@ export default function DonorDashboard() {
   }, [dist, donations])
 
   const statCards = [
-    { label: 'Total donations', value: stats.total, icon: 'gift', accent: GREEN },
+    { label: 'Total donations', value: stats.total, icon: 'gift', accent: GREEN, tab: 'history', hint: 'History' },
     distReady
-      ? { label: 'Fully delivered', value: `${stats.distributed} / ${stats.total}`, icon: 'check', accent: '#2f855a' }
-      : { label: 'Confirmed', value: stats.confirmed, icon: 'check', accent: '#2f855a' },
-    { label: 'Barangays helped', value: `${stats.barangayCount} / 22`, icon: 'pin', accent: '#1d5fa8' },
-    { label: 'Last donation', value: stats.last ? fmtDate(stats.last) : '—', icon: 'clock', accent: '#0e7490', small: true },
+      ? { label: 'Fully delivered', value: `${stats.distributed} / ${stats.total}`, icon: 'check', accent: '#2f855a', tab: 'history', hint: 'History' }
+      : { label: 'Confirmed', value: stats.confirmed, icon: 'check', accent: '#2f855a', tab: 'history', hint: 'History' },
+    { label: 'Barangays helped', value: `${stats.barangayCount} / 22`, icon: 'pin', accent: '#1d5fa8', tab: 'map', hint: 'Map' },
+    { label: 'Last donation', value: stats.last ? fmtDate(stats.last) : '—', icon: 'clock', accent: '#0e7490', small: true, tab: 'history', hint: 'History' },
   ]
 
   async function handleSaveProfile(e) {
@@ -825,9 +825,13 @@ export default function DonorDashboard() {
             {/* Stat cards */}
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4">
               {statCards.map((s) => (
-                <div
+                <button
                   key={s.label}
-                  className="relative h-full overflow-hidden rounded-card bg-white p-3 pt-4 shadow-[0_2px_8px_rgba(0,0,0,0.1)] sm:p-4 sm:pt-5"
+                  type="button"
+                  onClick={() => goToTab(s.tab)}
+                  aria-label={`${s.label}: ${s.value}. Open ${s.hint}.`}
+                  title={`Open ${s.hint}`}
+                  className="group relative h-full overflow-hidden rounded-card bg-white p-3 pt-4 text-left shadow-[0_2px_8px_rgba(0,0,0,0.1)] transition hover:-translate-y-0.5 hover:shadow-[0_6px_16px_rgba(0,0,0,0.14)] focus:outline-none focus-visible:ring-2 focus-visible:ring-donor/50 sm:p-4 sm:pt-5"
                 >
                   <div className="absolute inset-x-0 top-0 h-1.5" style={{ background: s.accent }} />
                   <div className="flex items-start justify-between gap-2">
@@ -838,13 +842,19 @@ export default function DonorDashboard() {
                       </div>
                     </div>
                     <div
-                      className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-black/5 sm:flex"
+                      className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-black/5 transition group-hover:bg-black/10 sm:flex"
                       style={{ color: s.accent }}
                     >
                       <Icon path={icons[s.icon]} className="h-4 w-4" />
                     </div>
                   </div>
-                </div>
+                  <div
+                    className="mt-1.5 text-[10px] font-bold opacity-70 transition group-hover:opacity-100"
+                    style={{ color: s.accent }}
+                  >
+                    Open {s.hint} →
+                  </div>
+                </button>
               ))}
             </div>
 
@@ -1058,9 +1068,12 @@ export default function DonorDashboard() {
                     {donations.slice(0, 5).map((d) => {
                       const c = categoryColor(d.category)
                       return (
-                        <div
+                        <button
                           key={d.id}
-                          className="flex flex-col gap-2.5 rounded-xl border border-line-soft px-3 py-3 transition hover:bg-line-soft/30 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-4"
+                          type="button"
+                          onClick={() => goToTab('history')}
+                          title="Open donation history"
+                          className="flex w-full flex-col gap-2.5 rounded-xl border border-line-soft px-3 py-3 text-left transition hover:border-donor-border hover:bg-line-soft/30 focus:outline-none focus-visible:ring-2 focus-visible:ring-donor/40 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-4"
                         >
                           <div className="flex min-w-0 items-center gap-3">
                             <span
@@ -1090,7 +1103,7 @@ export default function DonorDashboard() {
                               {d.quantity} {d.unit || ''}
                             </span>
                           </div>
-                        </div>
+                        </button>
                       )
                     })}
                   </div>

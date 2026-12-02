@@ -107,6 +107,7 @@ export default function ReviewDistributionsTab() {
         .from('distributions')
         .select('*')
         .eq('status', 'confirmed')
+        .is('archived_at', null)
         .order('created_at', { ascending: false })
         .limit(400),
       supabase
@@ -143,6 +144,7 @@ export default function ReviewDistributionsTab() {
         .from('distributions')
         .select('*')
         .eq('serial_number', parsed)
+        .is('archived_at', null)
         .maybeSingle()
       if (lookupError) {
         setError(`Could not look up that code. ${lookupError.message}`)
@@ -159,7 +161,7 @@ export default function ReviewDistributionsTab() {
       ? row.released_at
         ? `Code ${parsed} was already released on ${fmtDate(row.released_at)}.`
         : `Code ${parsed} found. Check the aid below, then confirm release.`
-      : `No aid record found for ${parsed}.`
+      : `No active aid record found for ${parsed}. It may have been declined or archived.`
 
     // A scanned code outside the chosen status/period must not look "missing":
     // open it under All so the record stays visible in the list below too.
@@ -231,6 +233,48 @@ export default function ReviewDistributionsTab() {
       return
     }
     setNotice(`Released ${scanned.item} to ${scanned.household_head || 'the household'}. The record now shows as released in their aid history.`)
+    setScanned(null)
+    setSearch('')
+    await load()
+  }
+
+  async function decline() {
+    if (!scanned || busy) return
+    if (scanned.released_at) {
+      setNotice('This QR was already released and can no longer be declined.')
+      return
+    }
+
+    const name = scanned.household_head || 'this household'
+    if (!window.confirm(
+      `Decline the aid assigned to ${name}?\n\nThis cancels the QR, hides it from the beneficiary, frees their aid slot, and moves the record to Archive.`
+    )) return
+
+    setBusy(true)
+    setNotice('')
+    setError('')
+    const { data: declined, error: declineError } = await supabase
+      .from('distributions')
+      .update({ archived_at: new Date().toISOString() })
+      .eq('id', scanned.id)
+      .is('released_at', null)
+      .select('id')
+
+    if (declineError) {
+      setBusy(false)
+      setError(`Could not decline this aid. ${declineError.message}`)
+      return
+    }
+
+    if (!declined || declined.length === 0) {
+      setBusy(false)
+      setNotice('This QR was already released by another staff member, so it could not be declined.')
+      await load()
+      return
+    }
+
+    setBusy(false)
+    setNotice(`Declined the aid assigned to ${name}. It is now in Archive, and the household's aid slot is free again. Assign the aid to the correct household in Individual aid.`)
     setScanned(null)
     setSearch('')
     await load()
@@ -338,15 +382,28 @@ export default function ReviewDistributionsTab() {
                     Released {fmtDate(scanned.released_at)}
                   </p>
                 ) : (
-                  <button
-                    type="button"
-                    onClick={release}
-                    disabled={busy}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-donor px-5 py-3 text-sm font-bold text-white transition hover:bg-donor-dark disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    <Icon path={icons.check} className="h-4 w-4" />
-                    {busy ? 'Releasing…' : 'Give this aid & confirm release'}
-                  </button>
+                  <div className="flex flex-col items-stretch gap-2 sm:items-end">
+                    <button
+                      type="button"
+                      onClick={release}
+                      disabled={busy}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-donor px-5 py-3 text-sm font-bold text-white transition hover:bg-donor-dark disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <Icon path={icons.check} className="h-4 w-4" />
+                      {busy ? 'Working…' : 'Give this aid & confirm release'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={decline}
+                      disabled={busy}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-warn-text bg-warn-bg px-4 py-2 text-xs font-bold text-warn-text transition hover:bg-warn-bg/70 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      Decline / cancel this aid
+                    </button>
+                    <p className="max-w-[15rem] text-[10px] leading-relaxed text-faint">
+                      Wrong beneficiary or item? Decline it instead of releasing. The QR moves to Archive and the aid slot is freed.
+                    </p>
+                  </div>
                 )}
               </div>
             </div>

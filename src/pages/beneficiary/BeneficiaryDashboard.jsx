@@ -403,10 +403,10 @@ export default function BeneficiaryDashboard() {
   }
 
   const statCards = [
-    { label: 'Aid assigned', value: aidLoading ? '…' : totalAid, icon: 'gift', accent: '#1d5fa8' },
-    { label: 'Ready to claim', value: aidLoading ? '…' : readyAid.length, icon: 'clock', accent: '#b7791f', small: true },
-    { label: 'Household members', value: household?.household_size ?? '—', icon: 'users', accent: '#0e7490' },
-    { label: 'Barangay', value: household?.barangay || '—', icon: 'pin', accent: '#2f855a', small: true },
+    { label: 'Aid assigned', value: aidLoading ? '…' : totalAid, icon: 'gift', accent: '#1d5fa8', tab: 'claim', hint: 'My aid & QR' },
+    { label: 'Ready to claim', value: aidLoading ? '…' : readyAid.length, icon: 'clock', accent: '#b7791f', small: true, tab: 'claim', hint: 'My aid & QR' },
+    { label: 'Household members', value: household?.household_size ?? '—', icon: 'users', accent: '#0e7490', tab: 'profile', hint: 'My profile' },
+    { label: 'Barangay', value: household?.barangay || '—', icon: 'pin', accent: '#2f855a', small: true, tab: 'profile', hint: 'My profile' },
   ]
 
   const navItem = (active) =>
@@ -514,7 +514,15 @@ export default function BeneficiaryDashboard() {
               )}
               <div className="mt-4 grid grid-cols-2 gap-3 sm:mt-5 sm:gap-4 lg:grid-cols-4">
                 {statCards.map((s) => (
-                  <Card key={s.label} className="p-3 pt-4 sm:p-5" style={{ borderTop: `4px solid ${s.accent}` }}>
+                  <button
+                    key={s.label}
+                    type="button"
+                    onClick={() => setTab(s.tab)}
+                    aria-label={`${s.label}: ${s.value}. Open ${s.hint}.`}
+                    title={`Open ${s.hint}`}
+                    className="group rounded-card bg-white p-3 pt-4 text-left shadow-[0_2px_6px_rgba(0,0,0,0.08)] transition hover:-translate-y-0.5 hover:shadow-[0_6px_14px_rgba(0,0,0,0.10)] focus:outline-none focus-visible:ring-2 focus-visible:ring-beneficiary/50 sm:p-5"
+                    style={{ borderTop: `4px solid ${s.accent}` }}
+                  >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="text-[10px] font-semibold leading-tight text-faint sm:text-xs">{s.label}</div>
@@ -522,11 +530,17 @@ export default function BeneficiaryDashboard() {
                           {loading ? '…' : s.value}
                         </div>
                       </div>
-                      <div className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-black/5 sm:flex" style={{ color: s.accent }}>
+                      <div className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-black/5 transition group-hover:bg-black/10 sm:flex" style={{ color: s.accent }}>
                         <Icon path={icons[s.icon]} className="h-5 w-5" />
                       </div>
                     </div>
-                  </Card>
+                    <div
+                      className="mt-1.5 text-[10px] font-bold opacity-70 transition group-hover:opacity-100"
+                      style={{ color: s.accent }}
+                    >
+                      Open {s.hint} →
+                    </div>
+                  </button>
                 ))}
               </div>
 
@@ -560,9 +574,12 @@ export default function BeneficiaryDashboard() {
                   ) : (
                     <div className="space-y-2 p-3 sm:p-4">
                       {aid.slice(0, 3).map((r, i) => (
-                        <div
+                        <button
                           key={r.id || i}
-                          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line-soft px-3 py-3"
+                          type="button"
+                          onClick={() => navigate('/beneficiary/history')}
+                          title="Open my aid history"
+                          className="flex w-full flex-wrap items-center justify-between gap-3 rounded-xl border border-line-soft px-3 py-3 text-left transition hover:border-beneficiary-border hover:bg-black/[0.03] focus:outline-none focus-visible:ring-2 focus-visible:ring-beneficiary/40"
                         >
                           <div className="flex min-w-0 items-center gap-3">
                             <span
@@ -584,7 +601,7 @@ export default function BeneficiaryDashboard() {
                             </div>
                           </div>
                           <Badge tone={aidStatus(r).tone}>{aidStatus(r).label}</Badge>
-                        </div>
+                        </button>
                       ))}
                     </div>
                   )}

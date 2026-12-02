@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import Card from '../../components/ui/Card.jsx'
 import Button from '../../components/ui/Button.jsx'
@@ -54,10 +54,32 @@ export const CATEGORIES = {
 }
 
 export const UNITS = [
-  'pcs', 'kg', 'g', 'L', 'mL', 'sacks', 'boxes', 'packs', 'bottles', 'cans',
+  'pcs', 'kg', 'g', 'L', 'mL', 'sacks', 'bags', 'boxes', 'packs', 'bottles', 'cans',
   'sets', 'pairs', 'rolls', 'cartons', 'sachets', 'tubes', 'sheets', 'meters',
-  'bundles', 'kits', 'dozen', 'gallons', 'PHP',
+  'bundles', 'kits', 'dozen', 'gallons', 'vials', 'ampoules', 'tablets', 'capsules', 'PHP',
 ]
+
+/* Free-text unit with common units as suggestions, so staff can enter units
+   that are not in the list yet (for example bags of blood). */
+function UnitField({ value, onChange, required = false, className = '' }) {
+  const listId = useId()
+  return (
+    <>
+      <input
+        type="text"
+        list={listId}
+        value={value}
+        required={required}
+        placeholder="e.g. bags, pcs, kg"
+        onChange={(e) => onChange(e.target.value)}
+        className={className}
+      />
+      <datalist id={listId}>
+        {UNITS.map((u) => <option key={u} value={u} />)}
+      </datalist>
+    </>
+  )
+}
 
 export const DONOR_TYPES = [
   { value: 'non-government', label: 'Non-government / Private' },
@@ -111,6 +133,7 @@ export function useAllCategories() {
 /* ── Unit that usually goes with an item (pants → pcs, rice → kg, canned goods → cans …).
    First matching rule wins; otherwise fall back on the category. ── */
 const UNIT_RULES = [
+  [/^blood$|blood bag|blood transfusion|whole blood|packed red|platelets|plasma/, 'bags'],
   [/cash|pera/, 'PHP'],
   [/^canned |infant formula/, 'cans'],
   [/bottled water|hand sanitizer|shampoo|conditioner|body wash|peanut butter|cooking oil|soy sauce|vinegar/, 'bottles'],
@@ -605,13 +628,14 @@ export function EditDonationRow({ donation, categories, onCancel, onSaved, sugge
     setError('')
     setSaving(true)
     const finalItem = form.item === OTHER ? form.customItem : form.item
+    const unit = form.unit.trim() || suggestUnit(form.category, finalItem)
     const { error: saveError } = await supabase
       .from('donations')
       .update({
         category: form.category,
         item: finalItem,
         quantity,
-        unit: form.unit,
+        unit,
         barangay: form.barangay,
         donor_type: form.donorType,
         description: form.description,
@@ -650,13 +674,11 @@ export function EditDonationRow({ donation, categories, onCancel, onSaved, sugge
         </div>
         <div>
           <label className="mb-1.5 block text-xs font-bold text-ink">Unit</label>
-          <select
+          <UnitField
             value={form.unit}
-            onChange={(e) => update('unit', e.target.value)}
+            onChange={(v) => update('unit', v)}
             className="w-full rounded-lg border border-line bg-white px-3 py-2 text-sm outline-none focus:border-admin"
-          >
-            {UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
-          </select>
+          />
         </div>
 
         <div className="sm:col-span-2">
@@ -1292,6 +1314,7 @@ export default function DonationsTab() {
     }
 
     const finalItem = (form.item === OTHER ? form.customItem : form.item).trim()
+    const unit = form.unit.trim() || suggestUnit(finalCategory, form.item, form.customItem)
 
     const row = {
       donor_id: donorId,
@@ -1299,7 +1322,7 @@ export default function DonationsTab() {
       category: finalCategory,
       item: finalItem,
       quantity,
-      unit: form.unit,
+      unit,
       barangay: form.barangay,
       donor_type: form.donorType,
       recorded_by: form.recordedBy,
@@ -1327,7 +1350,7 @@ export default function DonationsTab() {
       const shouldPersist = !queued && (isBrandNewCategory || isNewItem)
 
       if (shouldPersist) {
-        const ok = await saveCustomCategory(finalCategory, finalItem, form.unit)
+        const ok = await saveCustomCategory(finalCategory, finalItem, unit)
         if (ok) {
           await reloadCategories()
           setSavedNote(
@@ -1704,17 +1727,15 @@ export default function DonationsTab() {
           </div>
           <div>
             <label className="mb-1.5 block text-xs font-bold text-ink">Unit</label>
-            <select
+            <UnitField
               required
               value={form.unit}
-              onChange={(e) => {
+              onChange={(v) => {
                 setUnitTouched(true)
-                update('unit', e.target.value)
+                update('unit', v)
               }}
               className="w-full rounded-xl border-2 border-line bg-white px-4 py-3 text-sm outline-none transition focus:border-admin focus:ring-4 focus:ring-admin/10"
-            >
-              {UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
-            </select>
+            />
             {form.item && suggestedUnit && form.unit === suggestedUnit && (
               <p className="mt-1 text-xs text-faint">✨ Unit suggested from the item.</p>
             )}
