@@ -467,31 +467,34 @@ export default function BeneficiaryDashboard() {
       {/* Main */}
       <main className="pb-28 lg:pl-64 lg:pb-10">
         <div className="mx-auto max-w-5xl px-3 pt-4 sm:px-4 sm:pt-6">
-          {/* Hero banner */}
-          <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#1e4a7a] to-[#0b2545] p-4 text-white shadow-lg sm:p-6">
-            <div className="pointer-events-none absolute -right-10 -top-16 h-56 w-56 rounded-full bg-white/10" />
-            <div className="pointer-events-none absolute -bottom-20 left-1/3 h-48 w-48 rounded-full bg-[#1d5fa8]/20" />
-            <div className="relative flex flex-wrap items-start justify-between gap-4">
-              <div className="flex min-w-0 items-center gap-3 sm:gap-4">
-                <AvatarView />
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-white/75">{tabTitles[tab]}</p>
-                  <h1 className="truncate text-lg font-extrabold sm:text-2xl">{loading ? 'Loading…' : displayName}</h1>
-                  <p className="truncate text-xs text-white/70 sm:text-sm">
-                    {household?.barangay ? `Brgy. ${household.barangay} · ` : ''}{email}
-                  </p>
+          {/* Hero banner — hidden on My profile because that tab already shows
+              the photo, name, and registered details. */}
+          {tab !== 'profile' && (
+            <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#1e4a7a] to-[#0b2545] p-4 text-white shadow-lg sm:p-6">
+              <div className="pointer-events-none absolute -right-10 -top-16 h-56 w-56 rounded-full bg-white/10" />
+              <div className="pointer-events-none absolute -bottom-20 left-1/3 h-48 w-48 rounded-full bg-[#1d5fa8]/20" />
+              <div className="relative flex flex-wrap items-start justify-between gap-4">
+                <div className="flex min-w-0 items-center gap-3 sm:gap-4">
+                  <AvatarView />
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-white/75">{tabTitles[tab]}</p>
+                    <h1 className="truncate text-lg font-extrabold sm:text-2xl">{loading ? 'Loading…' : displayName}</h1>
+                    <p className="truncate text-xs text-white/70 sm:text-sm">
+                      {household?.barangay ? `Brgy. ${household.barangay} · ` : ''}{email}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-col items-end gap-2 text-right">
+                  <span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[10px] font-bold ${
+                    verified ? 'border-white/20 bg-white/10 text-white/90' : 'border-warn-bg bg-warn-bg/25 text-white'
+                  }`}>
+                    <Icon path={icons.shield} className="h-3 w-3" />
+                    {verified ? 'Verified household' : 'For verification'}
+                  </span>
                 </div>
               </div>
-              <div className="flex flex-col items-end gap-2 text-right">
-                <span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[10px] font-bold ${
-                  verified ? 'border-white/20 bg-white/10 text-white/90' : 'border-warn-bg bg-warn-bg/25 text-white'
-                }`}>
-                  <Icon path={icons.shield} className="h-3 w-3" />
-                  {verified ? 'Verified household' : 'For verification'}
-                </span>
-              </div>
             </div>
-          </div>
+          )}
 
           {/* ───────── Overview ───────── */}
           {tab === 'overview' && (
