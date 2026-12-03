@@ -8,6 +8,7 @@ import PageBanner from '../../components/ui/PageBanner.jsx'
 import { supabase } from '../../lib/supabase.js'
 import { submitDonation, cachedFetch } from '../../lib/offlineQueue.js'
 import { onlyDigits, positiveWholeNumber } from '../../lib/quantity.js'
+import { expiryInfo } from '../../lib/expiry.js'
 import { loadStaffIdentity } from '../../lib/staffIdentity.js'
 import { BARANGAY_POSITIONS } from '../../components/ui/BarangayMap.jsx'
 
@@ -611,6 +612,7 @@ export function EditDonationRow({ donation, categories, onCancel, onSaved, sugge
     donorType: donation.donor_type || 'non-government',
     description: donation.description || '',
     isPrivate: donation.is_private || false,
+    expirationDate: String(donation.expiration_date || '').slice(0, 10),
   })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -640,11 +642,18 @@ export function EditDonationRow({ donation, categories, onCancel, onSaved, sugge
         donor_type: form.donorType,
         description: form.description,
         is_private: form.isPrivate,
+        expiration_date: form.expirationDate || null,
       })
       .eq('id', donation.id)
     setSaving(false)
-    if (saveError) setError(saveError.message)
-    else onSaved()
+    if (saveError) {
+      const message = String(saveError.message || '')
+      setError(
+        saveError.code === '42703' || /expiration_date|column/i.test(message)
+          ? 'The database needs the donation expiry column. Run supabase/migrations/20261205_donation_expiration_date.sql in the Supabase SQL Editor.'
+          : message || 'Could not save this donation. Try again.'
+      )
+    } else onSaved()
   }
 
   return (
@@ -679,6 +688,21 @@ export function EditDonationRow({ donation, categories, onCancel, onSaved, sugge
             onChange={(v) => update('unit', v)}
             className="w-full rounded-lg border border-line bg-white px-3 py-2 text-sm outline-none focus:border-admin"
           />
+        </div>
+
+        <div>
+          <label className="mb-1.5 block text-xs font-bold text-ink">
+            Expiration date <span className="font-normal text-faint">(optional)</span>
+          </label>
+          <input
+            type="date"
+            value={form.expirationDate}
+            onChange={(e) => update('expirationDate', e.target.value)}
+            className="w-full rounded-lg border border-line bg-white px-3 py-2 text-sm outline-none focus:border-admin"
+          />
+          <p className="mt-1 text-[11px] text-faint">
+            Saved on the donation and copied to Inventory so the expiry is correct.
+          </p>
         </div>
 
         <div className="sm:col-span-2">
@@ -836,6 +860,7 @@ export function DateRangeFilter({ donations, dateFrom, dateTo, setDateFrom, setD
 /* ── One donation as a compact tappable box. `actions` (Edit/Archive buttons) is optional. ── */
 export function DonationBox({ d, isOpen, onToggle, actions }) {
   const c = categoryColor(d.category)
+  const expiry = expiryInfo(d.expiration_date)
   return (
     <div
       className={`overflow-hidden rounded-card border-t-4 bg-white shadow-[0_2px_6px_rgba(0,0,0,0.08)] ${
@@ -894,6 +919,12 @@ export function DonationBox({ d, isOpen, onToggle, actions }) {
             <div><span className="text-faint">Barangay / place:</span> {d.barangay || '—'}</div>
             <div><span className="text-faint">Recorded by:</span> {d.recorded_by || '—'}</div>
             <div><span className="text-faint">Date &amp; time:</span> {formatDateTime(d.created_at)}</div>
+            <div>
+              <span className="text-faint">Expiration date:</span>{' '}
+              {expiry
+                ? <span className={expiry.expired ? 'font-semibold text-admin' : ''}>{expiry.label}</span>
+                : '—'}
+            </div>
             <div><span className="text-faint">Donor identity:</span> {d.is_private ? 'Private' : 'Public'}</div>
           </div>
 
@@ -957,6 +988,7 @@ export default function DonationsTab() {
     recordedBy: '',
     description: '',
     isPrivate: false,
+    expirationDate: '',
   })
   const [status, setStatus] = useState('')
   const [savedNote, setSavedNote] = useState('')
@@ -1102,6 +1134,7 @@ export default function DonationsTab() {
       item: known ? row.item : OTHER,
       customItem: known ? '' : (row.item || ''),
       unit: known ? suggestUnit(category, row.item) : suggestUnit(category, OTHER, row.item),
+      expirationDate: '',
     }))
     window.setTimeout(() => {
       document.getElementById('donation-item-field')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
@@ -1118,12 +1151,13 @@ export default function DonationsTab() {
       item: v === OTHER_CATEGORY ? OTHER : '',
       customItem: '',
       unit: suggestUnit(v, v === OTHER_CATEGORY ? OTHER : ''),
+      expirationDate: '',
     }))
   }
 
   function handleItemChange(v) {
     setUnitTouched(false)
-    setForm((f) => ({ ...f, item: v, customItem: '', unit: suggestUnit(f.category, v, '') }))
+    setForm((f) => ({ ...f, item: v, customItem: '', unit: suggestUnit(f.category, v, ''), expirationDate: '' }))
   }
 
   function handleCustomItemChange(v) {
@@ -1328,6 +1362,7 @@ export default function DonationsTab() {
       recorded_by: form.recordedBy,
       description: form.description,
       is_private: form.isPrivate,
+      expiration_date: form.expirationDate || null,
       status: 'confirmed',
     }
 
@@ -1335,6 +1370,14 @@ export default function DonationsTab() {
     const { error, queued } = await submitDonation({ row, donorEmail: form.donorEmail.trim() })
 
     setStatus(error ? 'error' : queued ? 'queued' : 'success')
+    if (error) {
+      const message = String(error.message || '')
+      setSavedNote(
+        error.code === '42703' || /expiration_date|column/i.test(message)
+          ? 'The database needs the donation expiry column. Run supabase/migrations/20261205_donation_expiration_date.sql in the Supabase SQL Editor.'
+          : message || 'Could not save — please check the fields and try again.'
+      )
+    }
     if (!error) {
       // Keep newly typed categories AND items for next time. A new item can be
       // added under a built-in category too (via "Other (specify)"), so don't
@@ -1382,6 +1425,7 @@ export default function DonationsTab() {
         recordedBy: form.recordedBy, // keep staff name filled in for the next entry
         description: '',
         isPrivate: false,
+        expirationDate: '',
       })
       if (!queued) loadDonations()
       loadInventory() // saved stock changes the priority list right away
@@ -1416,7 +1460,7 @@ export default function DonationsTab() {
       {/* ── Header ── */}
       <PageBanner
         title="Donations"
-        description="Record donations for donors, including guests. To edit or archive an entry, open it from Inventory."
+        description="Record donations for donors, including guests. Add the expiry date here so Inventory stays correct. To edit or archive an entry, open it from Inventory."
         icon={
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6">
             <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z" />
@@ -1751,6 +1795,21 @@ export default function DonationsTab() {
                 Suggested: {suggestedUnit}. Tap to use it
               </button>
             )}
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-xs font-bold text-ink">
+              Expiration date <span className="font-normal text-faint">(optional)</span>
+            </label>
+            <input
+              type="date"
+              value={form.expirationDate}
+              onChange={(e) => update('expirationDate', e.target.value)}
+              className="w-full rounded-xl border-2 border-line bg-white px-4 py-3 text-sm outline-none transition focus:border-admin focus:ring-4 focus:ring-admin/10"
+            />
+            <p className="mt-1 text-[11px] text-faint">
+              Copied to Inventory when this donation is saved, so the expiry date is correct.
+            </p>
           </div>
 
           {manageableCategories.length > 0 && (

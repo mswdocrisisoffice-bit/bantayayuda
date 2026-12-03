@@ -61,7 +61,7 @@ export default function BeneficiaryLogin() {
           <PasswordInput
             required
             autoComplete="current-password"
-            placeholder="Password"
+            placeholder=""
             label="Password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}

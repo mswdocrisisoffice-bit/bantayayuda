@@ -60,16 +60,95 @@ canvas {
   }
 }
 
-/* ── Admin background photo ──
-   The fixed photo starts after the navigation sidebar on desktop, so the
-   picture is centered in the area staff actually see — not behind the menu. */
-.admin-bg-photo {
-  left: 0;
+/* ── Admin background ──
+   A visible blue-slate dashboard wash: navy pulls from the sidebar, a warm
+   red glow nods to the admin accent, and a fine grid gives the page structure
+   without competing with the white cards. */
+.admin-bg {
+  background-color: #e8eef6;
+  background-image:
+    radial-gradient(55rem 40rem at 6% -8%, rgba(163, 45, 45, 0.16), transparent 60%),
+    radial-gradient(60rem 46rem at 104% -10%, rgba(11, 37, 69, 0.22), transparent 62%),
+    radial-gradient(52rem 40rem at 94% 108%, rgba(24, 95, 165, 0.16), transparent 62%),
+    radial-gradient(45rem 36rem at 0% 108%, rgba(163, 45, 45, 0.07), transparent 65%),
+    linear-gradient(150deg, #eef3f9 0%, #e3ebf5 48%, #eef1ea 100%);
+  background-attachment: fixed;
 }
 
-@media (min-width: 1024px) {
-  .admin-bg-photo {
-    left: var(--admin-bg-left, 0px);
+/* Fine grid, masked so it is strongest at the top and fades behind content. */
+.admin-bg::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(11, 37, 69, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(11, 37, 69, 0.05) 1px, transparent 1px);
+  background-size: 48px 48px;
+  -webkit-mask-image: radial-gradient(ellipse 110% 85% at 50% 0%, #000 15%, transparent 85%);
+  mask-image: radial-gradient(ellipse 110% 85% at 50% 0%, #000 15%, transparent 85%);
+  pointer-events: none;
+}
+
+/* Slow, blurred colour orbs — transform-only animation stays on the GPU. */
+.admin-bg-orb {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(80px);
+  opacity: 0.7;
+  animation: adminOrbFloat 22s ease-in-out infinite;
+  will-change: transform;
+}
+
+.admin-bg-orb-red {
+  top: -8rem;
+  left: -6rem;
+  height: 24rem;
+  width: 24rem;
+  background: radial-gradient(circle, rgba(163, 45, 45, 0.45), transparent 70%);
+}
+
+.admin-bg-orb-navy {
+  top: 18%;
+  right: -9rem;
+  height: 28rem;
+  width: 28rem;
+  background: radial-gradient(circle, rgba(11, 37, 69, 0.5), transparent 70%);
+  animation-duration: 28s;
+  animation-delay: -9s;
+}
+
+.admin-bg-orb-blue {
+  bottom: -10rem;
+  right: 12%;
+  height: 26rem;
+  width: 26rem;
+  background: radial-gradient(circle, rgba(24, 95, 165, 0.35), transparent 70%);
+  animation-duration: 32s;
+  animation-delay: -16s;
+}
+
+@keyframes adminOrbFloat {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(18px, 26px, 0) scale(1.06); }
+}
+
+@media (max-width: 640px) {
+  .admin-bg-orb {
+    filter: blur(48px);
+  }
+
+  .admin-bg-orb-blue {
+    display: none;
+  }
+
+  .admin-bg::before {
+    background-size: 36px 36px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-bg-orb {
+    animation: none;
   }
 }
 

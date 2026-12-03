@@ -103,6 +103,15 @@ export default function InventoryTab() {
       .order('category', { ascending: true })
       .order('item', { ascending: true })
     setItems(data || [])
+    // Keep an open stock-details modal in sync after a donation edit changes
+    // its expiry date or unit.
+    setSelected((cur) => {
+      if (!cur) return cur
+      const row = (data || []).find((i) => i.id === cur.id)
+      return row
+        ? { ...cur, unit: row.unit, expirationDate: row.expiration_date }
+        : cur
+    })
     setLoading(false)
   }
 

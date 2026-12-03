@@ -4,6 +4,7 @@ import Card from '../../components/ui/Card.jsx'
 import Avatar from '../../components/ui/Avatar.jsx'
 import PageBanner from '../../components/ui/PageBanner.jsx'
 import { supabase } from '../../lib/supabase.js'
+import { RELATIONS, SEX_OPTIONS } from '../../lib/familyOptions.js'
 import { accountActivity, ACTIVITY_TONES } from '../../lib/lastSeen.js'
 import {
   loadReturnableDistributions,
@@ -237,6 +238,7 @@ function EditHouseholdRow({ household, onCancel, onSaved }) {
                 className="rounded border border-line px-2 py-1.5 text-xs outline-none focus:border-admin sm:col-span-2"
               />
               <input
+                list="registry-relation-options"
                 placeholder="Relation"
                 value={m.relation}
                 onChange={(e) => updateMember(i, 'relation', e.target.value)}
@@ -249,12 +251,16 @@ function EditHouseholdRow({ household, onCancel, onSaved }) {
                 className="rounded border border-line px-2 py-1.5 text-xs outline-none focus:border-admin"
               />
               <div className="flex gap-1">
-                <input
-                  placeholder="Sex"
+                <select
                   value={m.sex}
                   onChange={(e) => updateMember(i, 'sex', e.target.value)}
                   className="w-full rounded border border-line px-2 py-1.5 text-xs outline-none focus:border-admin"
-                />
+                >
+                  <option value="">Sex</option>
+                  {SEX_OPTIONS.map((s) => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
+                </select>
                 {familyMembers.length > 1 && (
                   <button type="button" onClick={() => removeMemberRow(i)} className="px-1 text-admin">
                     ✕
@@ -264,6 +270,11 @@ function EditHouseholdRow({ household, onCancel, onSaved }) {
             </div>
           ))}
         </div>
+        <datalist id="registry-relation-options">
+          {RELATIONS.map((r) => (
+            <option key={r} value={r} />
+          ))}
+        </datalist>
       </div>
 
       <div className="mt-3 flex gap-2">

@@ -3,6 +3,7 @@ import { useNavigate, Link } from 'react-router-dom'
 import AuthLayout from '../../components/AuthLayout.jsx'
 import Button from '../../components/ui/Button.jsx'
 import PasswordInput from '../../components/ui/PasswordInput.jsx'
+import PasswordChecklist, { isStrongPassword } from '../../components/ui/PasswordChecklist.jsx'
 import { supabase } from '../../lib/supabase.js'
 import { forgetRole, rememberRole, signInToPortal, watchEmailConfirmation } from '../../lib/portalRole.js'
 
@@ -21,6 +22,8 @@ export default function AdminLogin() {
   const [loading, setLoading] = useState(false)
   const stopWatching = useRef(null)
   const navigate = useNavigate()
+  // Registration cannot proceed until all four checks pass and both fields match.
+  const canSubmit = !isRegister || (isStrongPassword(password) && password === confirmPassword)
 
   useEffect(() => () => stopWatching.current?.(), [])
 
@@ -52,9 +55,9 @@ export default function AdminLogin() {
       return
     }
 
-    if (password.length < 6) {
+    if (!isStrongPassword(password)) {
       setLoading(false)
-      setError('Password must be at least 6 characters.')
+      setError('Password is not strong enough yet. Meet every item on the checklist below.')
       return
     }
     if (password !== confirmPassword) {
@@ -160,11 +163,14 @@ export default function AdminLogin() {
 
         <div>
           <label className="mb-1 block text-xs font-semibold text-muted">Password</label>
+          {isRegister && (
+            <PasswordChecklist password={password} accent="#A32D2D" className="mb-2" />
+          )}
           <PasswordInput
             required
-            minLength={isRegister ? 6 : undefined}
+            minLength={isRegister ? 8 : undefined}
             autoComplete={isRegister ? 'new-password' : 'current-password'}
-            placeholder={isRegister ? 'At least 6 characters' : 'Password'}
+            placeholder=""
             label="Password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
@@ -178,14 +184,17 @@ export default function AdminLogin() {
               <label className="mb-1 block text-xs font-semibold text-muted">Confirm password</label>
               <PasswordInput
                 required
-                minLength={6}
+                minLength={8}
                 autoComplete="new-password"
-                placeholder="Repeat your password"
+                placeholder=""
                 label="Confirm password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 className={inputClass}
               />
+              {confirmPassword && password !== confirmPassword && (
+                <p className="mt-1 text-[11px] font-semibold text-admin">Passwords do not match.</p>
+              )}
             </div>
             <div>
               <label className="mb-1 block text-xs font-semibold text-muted">Access code</label>
@@ -205,7 +214,7 @@ export default function AdminLogin() {
         {error && <p className="rounded-lg bg-admin-light px-3 py-2 text-xs font-semibold text-admin-dark">{error}</p>}
         {notice && <p className="rounded-lg bg-beneficiary-light px-3 py-2 text-xs font-semibold text-beneficiary-dark">{notice}</p>}
 
-        <Button type="submit" variant="admin" disabled={loading}>
+        <Button type="submit" variant="admin" disabled={loading || !canSubmit}>
           {loading ? 'Please wait…' : isRegister ? 'Create account' : 'Log in'}
         </Button>
       </form>

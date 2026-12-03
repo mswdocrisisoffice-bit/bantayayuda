@@ -8,6 +8,7 @@ import PasswordSecurityCard from '../../components/PasswordSecurityCard.jsx'
 import ClaimQr from '../../components/ClaimQr.jsx'
 import BeneficiaryClaimForm from './BeneficiaryClaimForm.jsx'
 import { supabase } from '../../lib/supabase.js'
+import { RELATIONS, SEX_OPTIONS } from '../../lib/familyOptions.js'
 import { getLocalUser } from '../../lib/offlineQueue.js'
 import { fetchBeneficiaryAid } from '../../lib/beneficiaryAid.js'
 import { aidStatus } from '../../lib/aidStatus.js'
@@ -1505,14 +1506,15 @@ function FinishRegistration({ userId, email, username, household, onDone }) {
               <div key={i} className="grid grid-cols-1 gap-2 sm:grid-cols-[2fr_1.2fr_.7fr_.9fr_auto]">
                 <input required placeholder="Full name" value={m.name}
                   onChange={(e) => updateMember(i, 'name', e.target.value)} className="input-base" />
-                <input placeholder="Relation (e.g. head, child)" value={m.relation}
+                <input list="household-relation-options" placeholder="Relation (e.g. head, child)" value={m.relation}
                   onChange={(e) => updateMember(i, 'relation', e.target.value)} className="input-base" />
                 <input type="number" min="0" placeholder="Age" value={m.age}
                   onChange={(e) => updateMember(i, 'age', e.target.value)} className="input-base" />
                 <select value={m.sex} onChange={(e) => updateMember(i, 'sex', e.target.value)} className="input-base">
                   <option value="">Sex</option>
-                  <option value="Male">Male</option>
-                  <option value="Female">Female</option>
+                  {SEX_OPTIONS.map((s) => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
                 </select>
                 <button type="button" onClick={() => removeMember(i)} disabled={members.length === 1}
                   aria-label={`Remove member ${i + 1}`}
@@ -1522,6 +1524,11 @@ function FinishRegistration({ userId, email, username, household, onDone }) {
               </div>
             ))}
           </div>
+          <datalist id="household-relation-options">
+            {RELATIONS.map((r) => (
+              <option key={r} value={r} />
+            ))}
+          </datalist>
         </div>
 
         <div className="sticky bottom-32 z-20 flex justify-end rounded-xl border border-line-soft bg-white/95 px-3 py-2 shadow-lg backdrop-blur lg:static lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none">

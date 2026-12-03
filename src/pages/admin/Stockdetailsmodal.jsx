@@ -50,7 +50,8 @@ export default function StockDetailsModal({ category, item, unit, inventoryId, e
   useEffect(() => { load() }, [load])
   useEffect(() => { setExpiry(String(expirationDate || '').slice(0, 10)) }, [expirationDate])
 
-  /* Expiration is stored on the inventory item, not on individual donations. */
+  /* Inventory holds one expiry date per item. Donations copy their date here
+     automatically; staff can still adjust the current value manually. */
   async function saveExpiry(value = expiry) {
     setSavingExpiry(true)
     setExpiryError('')
@@ -178,7 +179,8 @@ export default function StockDetailsModal({ category, item, unit, inventoryId, e
                   className="w-full rounded-lg border-2 border-line bg-white px-3 py-2 text-sm outline-none focus:border-admin"
                 />
                 <p className="mt-1 text-[11px] text-faint">
-                  Optional. Items within 30 days of this date show up as expiring soon on the dashboards.
+                  Optional. Donations copy their expiry here automatically. Items within 30 days
+                  of this date show up as expiring soon on the dashboards.
                 </p>
               </div>
               <button

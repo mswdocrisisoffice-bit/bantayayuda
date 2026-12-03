@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { Link, Outlet, useLocation } from 'react-router-dom'
 import { AdminTabs, icons as adminIcons } from './AdminDashboard.jsx'
-import manoloBg from '../../assets/manolo-fortich-bg.jpg'
 import OfflineStatus from '../../components/OfflineStatus.jsx'
 import PinGate from '../../components/PinGate.jsx'
 
@@ -28,24 +27,14 @@ export default function AdminLayout() {
   const { pathname } = useLocation()
 
   return (
-    <div
-      className="relative min-h-screen"
-      style={{ '--admin-bg-left': collapsed ? '72px' : '256px' }}
-    >
-      {/* Background photo: keep it sharp and centered on every screen size. */}
-      <div
-        className="admin-bg-photo no-print fixed inset-y-0 right-0 -z-10 bg-no-repeat"
-        style={{
-          backgroundImage: `url(${manoloBg})`,
-          backgroundSize: 'cover',
-          backgroundPosition: 'center center',
-        }}
-      />
-      {/* Light wash so the photo stays clear but page text remains readable. */}
-      <div
-        className="no-print fixed inset-0 -z-10"
-        style={{ backgroundColor: 'rgba(255, 255, 255, 0.45)' }}
-      />
+    <div className="relative min-h-screen">
+      {/* Soft brand-tinted background: dim glows drift slowly behind the cards,
+          matching the login pages without competing with the content. */}
+      <div className="admin-bg no-print fixed inset-0 -z-10 overflow-hidden" aria-hidden="true">
+        <span className="admin-bg-orb admin-bg-orb-red" />
+        <span className="admin-bg-orb admin-bg-orb-navy" />
+        <span className="admin-bg-orb admin-bg-orb-blue" />
+      </div>
 
       <OfflineStatus />
       <PinGate />

@@ -3,6 +3,8 @@ import { useNavigate, Link } from 'react-router-dom'
 import Card from '../../components/ui/Card.jsx'
 import Button from '../../components/ui/Button.jsx'
 import PasswordInput from '../../components/ui/PasswordInput.jsx'
+import PasswordChecklist, { isStrongPassword } from '../../components/ui/PasswordChecklist.jsx'
+import { RELATIONS, SEX_OPTIONS } from '../../lib/familyOptions.js'
 import { supabase } from '../../lib/supabase.js'
 import { rememberRole, watchEmailConfirmation } from '../../lib/portalRole.js'
 
@@ -76,8 +78,8 @@ export default function BeneficiaryRegister() {
     setError('')
     setNotice('')
 
-    if (form.password.length < 6) {
-      setError('Password must be at least 6 characters.')
+    if (!isStrongPassword(form.password)) {
+      setError('Password is not strong enough yet. Meet every item on the checklist below.')
       return
     }
     if (form.password !== form.confirmPassword) {
@@ -160,6 +162,9 @@ export default function BeneficiaryRegister() {
   }
 
   const inputClass = "w-full rounded-lg border border-line bg-white px-4 py-3 text-sm outline-none focus:border-beneficiary"
+  // The register button stays locked until the checklist is complete and
+  // both password fields match, so a weak password can never be submitted.
+  const canSubmit = isStrongPassword(form.password) && form.password === form.confirmPassword
 
   return (
     <div className="min-h-screen bg-cream pb-10">
@@ -183,51 +188,87 @@ export default function BeneficiaryRegister() {
               Household head
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <input required placeholder="Last name" value={form.lastName} onChange={(e) => update('lastName', e.target.value)} className={inputClass} />
-              <input required placeholder="First name" value={form.firstName} onChange={(e) => update('firstName', e.target.value)} className={inputClass} />
-              <input placeholder="Middle name" value={form.middleName} onChange={(e) => update('middleName', e.target.value)} className={inputClass} />
+              <label className="block">
+                <span className="mb-1 block text-xs font-semibold text-muted">Last name</span>
+                <input
+                  required
+                  value={form.lastName}
+                  onChange={(e) => update('lastName', e.target.value)}
+                  className={inputClass}
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs font-semibold text-muted">First name</span>
+                <input
+                  required
+                  value={form.firstName}
+                  onChange={(e) => update('firstName', e.target.value)}
+                  className={inputClass}
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs font-semibold text-muted">
+                  Middle name <span className="font-normal text-faint">(optional)</span>
+                </span>
+                <input
+                  value={form.middleName}
+                  onChange={(e) => update('middleName', e.target.value)}
+                  className={inputClass}
+                />
+              </label>
             </div>
 
             <div className="mb-1 mt-4 flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-beneficiary-dark">
               <Icon path={icons.pin} className="h-4 w-4" />
               Location
             </div>
-            <select
-              value={form.barangay}
-              onChange={(e) => update('barangay', e.target.value)}
-              className={inputClass}
-            >
-              {BARANGAYS.map((b) => (
-                <option key={b} value={b}>
-                  Brgy. {b}
-                </option>
-              ))}
-            </select>
+            <label className="block">
+              <span className="mb-1 block text-xs font-semibold text-muted">Barangay</span>
+              <select
+                value={form.barangay}
+                onChange={(e) => update('barangay', e.target.value)}
+                className={inputClass}
+              >
+                {BARANGAYS.map((b) => (
+                  <option key={b} value={b}>
+                    Brgy. {b}
+                  </option>
+                ))}
+              </select>
+            </label>
 
-            <input
-              placeholder="Permanent address (House/Block/Lot No., Street, Purok)"
-              value={form.permanentAddress}
-              onChange={(e) => update('permanentAddress', e.target.value)}
-              className={inputClass}
-            />
+            <label className="block">
+              <span className="mb-1 block text-xs font-semibold text-muted">Permanent address</span>
+              <input
+                value={form.permanentAddress}
+                onChange={(e) => update('permanentAddress', e.target.value)}
+                className={inputClass}
+              />
+              <span className="mt-1 block text-[11px] text-faint">House/Block/Lot No., Street, Purok</span>
+            </label>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <input
-                required
-                type="number"
-                min="1"
-                placeholder="Household size (number of members)"
-                value={form.householdSize}
-                onChange={(e) => update('householdSize', e.target.value)}
-                className={inputClass}
-              />
-              <input
-                required
-                placeholder="Contact number"
-                value={form.contactNumber}
-                onChange={(e) => update('contactNumber', e.target.value)}
-                className={inputClass}
-              />
+              <label className="block">
+                <span className="mb-1 block text-xs font-semibold text-muted">Household size</span>
+                <input
+                  required
+                  type="number"
+                  min="1"
+                  value={form.householdSize}
+                  onChange={(e) => update('householdSize', e.target.value)}
+                  className={inputClass}
+                />
+                <span className="mt-1 block text-[11px] text-faint">Number of members</span>
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs font-semibold text-muted">Contact number</span>
+                <input
+                  required
+                  value={form.contactNumber}
+                  onChange={(e) => update('contactNumber', e.target.value)}
+                  className={inputClass}
+                />
+              </label>
             </div>
 
             <label className="flex items-center gap-2 text-xs text-muted">
@@ -245,68 +286,116 @@ export default function BeneficiaryRegister() {
                   + Add member
                 </button>
               </div>
-              <div className="space-y-2">
+              <div className="space-y-3">
                 {familyMembers.map((m, i) => (
-                  <div key={i} className="grid grid-cols-1 gap-2 sm:grid-cols-5">
-                    <input placeholder="Name" value={m.name} onChange={(e) => updateMember(i, 'name', e.target.value)}
-                      className="rounded border border-line px-2 py-1.5 text-xs outline-none focus:border-beneficiary sm:col-span-2" />
-                    <input placeholder="Relation" value={m.relation} onChange={(e) => updateMember(i, 'relation', e.target.value)}
-                      className="rounded border border-line px-2 py-1.5 text-xs outline-none focus:border-beneficiary" />
-                    <input placeholder="Age" value={m.age} onChange={(e) => updateMember(i, 'age', e.target.value)}
-                      className="rounded border border-line px-2 py-1.5 text-xs outline-none focus:border-beneficiary" />
-                    <div className="flex gap-1">
-                      <input placeholder="Sex" value={m.sex} onChange={(e) => updateMember(i, 'sex', e.target.value)}
-                        className="w-full rounded border border-line px-2 py-1.5 text-xs outline-none focus:border-beneficiary" />
+                  <div key={i} className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                    <label className="col-span-2 block sm:col-span-2">
+                      <span className="mb-1 block text-[10px] font-semibold text-faint">Name</span>
+                      <input
+                        value={m.name}
+                        onChange={(e) => updateMember(i, 'name', e.target.value)}
+                        className="w-full rounded border border-line px-2 py-1.5 text-xs outline-none focus:border-beneficiary"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="mb-1 block text-[10px] font-semibold text-faint">Relation</span>
+                      <input
+                        list="relation-options"
+                        value={m.relation}
+                        onChange={(e) => updateMember(i, 'relation', e.target.value)}
+                        className="w-full rounded border border-line px-2 py-1.5 text-xs outline-none focus:border-beneficiary"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="mb-1 block text-[10px] font-semibold text-faint">Age</span>
+                      <input
+                        value={m.age}
+                        onChange={(e) => updateMember(i, 'age', e.target.value)}
+                        className="w-full rounded border border-line px-2 py-1.5 text-xs outline-none focus:border-beneficiary"
+                      />
+                    </label>
+                    <div className="col-span-2 flex items-end gap-1 sm:col-span-1">
+                      <label className="block w-full">
+                        <span className="mb-1 block text-[10px] font-semibold text-faint">Sex</span>
+                        <select
+                          value={m.sex}
+                          onChange={(e) => updateMember(i, 'sex', e.target.value)}
+                          className="w-full rounded border border-line px-2 py-1.5 text-xs outline-none focus:border-beneficiary"
+                        >
+                          <option value="">Select sex</option>
+                          {SEX_OPTIONS.map((s) => (
+                            <option key={s} value={s}>{s}</option>
+                          ))}
+                        </select>
+                      </label>
                       {familyMembers.length > 1 && (
-                        <button type="button" onClick={() => removeMemberRow(i)} className="px-1 text-admin">✕</button>
+                        <button type="button" onClick={() => removeMemberRow(i)} className="mb-1 px-1 text-admin">✕</button>
                       )}
                     </div>
                   </div>
                 ))}
               </div>
+              <datalist id="relation-options">
+                {RELATIONS.map((r) => (
+                  <option key={r} value={r} />
+                ))}
+              </datalist>
             </div>
 
             <div className="mb-1 mt-4 flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-beneficiary-dark">
               <Icon path={icons.lock} className="h-4 w-4" />
               Account
             </div>
-            <input
-              placeholder="Username (shown on your dashboard)"
-              value={form.username}
-              onChange={(e) => update('username', e.target.value)}
-              maxLength={30}
-              className={inputClass}
-            />
-            <input
-              required
-              type="email"
-              placeholder="Email address"
-              value={form.email}
-              onChange={(e) => update('email', e.target.value)}
-              className={inputClass}
-            />
+            <label className="block">
+              <span className="mb-1 block text-xs font-semibold text-muted">Username</span>
+              <input
+                value={form.username}
+                onChange={(e) => update('username', e.target.value)}
+                maxLength={30}
+                className={inputClass}
+              />
+              <span className="mt-1 block text-[11px] text-faint">Shown on your dashboard</span>
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-xs font-semibold text-muted">Email address</span>
+              <input
+                required
+                type="email"
+                value={form.email}
+                onChange={(e) => update('email', e.target.value)}
+                className={inputClass}
+              />
+            </label>
 
-            <PasswordInput
-              required
-              minLength={6}
-              autoComplete="new-password"
-              placeholder="Create a password (min. 6 characters)"
-              label="Create a password"
-              value={form.password}
-              onChange={(e) => update('password', e.target.value)}
-              className={inputClass}
-            />
+            <div>
+              <span className="mb-1 block text-xs font-semibold text-muted">Create a password</span>
+              <PasswordChecklist password={form.password} accent="#185FA5" className="mb-2" />
+              <PasswordInput
+                required
+                minLength={8}
+                autoComplete="new-password"
+                label="Create a password"
+                value={form.password}
+                onChange={(e) => update('password', e.target.value)}
+                className={inputClass}
+              />
+            </div>
 
-            <PasswordInput
-              required
-              minLength={6}
-              autoComplete="new-password"
-              placeholder="Confirm your password"
-              label="Confirm your password"
-              value={form.confirmPassword}
-              onChange={(e) => update('confirmPassword', e.target.value)}
-              className={inputClass}
-            />
+            <div>
+              <span className="mb-1 block text-xs font-semibold text-muted">Confirm password</span>
+              <PasswordInput
+                required
+                minLength={8}
+                autoComplete="new-password"
+                label="Confirm your password"
+                value={form.confirmPassword}
+                onChange={(e) => update('confirmPassword', e.target.value)}
+                className={inputClass}
+              />
+              {form.confirmPassword && form.password !== form.confirmPassword && (
+                <p className="mt-1 text-[11px] font-semibold text-admin">Passwords do not match.</p>
+              )}
+            </div>
             <p className="text-[11px] text-faint">
               Tap the eye icon to view what you typed before registering. Both passwords must match.
             </p>
@@ -318,7 +407,7 @@ export default function BeneficiaryRegister() {
               </p>
             )}
 
-            <Button type="submit" variant="beneficiary" disabled={loading}>
+            <Button type="submit" variant="beneficiary" disabled={loading || !canSubmit}>
               {loading ? 'Please wait…' : 'Register household'}
             </Button>
           </form>
