@@ -36,11 +36,18 @@ export const BARANGAY_POSITIONS = [
 
 const DONOR_COLOR = '#2563A8'
 
+// Direct reads collect distinct household ids in a Set; the public map RPC
+// returns an aggregate count. Either source can answer "how many served?".
+function servedHouseholdsOf(s) {
+  return Math.max(s?.householdsServedSet?.size || 0, s?.householdsServed || 0)
+}
+
 const STATUS_COLORS = {
   none: '#888780',
   hasDonations: '#639922',
   partial: '#E8A33D',
-  full: '#4A7A2E',
+  served: '#4A7A2E',
+  unserved: '#A32D2D',
 }
 
 const iconCache = new Map()
@@ -133,19 +140,28 @@ export default function BarangayMap({ height = '320px', privacy = 'initial' }) {
 
   useEffect(() => {
     async function load() {
-      // Public/donor maps use a masked RPC so real donor names are never
-      // downloaded. Staff maps keep the full names for official reporting.
-      const maskedDonations = privacy === 'initial'
+      // Public/donor maps use masked RPCs so real donor names and household
+      // details are never downloaded. Staff maps keep the full names.
+      const isPublic = privacy === 'initial'
+      const maskedDonations = isPublic
         ? supabase.rpc('public_donations_map')
         : Promise.resolve(null)
-      const [rpcDonations, beneficiariesRes, distributionsRes] = await Promise.all([
+      const publicMapStats = isPublic
+        ? supabase.rpc('public_barangay_map')
+        : Promise.resolve(null)
+      const [rpcDonations, publicMapRes, beneficiariesRes, distributionsRes] = await Promise.all([
         maskedDonations,
-        supabase.from('beneficiaries').select('barangay, household_size'),
-        supabase
-          .from('distributions')
-          .select('barangay, household_head, household_id, contact_primary')
-          .is('archived_at', null)
-          .or('status.eq.confirmed,status.is.null'),
+        publicMapStats,
+        isPublic
+          ? Promise.resolve({ data: null })
+          : supabase.from('beneficiaries').select('barangay, household_size'),
+        isPublic
+          ? Promise.resolve({ data: null })
+          : supabase
+              .from('distributions')
+              .select('barangay, household_head, household_id, contact_primary')
+              .is('archived_at', null)
+              .or('status.eq.confirmed,status.is.null'),
       ])
 
       let donationsData
@@ -174,6 +190,7 @@ export default function BarangayMap({ height = '320px', privacy = 'initial' }) {
             households: 0,
             members: 0,
             distributedCount: 0,
+            householdsServed: 0,
             householdsServedSet: new Set(),
           }
         }
@@ -224,12 +241,47 @@ export default function BarangayMap({ height = '320px', privacy = 'initial' }) {
         if (id) s.householdsServedSet.add(id)
       })
 
+      // Public/donor viewers cannot read beneficiaries or distributions
+      // directly. Use the aggregate RPC when it is available.
+      if (publicMapRes && !publicMapRes.error && Array.isArray(publicMapRes.data)) {
+        publicMapRes.data.forEach((row) => {
+          const key = (row.barangay || '').trim().toLowerCase()
+          if (!key) return
+          const s = ensure(key)
+          s.households = Number(row.households) || 0
+          s.householdsServed = Number(row.served_households) || 0
+          s.distributedCount = Number(row.distributions) || 0
+        })
+      }
+
       setStatsByBarangay(stats)
       setDonorStatsByBarangay(donorStats)
       setLoading(false)
     }
     load()
   }, [privacy])
+
+  /* Count how many of the 22 barangays have actually received aid, so every
+     map shows a clear Served / Unserved total even before tapping a pin. */
+  const statusCounts = BARANGAY_POSITIONS.reduce(
+    (acc, b) => {
+      const s = statsByBarangay[b.name.toLowerCase()]
+      const servedHouseholds = servedHouseholdsOf(s)
+      const households = s?.households || 0
+      const isServed = servedHouseholds > 0 || (s?.distributedCount || 0) > 0
+
+      if (!isServed) {
+        acc.unserved += 1
+        return acc
+      }
+
+      acc.served += 1
+      if (households > 0 && servedHouseholds >= households) acc.full += 1
+      else acc.partial += 1
+      return acc
+    },
+    { served: 0, unserved: 0, full: 0, partial: 0 }
+  )
 
   return (
     // `isolate` keeps Leaflet's internal z-indexes (panes 400, controls 1000) inside this box,
@@ -244,7 +296,7 @@ export default function BarangayMap({ height = '320px', privacy = 'initial' }) {
         </label>
         <label className="flex items-center gap-1.5">
           <input type="checkbox" checked={showRecipients} onChange={(e) => setShowRecipients(e.target.checked)} />
-          <StatusDot color={STATUS_COLORS.hasDonations} />
+          <StatusDot color={STATUS_COLORS.served} />
           Recipient / aid progress
         </label>
         <label className="flex items-center gap-1.5">
@@ -256,11 +308,29 @@ export default function BarangayMap({ height = '320px', privacy = 'initial' }) {
         )}
       </div>
 
-      <div className="mb-2 hidden flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-faint sm:flex">
-        <span className="flex items-center gap-1"><StatusDot color={STATUS_COLORS.none} /> No activity</span>
-        <span className="flex items-center gap-1"><StatusDot color={STATUS_COLORS.hasDonations} /> Has donations</span>
+      {/* Always-visible served / unserved totals for this map */}
+      <div className="mb-2 flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#4A7A2E]/10 px-2.5 py-1 text-[#3c642a]">
+          <StatusDot color={STATUS_COLORS.served} />
+          Served: {statusCounts.served} / {BARANGAY_POSITIONS.length}
+        </span>
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#A32D2D]/10 px-2.5 py-1 text-[#8a2626]">
+          <StatusDot color={STATUS_COLORS.unserved} />
+          Unserved: {statusCounts.unserved} / {BARANGAY_POSITIONS.length}
+        </span>
+        {statusCounts.partial > 0 && (
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E8A33D]/15 px-2.5 py-1 text-[#8a5a10]">
+            <StatusDot color={STATUS_COLORS.partial} />
+            Partially served: {statusCounts.partial}
+          </span>
+        )}
+      </div>
+
+      <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-faint">
+        <span className="flex items-center gap-1"><StatusDot color={STATUS_COLORS.served} /> Served</span>
         <span className="flex items-center gap-1"><StatusDot color={STATUS_COLORS.partial} /> Partially served</span>
-        <span className="flex items-center gap-1"><StatusDot color={STATUS_COLORS.full} /> Fully served</span>
+        <span className="flex items-center gap-1"><StatusDot color={STATUS_COLORS.unserved} /> Unserved</span>
+        <span className="flex items-center gap-1"><StatusDot color={DONOR_COLOR} shape="diamond" /> Donor location</span>
       </div>
 
       <div style={{ height, width: '100%' }} className="barangay-map-frame relative min-w-0 overflow-hidden rounded-lg border border-line">
@@ -286,16 +356,26 @@ export default function BarangayMap({ height = '320px', privacy = 'initial' }) {
 
           {showRecipients && BARANGAY_POSITIONS.map((b, index) => {
             const s = statsByBarangay[b.name.toLowerCase()]
-            const householdsServed = s?.householdsServedSet?.size || 0
+            const householdsServed = servedHouseholdsOf(s)
             const households = s?.households || 0
+            const distributedCount = s?.distributedCount || 0
             const hasDonations = (s?.donationCount || 0) > 0
+            // "Served" means aid actually reached this barangay, not just that
+            // donations came from it. Unserved stays red until aid is recorded.
+            const isServed = householdsServed > 0 || distributedCount > 0
             const fullyServed = households > 0 && householdsServed >= households
-            const partiallyServed = householdsServed > 0 && !fullyServed
+            const partiallyServed = isServed && !fullyServed
 
-            let color = STATUS_COLORS.none
-            if (fullyServed) color = STATUS_COLORS.full
+            let color = STATUS_COLORS.unserved
+            if (fullyServed) color = STATUS_COLORS.served
             else if (partiallyServed) color = STATUS_COLORS.partial
-            else if (hasDonations) color = STATUS_COLORS.hasDonations
+
+            const statusLabel = fullyServed ? 'Served' : partiallyServed ? 'Partially served' : 'Unserved'
+            const statusColor = fullyServed
+              ? STATUS_COLORS.served
+              : partiallyServed
+                ? '#B77917'
+                : STATUS_COLORS.unserved
 
             // Alternate above/below so neighbouring barangay names do not
             // stack on top of each other. At the fitted zoom only barangays
@@ -309,18 +389,19 @@ export default function BarangayMap({ height = '320px', privacy = 'initial' }) {
               <Marker
                 key={`recipient-${b.name}`}
                 position={[b.lat, b.lng]}
-                icon={makeCircleIcon(color, { muted: color === STATUS_COLORS.none })}
-                title={`Brgy. ${b.name}`}
+                icon={makeCircleIcon(color)}
+                title={`Brgy. ${b.name} — ${statusLabel}`}
               >
                 <Popup className="map-info-popup" autoPanPadding={[12, 12]} maxHeight={150}>
                   <div style={{ fontSize: '12px' }}>
-                    <div style={{ fontWeight: 'bold', marginBottom: '4px' }}>Brgy. {b.name} — Recipients</div>
+                    <div style={{ fontWeight: 'bold', marginBottom: '2px' }}>Brgy. {b.name} — Recipients</div>
+                    <div style={{ fontWeight: 'bold', marginBottom: '4px', color: statusColor }}>{statusLabel}</div>
                     {loading && <div>Loading…</div>}
                     {!loading && (
                       <>
                         <div>Registered households: <b>{households}</b></div>
                         <div>Households given aid: <b>{householdsServed}</b> {households > 0 ? `/ ${households}` : ''}</div>
-                        <div>Distribution records: <b>{s?.distributedCount || 0}</b></div>
+                        <div>Distribution records: <b>{distributedCount}</b></div>
                         {households === 0 && (
                           <div style={{ marginTop: '4px', color: '#A32D2D' }}>No households registered yet</div>
                         )}
@@ -329,6 +410,11 @@ export default function BarangayMap({ height = '320px', privacy = 'initial' }) {
                         )}
                         {fullyServed && (
                           <div style={{ marginTop: '4px', color: '#4A7A2E', fontWeight: 'bold' }}>All registered households served ✓</div>
+                        )}
+                        {hasDonations && (
+                          <div style={{ marginTop: '4px', color: '#2563A8' }}>
+                            Donations logged from this barangay: <b>{s.donationCount}</b>
+                          </div>
                         )}
                       </>
                     )}
