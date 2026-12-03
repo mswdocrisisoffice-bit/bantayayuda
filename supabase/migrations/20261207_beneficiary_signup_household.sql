@@ -223,6 +223,9 @@ $$;
 -- have (username/full name/email, plus any metadata). This turns "Pending
 -- profile" into a real household that staff can verify and give aid to. The
 -- household can complete the remaining fields from the dashboard profile tab.
+--
+-- Join auth.users (not left join): a profile whose auth user was already
+-- deleted cannot be a household because beneficiaries.id references auth.users.
 insert into public.beneficiaries (
   id,
   household_head,
@@ -274,12 +277,48 @@ select
   end,
   nullif(btrim(p.username), '')
 from public.profiles p
-left join auth.users u on u.id = p.id
+join auth.users u on u.id = p.id
 where p.role = 'beneficiary'
   and not exists (
     select 1 from public.beneficiaries b where b.id = p.id
   )
 on conflict (id) do nothing;
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- 5. Hide orphan profile rows from the admin lists
+-- ─────────────────────────────────────────────────────────────────────────────
+-- A profile can outlive its auth user (for example after deleting a test
+-- account directly in Authentication). Such a row can never log in or own a
+-- household, but it used to appear in Reports/Registry as "Pending profile".
+-- This function only returns accounts that still have an auth user, so the app
+-- shows real registrations only.
+create or replace function public.beneficiary_accounts()
+returns table (
+  id uuid,
+  email text,
+  full_name text,
+  username text,
+  role text,
+  created_at timestamptz
+)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select p.id, p.email, p.full_name, p.username, p.role, p.created_at
+  from public.profiles p
+  join auth.users u on u.id = p.id
+  where p.role = 'beneficiary'
+    and public.is_admin();
+$$;
+
+revoke all on function public.beneficiary_accounts() from public;
+revoke all on function public.beneficiary_accounts() from anon;
+grant execute on function public.beneficiary_accounts() to authenticated;
+
+comment on function public.beneficiary_accounts() is
+  'Beneficiary accounts that still have an auth user. Hides orphan profile rows whose auth user was deleted.';
 
 -- Optional check after running: should return no rows.
 -- select p.id, p.email

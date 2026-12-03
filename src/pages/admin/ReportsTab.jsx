@@ -973,12 +973,9 @@ export default function ReportsTab() {
         .from('beneficiaries')
         .select('id, household_head, barangay, contact_number, household_size, verification_status, status, previous_barangay, barangay_changed_at, deceased_at, status_note, created_at')
         .order('household_head'),
-      // Same as the Beneficiary registry: accounts created before the household
-      // form is finished still count as beneficiaries in the report.
-      supabase
-        .from('profiles')
-        .select('id, email, full_name, username, role, created_at')
-        .eq('role', 'beneficiary'),
+      // Only accounts that still have an auth user. Orphan profile rows cannot
+      // log in or own a household, so they must not show as pending.
+      supabase.rpc('beneficiary_accounts'),
       supabase
         .from('donation_flags')
         .select('*')

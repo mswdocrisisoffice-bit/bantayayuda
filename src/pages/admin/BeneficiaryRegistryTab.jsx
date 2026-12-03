@@ -606,10 +606,9 @@ export default function BeneficiaryRegistryTab({ embedded = false }) {
         .from('beneficiaries')
         .select('*')
         .order('household_head'),
-      supabase
-        .from('profiles')
-        .select('id, email, full_name, username, role, created_at')
-        .eq('role', 'beneficiary'),
+      // Only accounts that still have an auth user. Orphan profile rows cannot
+      // log in or own a household, so they must not show as pending.
+      supabase.rpc('beneficiary_accounts'),
       supabase.rpc('beneficiary_account_activity'),
       supabase
         .from('distributions')
