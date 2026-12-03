@@ -122,7 +122,7 @@ export function watchEmailConfirmation({
   password,
   role,
   onSignedIn,
-  intervalMs = 10000,
+  intervalMs = 30000,
   timeoutMs = 5 * 60 * 1000,
 }) {
   let active = true
@@ -137,6 +137,14 @@ export function watchEmailConfirmation({
     if (!error && user) {
       stop()
       onSignedIn?.(user)
+      return
+    }
+
+    // Repeated sign-in attempts can hit Supabase's rate limit. Stop instead of
+    // making the real login fail later; the user can log in manually after
+    // confirming the email.
+    if (error && /rate limit|too many requests|security purposes/i.test(error.message || '')) {
+      stop()
       return
     }
 

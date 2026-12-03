@@ -50,6 +50,8 @@ export default function BeneficiaryRegister() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [loading, setLoading] = useState(false)
+  const [unconfirmedEmail, setUnconfirmedEmail] = useState('')
+  const [resendBusy, setResendBusy] = useState(false)
   const stopWatching = useRef(null)
   const navigate = useNavigate()
 
@@ -69,6 +71,23 @@ export default function BeneficiaryRegister() {
 
   function removeMemberRow(index) {
     setFamilyMembers((rows) => rows.filter((_, i) => i !== index))
+  }
+
+  async function resendConfirmation() {
+    if (!unconfirmedEmail) return
+    setResendBusy(true)
+    setError('')
+    const { error: resendError } = await supabase.auth.resend({
+      type: 'signup',
+      email: unconfirmedEmail,
+      options: { emailRedirectTo: `${window.location.origin}/beneficiary/dashboard` },
+    })
+    setResendBusy(false)
+    if (resendError) {
+      setError(resendError.message)
+      return
+    }
+    setNotice('Confirmation email sent again. Check your inbox and spam folder.')
   }
 
   async function handleSubmit(e) {
@@ -93,12 +112,53 @@ export default function BeneficiaryRegister() {
 
     setLoading(true)
 
+    const householdHead = [form.lastName, form.firstName, form.middleName].filter(Boolean).join(', ')
+    const familyPayload = familyMembers
+      .map((m) => ({
+        name: m.name.trim(),
+        relation: m.relation.trim(),
+        age: m.age === '' ? '' : Number(m.age),
+        sex: m.sex,
+      }))
+      .filter((m) => m.name)
+
+    const row = {
+      id: null,
+      household_head: householdHead,
+      last_name: form.lastName,
+      first_name: form.firstName,
+      middle_name: form.middleName,
+      barangay: form.barangay,
+      permanent_address: form.permanentAddress,
+      household_size: Number(form.householdSize) || 1,
+      contact_number: form.contactNumber,
+      is_4ps_beneficiary: form.is4Ps,
+      family_members: familyPayload,
+    }
+
     const { data, error: authError } = await supabase.auth.signUp({
       email: form.email,
       password: form.password,
       options: {
         emailRedirectTo: `${window.location.origin}/beneficiary/dashboard`,
-        data: { role: 'beneficiary', username: form.username.trim() || null },
+        // All household details travel with the sign-up. The database trigger
+        // saves them as the beneficiaries row even when email confirmation is
+        // on and Supabase does not return a session yet.
+        data: {
+          role: 'beneficiary',
+          username: form.username.trim() || null,
+          full_name: householdHead,
+          household_head: householdHead,
+          last_name: form.lastName.trim(),
+          first_name: form.firstName.trim(),
+          middle_name: form.middleName.trim(),
+          barangay: form.barangay,
+          permanent_address: form.permanentAddress.trim(),
+          household_size: Number(form.householdSize) || 1,
+          contact_number: form.contactNumber.trim(),
+          is_4ps_beneficiary: form.is4Ps,
+          family_members: familyPayload,
+        },
       },
     })
 
@@ -108,53 +168,47 @@ export default function BeneficiaryRegister() {
       return
     }
 
-    if (data?.user?.id) rememberRole(data.user.id, 'beneficiary')
+    if (data?.user?.id) {
+      row.id = data.user.id
+      rememberRole(data.user.id, 'beneficiary')
+    }
 
-    // When email confirmation is on, Supabase returns no session yet. The
-    // household row can only be inserted after the user signs in, so let the
-    // dashboard's "Finish registration" step take care of it.
+    // Save the household row now when there is a session. When email
+    // confirmation is on there is no session and the database trigger has
+    // already created the row from the metadata above; the insert would only
+    // report a duplicate, so skip it.
+    if (data?.session && row.id) {
+      let { error: dbError } = await supabase
+        .from('beneficiaries')
+        .insert({ ...row, username: form.username.trim() || null })
+
+      // Column not added in Supabase yet — the signup metadata still keeps the
+      // username, so retry without the database column.
+      if (dbError?.code === '42703') {
+        ;({ error: dbError } = await supabase.from('beneficiaries').insert(row))
+      }
+
+      // 23505 = the sign-up trigger already saved the same household.
+      if (dbError && dbError.code !== '23505') {
+        setLoading(false)
+        setError(dbError.message)
+        return
+      }
+    }
+
+    setLoading(false)
+
     if (!data?.session) {
-      setLoading(false)
-      setNotice('Account created. Check your email and click the confirmation link — this page will continue automatically once it is confirmed.')
+      setUnconfirmedEmail(form.email)
+      setNotice(
+        'Account and household details saved. Check your email and click the confirmation link, then log in. Your details will already be there — no need to fill them in again.'
+      )
       stopWatching.current = watchEmailConfirmation({
         email: form.email,
         password: form.password,
         role: 'beneficiary',
         onSignedIn: () => navigate('/beneficiary/dashboard'),
       })
-      return
-    }
-
-    const householdHead = [form.lastName, form.firstName, form.middleName].filter(Boolean).join(', ')
-
-    const row = {
-      id: data.user.id,
-      household_head: householdHead,
-      last_name: form.lastName,
-      first_name: form.firstName,
-      middle_name: form.middleName,
-      barangay: form.barangay,
-      permanent_address: form.permanentAddress,
-      household_size: Number(form.householdSize),
-      contact_number: form.contactNumber,
-      is_4ps_beneficiary: form.is4Ps,
-      family_members: familyMembers.filter((m) => m.name.trim() !== ''),
-    }
-
-    let { error: dbError } = await supabase
-      .from('beneficiaries')
-      .insert({ ...row, username: form.username.trim() || null })
-
-    // Column not added in Supabase yet — the signup metadata still keeps the
-    // username, so retry without the database column.
-    if (dbError?.code === '42703') {
-      ;({ error: dbError } = await supabase.from('beneficiaries').insert(row))
-    }
-
-    setLoading(false)
-
-    if (dbError) {
-      setError(dbError.message)
       return
     }
 
@@ -405,6 +459,16 @@ export default function BeneficiaryRegister() {
               <p className="rounded-lg border border-beneficiary-border bg-beneficiary-light px-3 py-2 text-xs font-semibold text-beneficiary-dark">
                 {notice}
               </p>
+            )}
+            {unconfirmedEmail && (
+              <button
+                type="button"
+                onClick={resendConfirmation}
+                disabled={resendBusy}
+                className="w-full rounded-lg border border-beneficiary-border bg-white px-4 py-2 text-xs font-bold text-beneficiary-dark hover:bg-beneficiary-light disabled:opacity-60"
+              >
+                {resendBusy ? 'Sending…' : 'Resend confirmation email'}
+              </button>
             )}
 
             <Button type="submit" variant="beneficiary" disabled={loading || !canSubmit}>

@@ -972,7 +972,6 @@ export default function ReportsTab() {
       supabase
         .from('beneficiaries')
         .select('id, household_head, barangay, contact_number, household_size, verification_status, status, previous_barangay, barangay_changed_at, deceased_at, status_note, created_at')
-        .neq('status', 'archived')
         .order('household_head'),
       // Same as the Beneficiary registry: accounts created before the household
       // form is finished still count as beneficiaries in the report.
@@ -992,18 +991,21 @@ export default function ReportsTab() {
     setInventory(inventoryRes.data || [])
     setDonors(donorsRes.data || [])
 
-    let householdRows = beneficiariesRes.data || []
+    let allHouseholdRows = beneficiariesRes.data || []
     if (beneficiariesRes.error && /previous_barangay|barangay_changed_at|deceased_at|status_note/i.test(beneficiariesRes.error.message || '')) {
       // Older databases that have not run the transfer/deceased migration yet
       // still get the full report, just without the extra status notes.
       const fallback = await supabase
         .from('beneficiaries')
-        .select('id, household_head, barangay, contact_number, household_size, verification_status, created_at')
-        .neq('status', 'archived')
+        .select('id, household_head, barangay, contact_number, household_size, verification_status, status, created_at')
         .order('household_head')
-      householdRows = fallback.data || []
+      allHouseholdRows = fallback.data || []
     }
-    const householdIds = new Set(householdRows.map((b) => b.id))
+    // Archived households stay out of the live report, but their account still
+    // exists. Use every household id here so an archived account is not
+    // mistaken for a brand-new registration without a household profile.
+    const householdIds = new Set(allHouseholdRows.map((b) => b.id))
+    const householdRows = allHouseholdRows.filter((b) => b.status !== 'archived')
     const pendingProfiles = (beneficiaryProfilesRes.data || [])
       .filter((p) => !householdIds.has(p.id))
       .map((p) => ({

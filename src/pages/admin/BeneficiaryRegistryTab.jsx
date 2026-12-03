@@ -605,7 +605,6 @@ export default function BeneficiaryRegistryTab({ embedded = false }) {
       supabase
         .from('beneficiaries')
         .select('*')
-        .neq('status', 'archived')
         .order('household_head'),
       supabase
         .from('profiles')
@@ -620,8 +619,11 @@ export default function BeneficiaryRegistryTab({ embedded = false }) {
       loadAidLimitSettings(),
     ])
 
-    const householdRows = householdsRes.data || []
-    const householdIds = new Set(householdRows.map((h) => h.id))
+    const allHouseholdRows = householdsRes.data || []
+    // Archived accounts are hidden from the registry, but their ids still count
+    // as registered so they do not reappear as "Pending profile".
+    const householdIds = new Set(allHouseholdRows.map((h) => h.id))
+    const householdRows = allHouseholdRows.filter((h) => h.status !== 'archived')
 
     // A confirmed beneficiary account can exist before its household profile
     // is saved. Show those registrations too, so staff can see everyone who
