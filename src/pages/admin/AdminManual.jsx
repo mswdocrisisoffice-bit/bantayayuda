@@ -393,6 +393,7 @@ const SECTIONS = [
       'Entries recorded offline are missing online: check the status pill, then tap Upload now.',
       'Verify & assign aid or Release aid says a database update is needed: ask the system administrator to run 20261201_verified_assigned_aid.sql in the Supabase SQL Editor, then try again.',
       'Aid limits shows a one-time database setup message: ask the system administrator to run 20261204_beneficiary_aid_limits.sql in the Supabase SQL Editor, then reload the page.',
+      'The notification bell says notifications are not available yet: ask the system administrator to run 20261206_notifications.sql in the Supabase SQL Editor, then reload the page.',
     ],
     tips: [
       'When reporting a problem, include the page name, what you tapped, and the exact message on screen.',

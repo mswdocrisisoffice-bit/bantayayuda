@@ -6,6 +6,7 @@ import Badge from '../../components/ui/Badge.jsx'
 import Faq from '../../components/ui/Faq.jsx'
 import PasswordSecurityCard from '../../components/PasswordSecurityCard.jsx'
 import ClaimQr from '../../components/ClaimQr.jsx'
+import NotificationBell from '../../components/ui/NotificationBell.jsx'
 import BeneficiaryClaimForm from './BeneficiaryClaimForm.jsx'
 import { supabase } from '../../lib/supabase.js'
 import { RELATIONS, SEX_OPTIONS } from '../../lib/familyOptions.js'
@@ -486,12 +487,20 @@ export default function BeneficiaryDashboard() {
                   </div>
                 </div>
                 <div className="flex flex-col items-end gap-2 text-right">
-                  <span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[10px] font-bold ${
-                    verified ? 'border-white/20 bg-white/10 text-white/90' : 'border-warn-bg bg-warn-bg/25 text-white'
-                  }`}>
-                    <Icon path={icons.shield} className="h-3 w-3" />
-                    {verified ? 'Verified household' : 'For verification'}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <NotificationBell
+                      userId={userId}
+                      tone="dark"
+                      accent="#1d5fa8"
+                      onNew={(n) => notify('ok', n.title)}
+                    />
+                    <span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[10px] font-bold ${
+                      verified ? 'border-white/20 bg-white/10 text-white/90' : 'border-warn-bg bg-warn-bg/25 text-white'
+                    }`}>
+                      <Icon path={icons.shield} className="h-3 w-3" />
+                      {verified ? 'Verified household' : 'For verification'}
+                    </span>
+                  </div>
                 </div>
               </div>
             </div>
@@ -780,6 +789,19 @@ export default function BeneficiaryDashboard() {
           {/* ───────── Profile ───────── */}
           {tab === 'profile' && (
             <div className="mt-4 space-y-4 sm:mt-5">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <h2 className="text-sm font-bold text-ink">My profile</h2>
+                  <p className="text-xs text-faint">Keep your household details up to date.</p>
+                </div>
+                <NotificationBell
+                  userId={userId}
+                  tone="light"
+                  accent="#1d5fa8"
+                  onNew={(n) => notify('ok', n.title)}
+                />
+              </div>
+
               {/* Photo */}
               <Card className="p-4 sm:p-6">
                 <h2 className="mb-1 text-sm font-bold text-ink">Profile photo</h2>

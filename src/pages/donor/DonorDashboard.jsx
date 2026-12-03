@@ -6,6 +6,7 @@ import Badge from '../../components/ui/Badge.jsx'
 import BarangayMap from '../../components/ui/BarangayMap.jsx'
 import Faq from '../../components/ui/Faq.jsx'
 import PasswordSecurityCard from '../../components/PasswordSecurityCard.jsx'
+import NotificationBell from '../../components/ui/NotificationBell.jsx'
 import { AVATAR_PRESETS, PresetAvatarIcon } from '../../components/ui/AvatarPresets.jsx'
 import { supabase } from '../../lib/supabase.js'
 import { firstNameOnly } from '../../lib/donorDisplay.js'
@@ -802,6 +803,12 @@ export default function DonorDashboard() {
                   </div>
                 </div>
                 <div className="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">
+                  <NotificationBell
+                    userId={user?.id}
+                    tone="dark"
+                    accent="#4d7c0f"
+                    onNew={(n) => notify('ok', n.title)}
+                  />
                   <span className="hidden items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[11px] font-semibold sm:inline-flex">
                     <Icon path={icons.heart} className="h-3.5 w-3.5 text-[#c8e29a]" />
                     Donor
