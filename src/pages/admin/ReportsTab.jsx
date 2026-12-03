@@ -9,6 +9,7 @@ import DonorRegistry from './DonorRegistry.jsx'
 import PrivateDonorList from './PrivateDonorList.jsx'
 import PrintableReport from './PrintableReport.jsx'
 import { BARANGAY_POSITIONS } from '../../components/ui/BarangayMap.jsx'
+import { printArea, usePrintArea } from '../../lib/print.js'
 import { supabase } from '../../lib/supabase.js'
 
 function toCsv(rows, columns) {
@@ -1526,52 +1527,23 @@ export default function ReportsTab() {
     setOpenBeneficiaries((cur) => ({ ...cur, [key]: !cur[key] }))
   }
 
-  const rootRef = useRef(null)
+  function expandAllBeneficiaries() {
+    const all = {}
+    beneficiaryGroups.forEach((g) => { all[g.key] = true })
+    setOpenBeneficiaries(all)
+  }
 
-  /* While printing: hide everything outside the Reports page (sidebar, top bar,
-     background images) and flatten the wrappers so nothing gets clipped. */
-  useEffect(() => {
-    let marked = []
-    function mark() {
-      const root = rootRef.current
-      if (!root) return
-      let node = root
-      while (node && node !== document.body) {
-        const parent = node.parentElement
-        if (!parent) break
-        node.setAttribute('data-print-keep', '')
-        marked.push(node)
-        Array.from(parent.children).forEach((sib) => {
-          if (sib !== node && sib.tagName !== 'STYLE' && sib.tagName !== 'SCRIPT') {
-            sib.setAttribute('data-print-hide', '')
-            marked.push(sib)
-          }
-        })
-        node = parent
-      }
-      root.removeAttribute('data-print-keep')
-    }
-    function unmark() {
-      marked.forEach((n) => { n.removeAttribute('data-print-keep'); n.removeAttribute('data-print-hide') })
-      marked = []
-    }
-    window.addEventListener('beforeprint', mark)
-    window.addEventListener('afterprint', unmark)
-    return () => {
-      window.removeEventListener('beforeprint', mark)
-      window.removeEventListener('afterprint', unmark)
-      unmark()
-    }
-  }, [])
+  /* The print-only report document is the print area. The shared helper hides
+     the rest of the app and flattens the wrappers so long reports paginate. */
+  const printRef = useRef(null)
+  usePrintArea(printRef)
 
   function handlePrint() {
-    // The dedicated PrintableReport is rendered from live data, so just open
-    // the browser print dialog after a tick to let the print layout mount.
-    setTimeout(() => window.print(), 50)
+    printArea(printRef.current)
   }
 
   return (
-    <div ref={rootRef} className="print-root">
+    <div className="print-root">
       <style>{`
         @page { size: A4; margin: 12mm; }
         @media print {
@@ -2228,7 +2200,7 @@ export default function ReportsTab() {
       </div>{/* ── end on-screen report UI ── */}
 
       {/* ── Print-only formal report, built from the same live Supabase data ── */}
-      <div className="hidden print:block">
+      <div ref={printRef} className="hidden print:block">
         <PrintableReport
           donations={filteredDonations}
           distributions={filteredDistributions}

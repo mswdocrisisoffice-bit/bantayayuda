@@ -277,6 +277,7 @@ canvas {
   }
 
   [data-print-area] {
+    display: block !important;
     width: 100% !important;
     max-width: none !important;
     margin: 0 !important;
