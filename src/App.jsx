@@ -3,6 +3,7 @@ import { Navigate, Routes, Route, useLocation } from 'react-router-dom'
 
 import LandingPage from './pages/LandingPage.jsx'
 import PortalGuard from './components/PortalGuard.jsx'
+import ResetPassword from './pages/auth/ResetPassword.jsx'
 
 import DonorLogin from './pages/donor/DonorLogin.jsx'
 import DonorDashboard from './pages/donor/DonorDashboard.jsx'
@@ -48,6 +49,9 @@ export default function App() {
       <ScrollToTop />
       <Routes>
         <Route path="/" element={<LandingPage />} />
+
+        {/* Password recovery link target for donor and beneficiary portals */}
+        <Route path="/reset-password" element={<ResetPassword />} />
 
         {/* Donor */}
         <Route path="/donor/login" element={<DonorLogin />} />

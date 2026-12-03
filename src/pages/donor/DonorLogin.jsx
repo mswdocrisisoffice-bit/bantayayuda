@@ -210,6 +210,16 @@ export default function DonorLogin() {
             className={inputClass}
           />
         </div>
+        {!isRegister && (
+          <div className="-mt-1 text-right">
+            <Link
+              to="/reset-password?role=donor"
+              className="text-[11px] font-semibold text-donor-dark hover:underline"
+            >
+              Forgot password?
+            </Link>
+          </div>
+        )}
         {isRegister && (
           <>
             <div>

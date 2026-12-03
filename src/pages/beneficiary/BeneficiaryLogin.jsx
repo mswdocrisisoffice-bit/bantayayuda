@@ -100,6 +100,14 @@ export default function BeneficiaryLogin() {
             className={inputClass}
           />
         </div>
+        <div className="-mt-1 text-right">
+          <Link
+            to="/reset-password?role=beneficiary"
+            className="text-[11px] font-semibold text-beneficiary-dark hover:underline"
+          >
+            Forgot password?
+          </Link>
+        </div>
 
         {error && <p className="rounded-lg bg-beneficiary-light px-3 py-2 text-xs font-semibold text-beneficiary-dark">{error}</p>}
         {notice && <p className="rounded-lg bg-donor-light px-3 py-2 text-xs font-semibold text-donor-dark">{notice}</p>}
