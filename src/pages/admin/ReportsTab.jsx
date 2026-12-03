@@ -7,6 +7,7 @@ import { CATEGORIES, UNITS } from './DonationsTab.jsx'
 import ReportCharts from './ReportCharts.jsx'
 import DonorRegistry from './DonorRegistry.jsx'
 import PrivateDonorList from './PrivateDonorList.jsx'
+import PrintableReport from './PrintableReport.jsx'
 import { BARANGAY_POSITIONS } from '../../components/ui/BarangayMap.jsx'
 import { supabase } from '../../lib/supabase.js'
 
@@ -1525,12 +1526,6 @@ export default function ReportsTab() {
     setOpenBeneficiaries((cur) => ({ ...cur, [key]: !cur[key] }))
   }
 
-  function expandAllBeneficiaries() {
-    const all = {}
-    beneficiaryGroups.forEach((g) => { all[g.key] = true })
-    setOpenBeneficiaries(all)
-  }
-
   const rootRef = useRef(null)
 
   /* While printing: hide everything outside the Reports page (sidebar, top bar,
@@ -1570,8 +1565,8 @@ export default function ReportsTab() {
   }, [])
 
   function handlePrint() {
-    expandAllBeneficiaries()
-    // Give React a tick to render expanded sections before the print dialog opens.
+    // The dedicated PrintableReport is rendered from live data, so just open
+    // the browser print dialog after a tick to let the print layout mount.
     setTimeout(() => window.print(), 50)
   }
 
@@ -1580,11 +1575,12 @@ export default function ReportsTab() {
       <style>{`
         @page { size: A4; margin: 12mm; }
         @media print {
-          .no-print { display: none !important; }
           html, body { background: #fff !important; height: auto !important; overflow: visible !important; }
           * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+          .no-print { display: none !important; }
           [data-print-hide] { display: none !important; }
-          /* every wrapper around this page: flatten so content flows across pages */
+          /* Flatten the wrappers around the print document so content flows
+             across pages instead of being clipped by flex/grid/overflow. */
           [data-print-keep] {
             display: block !important; position: static !important; inset: auto !important;
             height: auto !important; min-height: 0 !important; max-height: none !important;
@@ -1592,17 +1588,6 @@ export default function ReportsTab() {
             width: auto !important; max-width: none !important; transform: none !important;
             background: none !important; box-shadow: none !important; border: 0 !important;
           }
-          .print-root, .print-root * { box-shadow: none !important; animation: none !important; transition: none !important; }
-          .print-root { color: #111; font-size: 12px; }
-          /* cards: plain thin outline, never split across two pages */
-          .print-root .rounded-card, .print-root [class*="rounded-2xl"], .print-root [class*="rounded-xl"] {
-            border-radius: 6px !important;
-          }
-          .print-root .rounded-card:not(.tab-fade) { background: #fff !important; border: 1px solid #cfcfc8 !important; }
-          .print-root .rounded-card:not(.tab-fade), .print-root li, .print-root tr { break-inside: avoid; page-break-inside: avoid; }
-          .print-root h1, .print-root h2 { break-after: avoid; }
-          .print-root .max-h-44 { max-height: none !important; overflow: visible !important; }
-          .print-root [class*="backdrop-blur"] { backdrop-filter: none !important; }
         }
         @keyframes repFadeUp {
           from { opacity: 0; transform: translateY(8px); }
@@ -1612,6 +1597,8 @@ export default function ReportsTab() {
         @media (prefers-reduced-motion: reduce) { .tab-fade { animation: none; } }
       `}</style>
 
+      {/* ── On-screen report UI (never printed) ── */}
+      <div className="print:hidden">
       {/* ── Header ── */}
       <PageBanner
         title="Reports"
@@ -1910,7 +1897,7 @@ export default function ReportsTab() {
           </div>
 
           {/* ── Charts: barangay coverage, most stocked items, donations this month ── */}
-          <div className={`rounded-card print:block tab-fade ${activeTab === 'charts' ? 'block' : 'hidden'}`}>
+          <div className={`rounded-card tab-fade ${activeTab === 'charts' ? 'block' : 'hidden'}`}>
             <ReportCharts
               donations={donations}
               distributions={filteredDistributions}
@@ -1919,7 +1906,7 @@ export default function ReportsTab() {
           </div>
 
           {/* ── Stock status: how much is left vs. how much was given out ── */}
-          <div className={`print:block tab-fade ${activeTab === 'stock' ? 'block' : 'hidden'}`}>
+          <div className={`tab-fade ${activeTab === 'stock' ? 'block' : 'hidden'}`}>
           <Card className="mb-6 p-5 print-area">
             <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
               <div>
@@ -2054,7 +2041,7 @@ export default function ReportsTab() {
           </div>
 
           {/* ── Distributions grouped by beneficiary (the serial number is theirs) ── */}
-          <div className={`mb-6 rounded-card print:block tab-fade ${activeTab === 'beneficiaries' ? 'block' : 'hidden'}`}>
+          <div className={`mb-6 rounded-card tab-fade ${activeTab === 'beneficiaries' ? 'block' : 'hidden'}`}>
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-sm font-bold text-ink">Beneficiaries &amp; what they received</h2>
@@ -2135,7 +2122,7 @@ export default function ReportsTab() {
             )}
           </div>
 
-          <div className={`rounded-card print:block tab-fade ${activeTab === 'barangays' ? 'block' : 'hidden'}`}>
+          <div className={`rounded-card tab-fade ${activeTab === 'barangays' ? 'block' : 'hidden'}`}>
           <Card className="mb-4 p-5">
             <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-bold text-ink">Barangay summary</h2>
@@ -2176,7 +2163,7 @@ export default function ReportsTab() {
           </Card>
           </div>
 
-          <div className={`rounded-card print:block tab-fade ${activeTab === 'donors' ? 'block' : 'hidden'}`}>
+          <div className={`rounded-card tab-fade ${activeTab === 'donors' ? 'block' : 'hidden'}`}>
           <Card className="mb-4 p-5">
             <h2 className="text-sm font-bold text-ink">Registered donors &amp; comments</h2>
             <p className="mb-4 text-[11px] text-faint">
@@ -2238,6 +2225,19 @@ export default function ReportsTab() {
           </div>
         </>
       )}
+      </div>{/* ── end on-screen report UI ── */}
+
+      {/* ── Print-only formal report, built from the same live Supabase data ── */}
+      <div className="hidden print:block">
+        <PrintableReport
+          donations={filteredDonations}
+          distributions={filteredDistributions}
+          inventory={inventory}
+          beneficiaries={beneficiaries}
+          dateFrom={dateFrom}
+          dateTo={dateTo}
+        />
+      </div>
     </div>
   )
 }
