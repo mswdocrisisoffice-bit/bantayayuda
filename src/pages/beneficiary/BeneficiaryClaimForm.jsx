@@ -36,7 +36,7 @@ export default function BeneficiaryClaimForm({ household, aid = [], loading = fa
         <h2 className="text-sm font-bold text-ink">Complete your household details first</h2>
         <p className="mt-2 text-xs text-muted">
           Your household name and barangay are needed before the MSWDO can verify you and assign aid.
-          Open “My profile” or finish the registration form above.
+          Open “Settings → Profile” or finish the registration form above.
         </p>
       </Card>
     )

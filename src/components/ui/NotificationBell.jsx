@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabase.js'
 import {
@@ -68,17 +69,23 @@ function TypeIcon({ type }) {
  * Bell + dropdown used by both portals. Notifications are read from the
  * `notifications` table and arrive live through Supabase Realtime.
  *
- * Place it inside the dark dashboard banner (`tone="dark"`) or on a white
- * surface (`tone="light"`). The panel is positioned with `fixed` so the
- * banner's `overflow-hidden` cannot clip it.
+ * `variant="button"` (default) renders the round icon button used in the
+ * dashboard banners. `variant="nav"` renders a phone bottom-navigation item
+ * (icon + "Alerts" label) so the bell is reachable on small screens.
+ *
+ * The dropdown is drawn in a portal and flips above the trigger when there is
+ * not enough room below, so it stays fully on screen on phones and inside the
+ * fixed bottom navigation.
  */
 export default function NotificationBell({
   userId,
   tone = 'dark',
   accent = '#1d5fa8',
   onNew,
+  variant = 'button',
 }) {
   const navigate = useNavigate()
+  const isNav = variant === 'nav'
   const [open, setOpen] = useState(false)
   const [rows, setRows] = useState([])
   const [loading, setLoading] = useState(true)
@@ -88,6 +95,10 @@ export default function NotificationBell({
   const buttonRef = useRef(null)
   const panelRef = useRef(null)
   const onNewRef = useRef(onNew)
+  // supabase.channel() reuses a channel with the same topic, and adding a
+  // listener after it is subscribed throws. The bell can render more than once
+  // (banner + phone bottom nav), so every instance needs its own channel.
+  const channelId = useRef(`bell-${Math.random().toString(36).slice(2, 9)}`).current
   useEffect(() => { onNewRef.current = onNew })
 
   const unread = rows.filter((r) => !r.read_at).length
@@ -119,7 +130,7 @@ export default function NotificationBell({
   useEffect(() => {
     if (!userId) return undefined
     const channel = supabase
-      .channel(`notifications-${userId}`)
+      .channel(`notifications-${userId}-${channelId}`)
       .on(
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${userId}` },
@@ -144,9 +155,24 @@ export default function NotificationBell({
     function position() {
       const rect = buttonRef.current?.getBoundingClientRect()
       if (!rect) return
+      const margin = 12
+      const gap = 8
+      const width = Math.min(22 * 16, window.innerWidth - margin * 2)
+      // Keep the panel on screen even when the trigger is not at the far right
+      // (for example the "Alerts" item in the phone bottom navigation).
+      const maxRight = Math.max(margin, window.innerWidth - width - margin)
+      const right = Math.min(Math.max(margin, window.innerWidth - rect.right), maxRight)
+      const spaceBelow = window.innerHeight - rect.bottom - margin - gap
+      const spaceAbove = rect.top - margin - gap
+      const openUp = spaceBelow < 260 && spaceAbove > spaceBelow
+      const available = Math.max(160, openUp ? spaceAbove : spaceBelow)
       setPos({
-        top: Math.min(rect.bottom + 8, window.innerHeight - 120),
-        right: Math.max(12, window.innerWidth - rect.right),
+        width,
+        right,
+        maxHeight: Math.min(window.innerHeight * 0.7, 512, available),
+        ...(openUp
+          ? { bottom: Math.max(margin, window.innerHeight - rect.top + gap) }
+          : { top: rect.bottom + gap }),
       })
     }
     position()
@@ -208,6 +234,146 @@ export default function NotificationBell({
     ? 'border-line bg-white text-ink hover:bg-line-soft'
     : 'border-white/25 bg-white/10 text-white hover:bg-white/20'
 
+  const panel = (
+    <div
+      ref={panelRef}
+      role="dialog"
+      aria-label="Notifications"
+      className="fixed z-[80] flex flex-col overflow-hidden rounded-2xl border border-line bg-white shadow-2xl"
+      style={{
+        ...(pos?.top != null ? { top: pos.top } : {}),
+        ...(pos?.bottom != null ? { bottom: pos.bottom } : {}),
+        right: pos?.right ?? 16,
+        width: pos?.width ?? 'min(22rem, calc(100vw - 1.5rem))',
+        maxHeight: pos?.maxHeight ?? 'min(70vh, 32rem)',
+      }}
+    >
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-line-soft px-4 py-3">
+        <div className="min-w-0">
+          <div className="text-sm font-bold text-ink">Notifications</div>
+          <div className="text-[10px] font-semibold text-faint">
+            {unread > 0 ? `${unread} unread` : 'You are all caught up'}
+          </div>
+        </div>
+        {unread > 0 && (
+          <button
+            type="button"
+            onClick={handleMarkAll}
+            disabled={busy}
+            className="shrink-0 rounded-lg px-2 py-1 text-[11px] font-bold transition hover:bg-line-soft disabled:opacity-50"
+            style={{ color: accent }}
+          >
+            {busy ? 'Saving…' : 'Mark all read'}
+          </button>
+        )}
+      </div>
+
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {loading ? (
+          <div className="space-y-2 p-3">
+            {[1, 2, 3].map((n) => (
+              <div key={n} className="flex gap-2">
+                <div className="h-8 w-8 shrink-0 animate-pulse rounded-full bg-line-soft" />
+                <div className="flex-1 space-y-1.5 py-0.5">
+                  <div className="h-2.5 w-3/4 animate-pulse rounded bg-line-soft" />
+                  <div className="h-2 w-full animate-pulse rounded bg-line-soft" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : error ? (
+          <div className="px-4 py-6 text-center">
+            <p className="text-xs font-semibold text-ink">Notifications aren’t available yet</p>
+            <p className="mt-1 text-[11px] leading-relaxed text-faint">{error}</p>
+          </div>
+        ) : rows.length === 0 ? (
+          <div className="px-4 py-8 text-center">
+            <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-line-soft text-faint">
+              <BellIcon />
+            </span>
+            <p className="mt-2 text-xs font-bold text-ink">No notifications yet</p>
+            <p className="mt-1 text-[11px] leading-relaxed text-faint">
+              Updates about your aid and donations will appear here.
+            </p>
+          </div>
+        ) : (
+          <div className="divide-y divide-line-soft">
+            {rows.map((row) => {
+              const style = TYPE_STYLES[row.type] || TYPE_STYLES.aid_assigned
+              const isUnread = !row.read_at
+              return (
+                <button
+                  key={row.id}
+                  type="button"
+                  onClick={() => handleRow(row)}
+                  className={`flex w-full items-start gap-2.5 px-3.5 py-3 text-left transition hover:bg-line-soft/50 ${isUnread ? 'bg-white' : 'bg-line-soft/20'}`}
+                >
+                  <span
+                    className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
+                    style={{ background: style.bg, color: style.color }}
+                  >
+                    <TypeIcon type={row.type} />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-start justify-between gap-2">
+                      <span className={`block text-xs leading-snug ${isUnread ? 'font-bold text-ink' : 'font-semibold text-muted'}`}>
+                        {row.title}
+                      </span>
+                      {isUnread && <span className="mt-1 h-2 w-2 shrink-0 rounded-full" style={{ background: accent }} />}
+                    </span>
+                    {row.body && (
+                      <span className="mt-0.5 block text-[11px] leading-relaxed text-faint">{row.body}</span>
+                    )}
+                    <span className="mt-1 flex items-center gap-1.5 text-[10px] font-semibold text-faint">
+                      <span className="rounded-full px-1.5 py-0.5" style={{ background: style.bg, color: style.color }}>
+                        {style.label}
+                      </span>
+                      {formatNotificationTime(row.created_at)}
+                    </span>
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+
+  if (isNav) {
+    return (
+      <div className="relative flex flex-1">
+        <button
+          ref={buttonRef}
+          type="button"
+          onClick={handleOpen}
+          aria-label={`Notifications${unread ? `, ${unread} unread` : ''}`}
+          aria-expanded={open}
+          title="Notifications"
+          className="flex w-full flex-col items-center gap-0.5 px-1 pb-1.5 pt-2 text-[10px] font-bold transition-colors"
+          style={{ color: accent }}
+        >
+          <span
+            className="relative flex h-9 w-9 items-center justify-center rounded-xl"
+            style={{ background: `${accent}18` }}
+          >
+            <BellIcon />
+            {unread > 0 && (
+              <span
+                className="absolute -right-1 -top-1 flex h-4 min-w-[1rem] items-center justify-center rounded-full px-1 text-[9px] font-extrabold leading-none text-white ring-2 ring-white"
+                style={{ background: '#dc2626' }}
+              >
+                {unread > 9 ? '9+' : unread}
+              </span>
+            )}
+          </span>
+          <span className="truncate">Alerts</span>
+        </button>
+        {open && pos && createPortal(panel, document.body)}
+      </div>
+    )
+  }
+
   return (
     <div className="relative">
       <button
@@ -230,110 +396,7 @@ export default function NotificationBell({
         )}
       </button>
 
-      {open && (
-        <div
-          ref={panelRef}
-          role="dialog"
-          aria-label="Notifications"
-          className="fixed z-[80] max-h-[70vh] overflow-hidden rounded-2xl border border-line bg-white shadow-2xl"
-          style={{
-            top: pos?.top ?? 80,
-            right: pos?.right ?? 16,
-            width: 'min(22rem, calc(100vw - 1.5rem))',
-            maxHeight: 'min(70vh, 32rem)',
-          }}
-        >
-          <div className="flex items-center justify-between gap-2 border-b border-line-soft px-4 py-3">
-            <div className="min-w-0">
-              <div className="text-sm font-bold text-ink">Notifications</div>
-              <div className="text-[10px] font-semibold text-faint">
-                {unread > 0 ? `${unread} unread` : 'You are all caught up'}
-              </div>
-            </div>
-            {unread > 0 && (
-              <button
-                type="button"
-                onClick={handleMarkAll}
-                disabled={busy}
-                className="shrink-0 rounded-lg px-2 py-1 text-[11px] font-bold transition hover:bg-line-soft disabled:opacity-50"
-                style={{ color: accent }}
-              >
-                {busy ? 'Saving…' : 'Mark all read'}
-              </button>
-            )}
-          </div>
-
-          <div className="max-h-[calc(70vh-3.5rem)] overflow-y-auto">
-            {loading ? (
-              <div className="space-y-2 p-3">
-                {[1, 2, 3].map((n) => (
-                  <div key={n} className="flex gap-2">
-                    <div className="h-8 w-8 shrink-0 animate-pulse rounded-full bg-line-soft" />
-                    <div className="flex-1 space-y-1.5 py-0.5">
-                      <div className="h-2.5 w-3/4 animate-pulse rounded bg-line-soft" />
-                      <div className="h-2 w-full animate-pulse rounded bg-line-soft" />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : error ? (
-              <div className="px-4 py-6 text-center">
-                <p className="text-xs font-semibold text-ink">Notifications aren’t available yet</p>
-                <p className="mt-1 text-[11px] leading-relaxed text-faint">{error}</p>
-              </div>
-            ) : rows.length === 0 ? (
-              <div className="px-4 py-8 text-center">
-                <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-line-soft text-faint">
-                  <BellIcon />
-                </span>
-                <p className="mt-2 text-xs font-bold text-ink">No notifications yet</p>
-                <p className="mt-1 text-[11px] leading-relaxed text-faint">
-                  Updates about your aid and donations will appear here.
-                </p>
-              </div>
-            ) : (
-              <div className="divide-y divide-line-soft">
-                {rows.map((row) => {
-                  const style = TYPE_STYLES[row.type] || TYPE_STYLES.aid_assigned
-                  const isUnread = !row.read_at
-                  return (
-                    <button
-                      key={row.id}
-                      type="button"
-                      onClick={() => handleRow(row)}
-                      className={`flex w-full items-start gap-2.5 px-3.5 py-3 text-left transition hover:bg-line-soft/50 ${isUnread ? 'bg-white' : 'bg-line-soft/20'}`}
-                    >
-                      <span
-                        className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
-                        style={{ background: style.bg, color: style.color }}
-                      >
-                        <TypeIcon type={row.type} />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-start justify-between gap-2">
-                          <span className={`block text-xs leading-snug ${isUnread ? 'font-bold text-ink' : 'font-semibold text-muted'}`}>
-                            {row.title}
-                          </span>
-                          {isUnread && <span className="mt-1 h-2 w-2 shrink-0 rounded-full" style={{ background: accent }} />}
-                        </span>
-                        {row.body && (
-                          <span className="mt-0.5 block text-[11px] leading-relaxed text-faint">{row.body}</span>
-                        )}
-                        <span className="mt-1 flex items-center gap-1.5 text-[10px] font-semibold text-faint">
-                          <span className="rounded-full px-1.5 py-0.5" style={{ background: style.bg, color: style.color }}>
-                            {style.label}
-                          </span>
-                          {formatNotificationTime(row.created_at)}
-                        </span>
-                      </span>
-                    </button>
-                  )
-                })}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+      {open && pos && createPortal(panel, document.body)}
     </div>
   )
 }

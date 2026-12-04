@@ -33,7 +33,7 @@ canvas {
 
 @layer components {
   .input-base {
-  @apply w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-[#1d5fa8] focus:ring-2 focus:ring-[#1d5fa8]/20 disabled:bg-slate-50;
+  @apply w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-beneficiary focus:ring-2 focus:ring-beneficiary/20 disabled:bg-slate-50;
 }
 }
 
@@ -226,6 +226,124 @@ canvas {
    diamond itself should capture taps, so the recipient marker stays reachable. */
 .leaflet-marker-icon.map-donor-pin {
   pointer-events: none;
+}
+
+/* ── Light / dark theme ──
+   The ThemeToggle adds `.dark` to <html>. These unlayered rules remap the
+   app's surface, text, border, and form utilities so both portals stay
+   readable instead of needing a `dark:` class on every element. */
+:root {
+  --donor-soft: #ecf3df;
+  --donor-dark: #3f6212;
+  --surface-muted: #faf9f6;
+
+  /* Accent palette — updated by src/lib/accent.js when the user picks a colour. */
+  --beneficiary: #1d5fa8;
+  --beneficiary-rgb: 29 95 168;
+  --beneficiary-dark: #174a83;
+  --beneficiary-dark-rgb: 23 74 131;
+  --beneficiary-light: #e4edf6;
+  --beneficiary-light-rgb: 228 237 246;
+  --beneficiary-border: #c6daf0;
+  --beneficiary-border-rgb: 198 218 240;
+  --beneficiary-on-dark: #a5bfdc;
+}
+
+.dark {
+  --donor-soft: rgba(99, 153, 34, 0.22);
+  --donor-dark: #b7dc8b;
+  --surface-muted: #16233a;
+  color-scheme: dark;
+}
+
+.dark body {
+  background-color: #0b1220;
+  color: #e6edf6;
+}
+
+/* Surfaces */
+.dark .bg-cream { background-color: #0b1220; }
+.dark .bg-white { background-color: #111a2b; }
+.dark .bg-white\/60 { background-color: rgba(17, 26, 43, 0.6); }
+.dark .bg-white\/70 { background-color: rgba(17, 26, 43, 0.7); }
+.dark .bg-white\/95 { background-color: rgba(17, 26, 43, 0.95); }
+.dark .bg-line-soft { background-color: #1a2740; }
+.dark .bg-line-soft\/20 { background-color: rgba(26, 39, 64, 0.2); }
+.dark .bg-line-soft\/30 { background-color: rgba(26, 39, 64, 0.3); }
+.dark .bg-line-soft\/40 { background-color: rgba(26, 39, 64, 0.4); }
+.dark .bg-line-soft\/50 { background-color: rgba(26, 39, 64, 0.5); }
+.dark .bg-line-soft\/60 { background-color: rgba(26, 39, 64, 0.6); }
+.dark .bg-black\/5 { background-color: rgba(255, 255, 255, 0.06); }
+.dark .bg-black\/10 { background-color: rgba(255, 255, 255, 0.1); }
+.dark .bg-black\/\[0\.03\] { background-color: rgba(255, 255, 255, 0.03); }
+.dark .bg-slate-50 { background-color: #0f1a2b; }
+.dark .bg-beneficiary-light { background-color: rgb(var(--beneficiary-rgb) / 0.24); }
+.dark .bg-donor-light { background-color: rgba(99, 153, 34, 0.24); }
+.dark .bg-admin-light { background-color: rgba(163, 45, 45, 0.26); }
+.dark .bg-warn-bg { background-color: rgba(183, 121, 31, 0.24); }
+
+/* Text */
+.dark .text-ink { color: #e6edf6; }
+.dark .text-muted { color: #b8c4d4; }
+.dark .text-faint { color: #94a3b8; }
+.dark .text-beneficiary-dark { color: var(--beneficiary-on-dark); }
+.dark .text-beneficiary { color: var(--beneficiary-on-dark); }
+.dark .text-donor-dark { color: #b7dc8b; }
+.dark .text-donor { color: #a3d16b; }
+.dark .text-admin-dark { color: #f3b4b4; }
+.dark .text-admin { color: #f29b9b; }
+.dark .text-warn-text { color: #f0c674; }
+.dark .text-slate-900 { color: #e6edf6; }
+.dark .text-slate-800 { color: #dbe4ef; }
+.dark .text-slate-700 { color: #c6d2e1; }
+.dark .text-slate-600 { color: #aebccd; }
+.dark .text-slate-500 { color: #94a3b8; }
+.dark .text-green-700 { color: #86efac; }
+.dark .text-green-800 { color: #86efac; }
+.dark .text-red-600 { color: #fca5a5; }
+.dark .text-red-800 { color: #fca5a5; }
+
+/* Borders and dividers */
+.dark .border-line { border-color: #26344a; }
+.dark .border-line-soft { border-color: #1e2b42; }
+.dark .border-slate-200 { border-color: #2a3a52; }
+.dark .border-beneficiary-border { border-color: rgb(var(--beneficiary-rgb) / 0.45); }
+.dark .border-warn-border { border-color: rgba(183, 121, 31, 0.5); }
+.dark .divide-line-soft > :not([hidden]) ~ :not([hidden]) { border-color: #1e2b42; }
+
+/* Alerts */
+.dark .bg-green-50 { background-color: rgba(34, 197, 94, 0.14); }
+.dark .bg-red-50 { background-color: rgba(239, 68, 68, 0.14); }
+.dark .bg-green-100 { background-color: rgba(34, 197, 94, 0.18); }
+
+/* Keep intentionally light elements (white buttons on dark banners, print
+   sheets) white even when the dark theme is on. */
+.dark .keep-light { background-color: #ffffff; }
+
+/* Forms */
+.dark .input-base {
+  background-color: #0f1a2b;
+  border-color: #2a3a52;
+  color: #e6edf6;
+}
+.dark .input-base:disabled { background-color: #0c1626; }
+.dark input::placeholder,
+.dark textarea::placeholder { color: #7c8ba1; }
+.dark select option { background-color: #111a2b; color: #e6edf6; }
+
+/* Admin wash also follows the theme when it is enabled. */
+.dark .admin-bg {
+  background-color: #0b1220;
+  background-image:
+    radial-gradient(55rem 40rem at 6% -8%, rgba(163, 45, 45, 0.20), transparent 60%),
+    radial-gradient(60rem 46rem at 104% -10%, rgba(11, 37, 69, 0.45), transparent 62%),
+    radial-gradient(52rem 40rem at 94% 108%, rgba(24, 95, 165, 0.18), transparent 62%),
+    linear-gradient(150deg, #0b1220 0%, #0a1424 48%, #0b1220 100%);
+}
+.dark .admin-bg::before {
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
 }
 
 /* ── Printing ──

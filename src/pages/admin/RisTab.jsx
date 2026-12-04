@@ -96,7 +96,7 @@ function RisSheet({ ris }) {
   ]
 
   return (
-    <div className="ris-print-page mx-auto max-w-[850px] bg-white text-[11px] leading-snug text-black shadow-lg max-sm:min-w-[680px]">
+    <div className="ris-print-page mx-auto max-w-[850px] bg-white keep-light text-[11px] leading-snug text-black shadow-lg max-sm:min-w-[680px]">
       <table className="w-full border-collapse">
         <thead><tr><td><div className="ris-spacer" /></td></tr></thead>
         <tfoot><tr><td><div className="ris-spacer" /></td></tr></tfoot>
@@ -791,7 +791,7 @@ export default function RisTab() {
                     <button onClick={() => editRis(r)} className="rounded-lg border border-line bg-white px-3 py-1.5 text-[11px] font-bold text-ink transition hover:border-admin">
                       Edit
                     </button>
-                    <button onClick={() => changeStatus(r, 'issued')} className="rounded-lg border border-line bg-white px-3 py-1.5 text-[11px] font-bold text-[#2f855a] transition hover:border-[#2f855a]">
+                    <button onClick={() => changeStatus(r, 'issued')} className="rounded-lg border border-line bg-white keep-light px-3 py-1.5 text-[11px] font-bold text-[#2f855a] transition hover:border-[#2f855a]">
                       Mark issued
                     </button>
                   </>

@@ -56,8 +56,8 @@ function recipientLabel(row) {
 }
 
 const GREEN = '#4d7c0f'
-const GREEN_DARK = '#3f6212'
-const GREEN_SOFT = '#ECF3DF'
+const GREEN_DARK = 'var(--donor-dark)'
+const GREEN_SOFT = 'var(--donor-soft)'
 /* Donors see the same urgent cutoff the MSWDO staff see in Inventory. */
 const LOW_STOCK_THRESHOLD = 10
 
@@ -815,7 +815,7 @@ export default function DonorDashboard() {
                   </span>
                   <button
                     onClick={handleShareImpact}
-                    className="rounded-lg bg-white px-3 py-2 text-xs font-bold text-[#2f5417] shadow-sm transition hover:bg-white/90"
+                    className="rounded-lg bg-white keep-light px-3 py-2 text-xs font-bold text-[#2f5417] shadow-sm transition hover:bg-white/90"
                   >
                     Share impact
                   </button>
@@ -1177,7 +1177,7 @@ export default function DonorDashboard() {
                           className={`flex flex-col items-center gap-1.5 rounded-xl border px-2 py-3 text-center transition ${
                             a.unlocked ? 'border-transparent' : 'border-line-soft'
                           }`}
-                          style={a.unlocked ? { background: GREEN_SOFT } : { background: '#FAF9F6' }}
+                          style={a.unlocked ? { background: GREEN_SOFT } : { background: 'var(--surface-muted)' }}
                           title={a.desc}
                         >
                           <span

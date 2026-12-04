@@ -7,12 +7,37 @@ import Faq from '../../components/ui/Faq.jsx'
 import PasswordSecurityCard from '../../components/PasswordSecurityCard.jsx'
 import ClaimQr from '../../components/ClaimQr.jsx'
 import NotificationBell from '../../components/ui/NotificationBell.jsx'
+import ThemeToggle from '../../components/ui/ThemeToggle.jsx'
+import ColorPicker from '../../components/ui/ColorPicker.jsx'
 import BeneficiaryClaimForm from './BeneficiaryClaimForm.jsx'
 import { supabase } from '../../lib/supabase.js'
 import { RELATIONS, SEX_OPTIONS } from '../../lib/familyOptions.js'
 import { getLocalUser } from '../../lib/offlineQueue.js'
 import { fetchBeneficiaryAid } from '../../lib/beneficiaryAid.js'
 import { aidStatus } from '../../lib/aidStatus.js'
+import { THEME_EVENT, applyThemeTo, clearThemeFrom, getTheme } from '../../lib/theme.js'
+
+// Scoped dark mode: apply `.dark` only inside the beneficiary dashboard.
+// `.dark` is toggled on <html> while mounted (all existing dark CSS uses
+// `.dark …` ancestor selectors) and removed on unmount so no other system
+// (donor / admin / landing) is affected. The choice is set in Settings.
+function useBeneficiaryThemeScope() {
+  const [theme, setThemeState] = useState(getTheme)
+
+  useEffect(() => {
+    function sync(event) {
+      setThemeState(event.detail === 'dark' ? 'dark' : 'light')
+    }
+    window.addEventListener(THEME_EVENT, sync)
+    return () => window.removeEventListener(THEME_EVENT, sync)
+  }, [])
+
+  useEffect(() => {
+    const root = document.documentElement
+    applyThemeTo(root, theme)
+    return () => clearThemeFrom(root)
+  }, [theme])
+}
 
 function Icon({ path, className = 'h-4 w-4' }) {
   return (
@@ -41,6 +66,7 @@ const icons = {
   chevronRight: <path d="m9 6 6 6-6 6" />,
   inbox: <><path d="M3 13l3-8h12l3 8" /><path d="M3 13v6h18v-6h-5l-1 2h-6l-1-2z" /></>,
   qr: <><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><path d="M14 14h3v3h-3zM19 19h2v2h-2z" /></>,
+  settings: <><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></>,
 }
 
 const PH_MOBILE = /^(09|\+639)\d{9}$/
@@ -56,7 +82,7 @@ function fmtDateTime(iso) {
   })
 }
 
-const AID_ACCENTS = ['#1d5fa8', '#2f855a', '#0e7490', '#b7791f']
+const AID_ACCENTS = ['var(--beneficiary)', '#2f855a', '#0e7490', '#b7791f']
 
 const HELP_STEPS = [
   { icon: 'history', title: 'Check aid history', text: 'See received items and dates.' },
@@ -98,14 +124,22 @@ const STATUS_GUIDE = [
 const tabTitles = {
   overview: 'Beneficiary dashboard',
   claim: 'My aid & QR',
-  profile: 'My profile',
-  security: 'Security & sign-in',
+  settings: 'Settings',
   help: 'Help & guide',
 }
 
+const SETTINGS_SECTIONS = [
+  { key: 'profile', label: 'Profile' },
+  { key: 'security', label: 'Security' },
+  { key: 'appearance', label: 'Appearance' },
+]
+
 export default function BeneficiaryDashboard() {
+  useBeneficiaryThemeScope()
   const { search } = useLocation()
-  const initialTab = new URLSearchParams(search).get('tab')
+  const params = new URLSearchParams(search)
+  const initialTab = params.get('tab')
+  const initialSection = params.get('section')
   const [household, setHousehold] = useState(null)
   const [userId, setUserId] = useState(null)
   const [email, setEmail] = useState('')
@@ -115,13 +149,27 @@ export default function BeneficiaryDashboard() {
   const [aidLoading, setAidLoading] = useState(true)
   const [flags, setFlags] = useState([]) // notes the household sent to the MSWDO
   const [loading, setLoading] = useState(true)
-  const [tab, setTab] = useState(
-    ['claim', 'profile', 'security', 'help'].includes(initialTab) ? initialTab : 'overview'
-  ) // 'overview' | 'claim' | 'profile' | 'security' | 'help'
+  const [tab, setTab] = useState(() => {
+    if (['claim', 'settings', 'help'].includes(initialTab)) return initialTab
+    // Old links to the Profile and Security tabs now open Settings.
+    if (['profile', 'security'].includes(initialTab)) return 'settings'
+    return 'overview'
+  }) // 'overview' | 'claim' | 'settings' | 'help'
+  const [settingsTab, setSettingsTab] = useState(() => {
+    if (SETTINGS_SECTIONS.some((s) => s.key === initialSection)) return initialSection
+    if (initialTab === 'security') return 'security'
+    return 'profile'
+  }) // 'profile' | 'security' | 'appearance'
+
+  function openSettings(section = 'profile') {
+    setSettingsTab(section)
+    setTab('settings')
+  }
   const [form, setForm] = useState({ username: '', phone: '', address: '', alt_name: '', alt_phone: '' })
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [toast, setToast] = useState(null) // { type: 'ok' | 'err', text }
+  const [logoutConfirm, setLogoutConfirm] = useState(false)
   const fileRef = useRef(null)
   const navigate = useNavigate()
 
@@ -129,6 +177,19 @@ export default function BeneficiaryDashboard() {
     await supabase.auth.signOut()
     navigate('/beneficiary/login')
   }
+
+  function askLogout() {
+    setLogoutConfirm(true)
+  }
+
+  useEffect(() => {
+    if (!logoutConfirm) return
+    function onKeyDown(event) {
+      if (event.key === 'Escape') setLogoutConfirm(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [logoutConfirm])
 
   function fillForm(h) {
     setForm({
@@ -405,15 +466,15 @@ export default function BeneficiaryDashboard() {
   }
 
   const statCards = [
-    { label: 'Aid assigned', value: aidLoading ? '…' : totalAid, icon: 'gift', accent: '#1d5fa8', tab: 'claim', hint: 'My aid & QR' },
+    { label: 'Aid assigned', value: aidLoading ? '…' : totalAid, icon: 'gift', accent: 'var(--beneficiary)', tab: 'claim', hint: 'My aid & QR' },
     { label: 'Ready to claim', value: aidLoading ? '…' : readyAid.length, icon: 'clock', accent: '#b7791f', small: true, tab: 'claim', hint: 'My aid & QR' },
-    { label: 'Household members', value: household?.household_size ?? '—', icon: 'users', accent: '#0e7490', tab: 'profile', hint: 'My profile' },
-    { label: 'Barangay', value: household?.barangay || '—', icon: 'pin', accent: '#2f855a', small: true, tab: 'profile', hint: 'My profile' },
+    { label: 'Household members', value: household?.household_size ?? '—', icon: 'users', accent: '#0e7490', tab: 'settings', section: 'profile', hint: 'Settings · Profile' },
+    { label: 'Barangay', value: household?.barangay || '—', icon: 'pin', accent: '#2f855a', small: true, tab: 'settings', section: 'profile', hint: 'Settings · Profile' },
   ]
 
   const navItem = (active) =>
     `flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold transition-colors ${
-      active ? 'bg-[#1d5fa8] text-white' : 'text-white/70 hover:bg-white/10 hover:text-white'
+      active ? 'bg-beneficiary text-white' : 'text-white/70 hover:bg-white/10 hover:text-white'
     }`
 
   return (
@@ -435,11 +496,8 @@ export default function BeneficiaryDashboard() {
           <button className={navItem(tab === 'claim')} onClick={() => setTab('claim')}>
             <Icon path={icons.qr} className="h-4 w-4" /> My aid &amp; QR
           </button>
-          <button className={navItem(tab === 'profile')} onClick={() => setTab('profile')}>
-            <Icon path={icons.user} className="h-4 w-4" /> My profile
-          </button>
-          <button className={navItem(tab === 'security')} onClick={() => setTab('security')}>
-            <Icon path={icons.lock} className="h-4 w-4" /> Security
+          <button className={navItem(tab === 'settings')} onClick={() => setTab('settings')}>
+            <Icon path={icons.settings} className="h-4 w-4" /> Settings
           </button>
           <button className={navItem(tab === 'help')} onClick={() => setTab('help')}>
             <Icon path={icons.help} className="h-4 w-4" /> Help &amp; guide
@@ -447,8 +505,8 @@ export default function BeneficiaryDashboard() {
         </nav>
 
         <div className="border-t border-white/10 px-4 py-4">
-          <span className="inline-block rounded-full bg-[#1d5fa8] px-3 py-1 text-xs font-bold">Beneficiary</span>
-          <button onClick={handleLogout} className="mt-3 flex w-full items-center gap-3 px-1 py-2 text-sm font-semibold text-white/70 hover:text-white">
+          <span className="inline-block rounded-full bg-beneficiary px-3 py-1 text-xs font-bold">Beneficiary</span>
+          <button onClick={askLogout} className="mt-3 flex w-full items-center gap-3 px-1 py-2 text-sm font-semibold text-white/70 hover:text-white">
             <Icon path={icons.logout} className="h-4 w-4" /> Log out
           </button>
         </div>
@@ -466,17 +524,80 @@ export default function BeneficiaryDashboard() {
         </div>
       )}
 
+      {/* Log out confirmation */}
+      {logoutConfirm && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="logout-title"
+          onClick={() => setLogoutConfirm(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-red-50 text-red-600">
+                <Icon path={icons.logout} className="h-5 w-5" />
+              </span>
+              <div>
+                <h2 id="logout-title" className="text-base font-bold text-ink">Log out?</h2>
+                <p className="mt-1 text-sm leading-relaxed text-muted">
+                  You will need to sign in again to view your household record and aid.
+                </p>
+              </div>
+            </div>
+            <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                onClick={() => setLogoutConfirm(false)}
+                className="rounded-lg border border-line bg-white px-4 py-2 text-sm font-bold text-ink transition hover:bg-black/5"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="rounded-lg bg-red-600 px-4 py-2 text-sm font-bold text-white transition hover:bg-red-700"
+              >
+                Yes, log out
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Main */}
       <main className="pb-28 lg:pl-64 lg:pb-10">
         <div className="mx-auto max-w-5xl px-3 pt-4 sm:px-4 sm:pt-6">
-          {/* Hero banner — hidden on My profile because that tab already shows
-              the photo, name, and registered details. */}
-          {tab !== 'profile' && (
+          {/* Hero banner — hidden on Settings so the page starts right at the
+              settings controls and the log out button stays easy to reach. */}
+          {tab !== 'settings' && (
             <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#1e4a7a] to-[#0b2545] p-4 text-white shadow-lg sm:p-6">
               <div className="pointer-events-none absolute -right-10 -top-16 h-56 w-56 rounded-full bg-white/10" />
-              <div className="pointer-events-none absolute -bottom-20 left-1/3 h-48 w-48 rounded-full bg-[#1d5fa8]/20" />
+              <div className="pointer-events-none absolute -bottom-20 left-1/3 h-48 w-48 rounded-full bg-beneficiary/20" />
+              {/* Bell + log out live inside the header: pinned top-right on
+                  phones so they stay visible without a separate bar. */}
+              <div className="absolute right-3 top-3 z-20 flex items-center gap-1.5 sm:hidden">
+                <NotificationBell
+                  userId={userId}
+                  tone="dark"
+                  accent="var(--beneficiary)"
+                  onNew={(n) => notify('ok', n.title)}
+                />
+                <button
+                  type="button"
+                  onClick={askLogout}
+                  aria-label="Log out"
+                  title="Log out"
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/25 bg-white/10 text-white transition hover:bg-white/20"
+                >
+                  <Icon path={icons.logout} className="h-4 w-4" />
+                </button>
+              </div>
               <div className="relative flex flex-wrap items-start justify-between gap-4">
-                <div className="flex min-w-0 items-center gap-3 sm:gap-4">
+                <div className="flex min-w-0 items-center gap-3 pr-28 sm:gap-4 sm:pr-0">
                   <AvatarView />
                   <div className="min-w-0">
                     <p className="text-xs font-semibold text-white/75">{tabTitles[tab]}</p>
@@ -486,14 +607,25 @@ export default function BeneficiaryDashboard() {
                     </p>
                   </div>
                 </div>
-                <div className="flex flex-col items-end gap-2 text-right">
+                <div className="flex w-full flex-col items-end gap-2 text-right sm:w-auto">
                   <div className="flex items-center gap-2">
-                    <NotificationBell
-                      userId={userId}
-                      tone="dark"
-                      accent="#1d5fa8"
-                      onNew={(n) => notify('ok', n.title)}
-                    />
+                    <div className="hidden sm:block">
+                      <NotificationBell
+                        userId={userId}
+                        tone="dark"
+                        accent="var(--beneficiary)"
+                        onNew={(n) => notify('ok', n.title)}
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={askLogout}
+                      aria-label="Log out"
+                      title="Log out"
+                      className="hidden h-10 w-10 items-center justify-center rounded-full border border-white/25 bg-white/10 text-white transition hover:bg-white/20 sm:inline-flex"
+                    >
+                      <Icon path={icons.logout} className="h-4 w-4" />
+                    </button>
                     <span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[10px] font-bold ${
                       verified ? 'border-white/20 bg-white/10 text-white/90' : 'border-warn-bg bg-warn-bg/25 text-white'
                     }`}>
@@ -523,7 +655,7 @@ export default function BeneficiaryDashboard() {
                   <button
                     key={s.label}
                     type="button"
-                    onClick={() => setTab(s.tab)}
+                    onClick={() => (s.section ? openSettings(s.section) : setTab(s.tab))}
                     aria-label={`${s.label}: ${s.value}. Open ${s.hint}.`}
                     title={`Open ${s.hint}`}
                     className="group rounded-card bg-white p-3 pt-4 text-left shadow-[0_2px_6px_rgba(0,0,0,0.08)] transition hover:-translate-y-0.5 hover:shadow-[0_6px_14px_rgba(0,0,0,0.10)] focus:outline-none focus-visible:ring-2 focus-visible:ring-beneficiary/50 sm:p-5"
@@ -637,7 +769,7 @@ export default function BeneficiaryDashboard() {
                         <Icon path={icons.chevronRight} className="h-3.5 w-3.5 text-faint" />
                       </button>
                       <button
-                        onClick={() => setTab('profile')}
+                        onClick={() => openSettings('profile')}
                         className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-2 text-xs font-semibold text-ink transition hover:bg-black/5"
                       >
                         <span className="flex items-center gap-2">
@@ -646,7 +778,7 @@ export default function BeneficiaryDashboard() {
                         <Icon path={icons.chevronRight} className="h-3.5 w-3.5 text-faint" />
                       </button>
                       <button
-                        onClick={() => setTab('security')}
+                        onClick={() => openSettings('security')}
                         className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-2 text-xs font-semibold text-ink transition hover:bg-black/5"
                       >
                         <span className="flex items-center gap-2">
@@ -692,7 +824,7 @@ export default function BeneficiaryDashboard() {
                       </div>
                     </div>
                     <button
-                      onClick={() => setTab('profile')}
+                      onClick={() => openSettings('profile')}
                       className="mt-3 w-full rounded-lg border border-line px-3 py-2 text-xs font-bold text-ink transition hover:bg-black/5"
                     >
                       View full profile
@@ -786,22 +918,26 @@ export default function BeneficiaryDashboard() {
             </>
           )}
 
-          {/* ───────── Profile ───────── */}
-          {tab === 'profile' && (
+          {/* ───────── Settings ───────── */}
+          {tab === 'settings' && (
             <div className="mt-4 space-y-4 sm:mt-5">
-              <div className="flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <h2 className="text-sm font-bold text-ink">My profile</h2>
-                  <p className="text-xs text-faint">Keep your household details up to date.</p>
-                </div>
-                <NotificationBell
-                  userId={userId}
-                  tone="light"
-                  accent="#1d5fa8"
-                  onNew={(n) => notify('ok', n.title)}
-                />
+              <div className="flex gap-1 rounded-xl border border-line bg-white p-1">
+                {SETTINGS_SECTIONS.map((s) => (
+                  <button
+                    key={s.key}
+                    type="button"
+                    onClick={() => setSettingsTab(s.key)}
+                    className={`flex-1 rounded-lg px-3 py-2 text-xs font-bold transition ${
+                      settingsTab === s.key ? 'bg-beneficiary text-white shadow-sm' : 'text-muted hover:text-ink'
+                    }`}
+                  >
+                    {s.label}
+                  </button>
+                ))}
               </div>
 
+              {settingsTab === 'profile' && (
+                <div className="space-y-4">
               {/* Photo */}
               <Card className="p-4 sm:p-6">
                 <h2 className="mb-1 text-sm font-bold text-ink">Profile photo</h2>
@@ -814,7 +950,7 @@ export default function BeneficiaryDashboard() {
                       type="button"
                       onClick={() => fileRef.current?.click()}
                       disabled={uploading}
-                      className="inline-flex items-center gap-2 rounded-lg bg-[#1d5fa8] px-4 py-2 text-sm font-bold text-white hover:bg-[#174a85] disabled:opacity-60"
+                      className="inline-flex items-center gap-2 rounded-lg bg-beneficiary px-4 py-2 text-sm font-bold text-white hover:bg-beneficiary-dark disabled:opacity-60"
                     >
                       <Icon path={icons.camera} className="h-4 w-4" />
                       {uploading ? 'Uploading…' : 'Change photo'}
@@ -825,7 +961,7 @@ export default function BeneficiaryDashboard() {
               </Card>
 
               <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={() => setTab('security')}
+                <button type="button" onClick={() => openSettings('security')}
                   className="rounded-lg border border-line bg-white px-3 py-2 text-xs font-bold text-ink hover:border-beneficiary">
                   Security &amp; password →
                 </button>
@@ -888,7 +1024,7 @@ export default function BeneficiaryDashboard() {
 
                 <Card className="p-4 sm:p-6">
                   <div className="mb-1 flex items-center gap-2">
-                    <Icon path={icons.phone} className="h-4 w-4 text-[#1d5fa8]" />
+                    <Icon path={icons.phone} className="h-4 w-4 text-beneficiary" />
                     <h2 className="text-sm font-bold text-ink">Emergency contact</h2>
                   </div>
                   <p className="mb-4 text-xs text-faint">
@@ -927,7 +1063,7 @@ export default function BeneficiaryDashboard() {
                   <button
                     type="submit"
                     disabled={saving}
-                    className="rounded-lg bg-[#1d5fa8] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#174a85] disabled:opacity-60"
+                    className="rounded-lg bg-beneficiary px-5 py-2.5 text-sm font-bold text-white hover:bg-beneficiary-dark disabled:opacity-60"
                   >
                     {saving ? 'Saving…' : 'Save changes'}
                   </button>
@@ -968,18 +1104,17 @@ export default function BeneficiaryDashboard() {
                   </div>
                 </div>
                 <button
-                  onClick={() => setTab('security')}
-                  className="rounded-lg border border-line bg-white px-4 py-2 text-xs font-bold text-ink transition hover:border-[#1d5fa8] hover:bg-beneficiary-light"
+                  onClick={() => openSettings('security')}
+                  className="rounded-lg border border-line bg-white px-4 py-2 text-xs font-bold text-ink transition hover:border-beneficiary hover:bg-beneficiary-light"
                 >
                   Open security
                 </button>
               </Card>
-            </div>
-          )}
+                </div>
+              )}
 
-          {/* ───────── Security ───────── */}
-          {tab === 'security' && (
-            <div className="mt-4 space-y-4 sm:mt-5">
+              {settingsTab === 'security' && (
+                <div className="space-y-4">
               <Card className="p-4 sm:p-5">
                 <div className="flex items-center gap-3">
                   <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-beneficiary-light text-beneficiary-dark">
@@ -998,7 +1133,7 @@ export default function BeneficiaryDashboard() {
               <PasswordSecurityCard
                 email={email}
                 lastSignIn={lastSignIn}
-                accent="#1d5fa8"
+                accent="var(--beneficiary)"
                 onSignOutAll={() => navigate('/beneficiary/login')}
               />
 
@@ -1009,14 +1144,30 @@ export default function BeneficiaryDashboard() {
                   <li>• Use a password you do not use on other websites.</li>
                   <li>• Always log out when using a shared phone or computer.</li>
                 </ul>
-                <button
-                  onClick={handleLogout}
-                  className="mt-4 inline-flex items-center gap-2 rounded-lg border border-line bg-white px-4 py-2 text-xs font-bold text-ink transition hover:border-[#1d5fa8] hover:bg-beneficiary-light"
-                >
-                  <Icon path={icons.logout} className="h-4 w-4" />
-                  Log out of this device
-                </button>
               </Card>
+                </div>
+              )}
+
+              {settingsTab === 'appearance' && (
+                <div className="space-y-4">
+                  <Card className="p-4 sm:p-6">
+                    <h2 className="text-sm font-bold text-ink">Appearance</h2>
+                    <p className="mb-4 text-xs text-faint">Choose how your dashboard looks on this device.</p>
+                    <ThemeToggle accent="var(--beneficiary)" />
+                    <p className="mt-2 text-[11px] leading-relaxed text-faint">
+                      Your light/dark choice is saved in this browser and applies to the beneficiary dashboard only.
+                    </p>
+
+                    <div className="mt-5 border-t border-line-soft pt-4">
+                      <h3 className="text-xs font-bold text-ink">Accent color</h3>
+                      <p className="mb-3 text-[11px] leading-relaxed text-faint">
+                        Used for buttons, links, and highlights in your portal. Pick a preset or choose your own.
+                      </p>
+                      <ColorPicker />
+                    </div>
+                  </Card>
+                </div>
+              )}
             </div>
           )}
 
@@ -1113,7 +1264,7 @@ export default function BeneficiaryDashboard() {
               <Card className="p-4 sm:p-6">
                 <h2 className="mb-1 text-sm font-bold text-ink">Frequently asked questions</h2>
                 <p className="mb-2 text-xs text-faint">Tap a question to see the answer.</p>
-                <Faq items={HELP_FAQ} accent="#1d5fa8" />
+                <Faq items={HELP_FAQ} accent="var(--beneficiary)" />
               </Card>
 
               <Card className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
@@ -1123,7 +1274,7 @@ export default function BeneficiaryDashboard() {
                 </div>
                 <Link
                   to="/beneficiary/history"
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#1d5fa8] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#174a85]"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-beneficiary px-4 py-2 text-xs font-bold text-white transition hover:bg-beneficiary-dark"
                 >
                   Open aid history
                   <Icon path={icons.chevronRight} className="h-3.5 w-3.5" />
@@ -1138,7 +1289,7 @@ export default function BeneficiaryDashboard() {
       {tab !== 'claim' && household && !loading && (
         <button
           onClick={() => setTab('claim')}
-          className="no-print fixed bottom-20 right-4 z-30 flex items-center gap-2 rounded-full bg-[#1d5fa8] px-4 py-3 text-xs font-bold text-white shadow-lg transition hover:bg-[#174a85] lg:hidden"
+          className="no-print fixed bottom-20 right-4 z-30 flex items-center gap-2 rounded-full bg-beneficiary px-4 py-3 text-xs font-bold text-white shadow-lg transition hover:bg-beneficiary-dark lg:hidden"
         >
           <Icon path={icons.qr} className="h-4 w-4" /> My aid QR
         </button>
@@ -1170,37 +1321,27 @@ export default function BeneficiaryDashboard() {
           </Link>
 
           <button
-            onClick={() => setTab('profile')}
+            onClick={() => setTab('settings')}
             className={`flex flex-1 flex-col items-center gap-0.5 px-1 pb-1.5 pt-2 text-[10px] font-bold transition-colors ${
-              tab === 'profile' ? 'text-beneficiary' : 'text-faint'
+              tab === 'settings' ? 'text-beneficiary' : 'text-faint'
             }`}
           >
-            <span className={`flex h-9 w-9 items-center justify-center rounded-xl ${tab === 'profile' ? 'bg-beneficiary-light' : ''}`}>
-              <Icon path={icons.user} className="h-5 w-5" />
+            <span className={`flex h-9 w-9 items-center justify-center rounded-xl ${tab === 'settings' ? 'bg-beneficiary-light' : ''}`}>
+              <Icon path={icons.settings} className="h-5 w-5" />
             </span>
-            <span className="truncate">Profile</span>
+            <span className="truncate">Settings</span>
           </button>
 
           <button
-            onClick={() => setTab('security')}
+            onClick={() => setTab('help')}
             className={`flex flex-1 flex-col items-center gap-0.5 px-1 pb-1.5 pt-2 text-[10px] font-bold transition-colors ${
-              tab === 'security' ? 'text-beneficiary' : 'text-faint'
+              tab === 'help' ? 'text-beneficiary' : 'text-faint'
             }`}
           >
-            <span className={`flex h-9 w-9 items-center justify-center rounded-xl ${tab === 'security' ? 'bg-beneficiary-light' : ''}`}>
-              <Icon path={icons.lock} className="h-5 w-5" />
+            <span className={`flex h-9 w-9 items-center justify-center rounded-xl ${tab === 'help' ? 'bg-beneficiary-light' : ''}`}>
+              <Icon path={icons.help} className="h-5 w-5" />
             </span>
-            <span className="truncate">Security</span>
-          </button>
-
-          <button
-            onClick={handleLogout}
-            className="flex flex-1 flex-col items-center gap-0.5 px-1 pb-1.5 pt-2 text-[10px] font-bold text-faint transition-colors"
-          >
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl">
-              <Icon path={icons.logout} className="h-5 w-5" />
-            </span>
-            <span className="truncate">Log out</span>
+            <span className="truncate">Help</span>
           </button>
         </div>
       </nav>
@@ -1507,7 +1648,7 @@ function FinishRegistration({ userId, email, username, household, onDone }) {
           </div>
           <label className="flex items-center gap-2 text-xs font-semibold text-ink sm:col-span-2">
             <input type="checkbox" checked={form.is4Ps}
-              onChange={(e) => update('is4Ps', e.target.checked)} className="h-4 w-4 accent-[#1d5fa8]" />
+              onChange={(e) => update('is4Ps', e.target.checked)} className="h-4 w-4 accent-beneficiary" />
             4Ps beneficiary household
           </label>
         </div>
@@ -1555,7 +1696,7 @@ function FinishRegistration({ userId, email, username, household, onDone }) {
 
         <div className="sticky bottom-32 z-20 flex justify-end rounded-xl border border-line-soft bg-white/95 px-3 py-2 shadow-lg backdrop-blur lg:static lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none">
           <button type="submit" disabled={saving}
-            className="w-full rounded-lg bg-[#1d5fa8] px-5 py-2.5 text-sm font-bold text-white transition hover:bg-[#174a85] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto">
+            className="w-full rounded-lg bg-beneficiary px-5 py-2.5 text-sm font-bold text-white transition hover:bg-beneficiary-dark disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto">
             {saving ? 'Saving…' : existing ? 'Save household details' : 'Save household profile'}
           </button>
         </div>

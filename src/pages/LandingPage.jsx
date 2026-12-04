@@ -195,7 +195,7 @@ export default function LandingPage() {
             <div className="mt-6 flex flex-col gap-3 sm:mt-7 sm:flex-row sm:flex-wrap">
               <Link
                 to="/donor/login"
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-white px-5 py-3.5 text-sm font-bold text-[#0b2545] shadow-lg transition-transform hover:-translate-y-0.5"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-white keep-light px-5 py-3.5 text-sm font-bold text-[#0b2545] shadow-lg transition-transform hover:-translate-y-0.5"
               >
                 I want to donate
                 <Icon path={icons.arrow} className="h-4 w-4" />
@@ -236,18 +236,18 @@ export default function LandingPage() {
       </div>
 
       {/* How it works */}
-      <div className="mx-auto max-w-5xl px-4 pt-10 sm:pt-14">
-        <h2 className="mb-1 text-xl font-bold text-ink">How a donation reaches a family</h2>
+      <div className="mx-auto max-w-5xl px-4 pt-8">
+        <h2 className="mb-1 text-base font-bold text-ink sm:text-lg">How a donation reaches a family</h2>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3 lg:grid-cols-4">
           {STEPS.map((s, i) => (
-            <Card key={s.title} className="relative p-4 sm:p-5">
-              <span className="absolute right-4 top-3 text-3xl font-extrabold text-black/5">{i + 1}</span>
-              <span className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-beneficiary-light text-beneficiary-dark">
-                <Icon path={icons[s.icon]} className="h-5 w-5" />
+            <Card key={s.title} className="relative p-3">
+              <span className="absolute right-3 top-2 text-xl font-extrabold text-black/5">{i + 1}</span>
+              <span className="mb-2 flex h-8 w-8 items-center justify-center rounded-lg bg-beneficiary-light text-beneficiary-dark">
+                <Icon path={icons[s.icon]} className="h-4 w-4" />
               </span>
-              <div className="text-sm font-bold text-ink">{s.title}</div>
-              <p className="mt-1 text-xs leading-relaxed text-faint">{s.text}</p>
+              <div className="text-xs font-bold text-ink">{s.title}</div>
+              <p className="mt-1 text-[11px] leading-relaxed text-faint">{s.text}</p>
             </Card>
           ))}
         </div>

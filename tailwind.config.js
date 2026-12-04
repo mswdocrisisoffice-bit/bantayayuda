@@ -1,5 +1,6 @@
 /** @type {import('tailwindcss').Config} */
 export default {
+  darkMode: 'class',
   content: ['./index.html', './src/**/*.{js,jsx}'],
   theme: {
     extend: {
@@ -31,12 +32,12 @@ export default {
           light: '#FCEBEB',
           border: '#FCEBEB',
         },
-        // Beneficiary — blue
+        // Beneficiary — blue (these follow the accent colour chosen in Appearance)
         beneficiary: {
-          DEFAULT: '#185FA5',
-          dark: '#042C53',
-          light: '#E6F1FB',
-          border: '#E6F1FB',
+          DEFAULT: 'rgb(var(--beneficiary-rgb) / <alpha-value>)',
+          dark: 'rgb(var(--beneficiary-dark-rgb) / <alpha-value>)',
+          light: 'rgb(var(--beneficiary-light-rgb) / <alpha-value>)',
+          border: 'rgb(var(--beneficiary-border-rgb) / <alpha-value>)',
         },
         // Alerts / notices
         warn: {
