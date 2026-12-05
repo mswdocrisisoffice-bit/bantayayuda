@@ -24,11 +24,13 @@ const OPTIONS = [
 ]
 
 /**
- * Segmented Light / Dark control. The choice is stored in localStorage; dark
- * mode is applied only within the beneficiary dashboard, not other systems.
+ * Segmented Light / Dark control. The choice is stored per signed-in account
+ * on this device and applied by whichever workspace mounts it (the beneficiary
+ * dashboard or the admin layout). Only rendered for users with an account —
+ * without a `userId` nothing is saved and nothing renders.
  */
-export default function ThemeToggle({ accent = '#1d5fa8', className = '' }) {
-  const [theme, setThemeState] = useState(() => getTheme())
+export default function ThemeToggle({ accent = '#1d5fa8', className = '', userId = null }) {
+  const [theme, setThemeState] = useState(() => getTheme(userId))
 
   useEffect(() => {
     function sync(event) {
@@ -38,10 +40,18 @@ export default function ThemeToggle({ accent = '#1d5fa8', className = '' }) {
     return () => window.removeEventListener(THEME_EVENT, sync)
   }, [])
 
+  // Re-read this account's own saved choice when the signed-in user changes.
+  useEffect(() => {
+    setThemeState(getTheme(userId))
+  }, [userId])
+
   function choose(value) {
-    const applied = setTheme(value)
+    const applied = setTheme(value, userId)
     setThemeState(applied)
   }
+
+  // Dark mode requires a signed-in account; anonymous users are never offered it.
+  if (!userId) return null
 
   return (
     <div className={`inline-flex rounded-xl border border-line bg-line-soft/60 p-1 ${className}`}>

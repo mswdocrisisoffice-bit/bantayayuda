@@ -29,22 +29,22 @@ const icons = {
 /* One color per kind of archived item */
 const TYPES = {
   donation: {
-    label: 'Donation', table: 'donations', accent: '#1d5fa8', icon: 'gift',
+    label: 'Donation', table: 'donations', accent: 'var(--tone-blue)', soft: 'var(--tone-blue-soft)', icon: 'gift',
     restore: { status: 'confirmed', archived_at: null },
     hint: 'Hidden from the donor dashboard and the public feed.',
   },
   distribution: {
-    label: 'Distribution', table: 'distributions', accent: '#2f855a', icon: 'truck',
+    label: 'Distribution', table: 'distributions', accent: 'var(--tone-green)', soft: 'var(--tone-green-soft)', icon: 'truck',
     restore: { archived_at: null },
     hint: 'Hidden from Reports.',
   },
   household: {
-    label: 'Household', table: 'beneficiaries', accent: '#0e7490', icon: 'users',
+    label: 'Household', table: 'beneficiaries', accent: 'var(--tone-teal)', soft: 'var(--tone-teal-soft)', icon: 'users',
     restore: { status: 'active', archived_at: null, deceased_at: null, status_note: null },
     hint: 'Hidden from the active Individual aid registry.',
   },
   comment: {
-    label: 'Comment', table: 'donation_flags', accent: '#b45309', icon: 'chat',
+    label: 'Comment', table: 'donation_flags', accent: 'var(--tone-amber)', soft: 'var(--tone-amber-soft)', icon: 'chat',
     restore: { status: 'open', archived_at: null },
     hint: 'Donor and beneficiary comments that were already addressed.',
   },
@@ -452,7 +452,7 @@ export default function ArchiveTab() {
             >
               <span
                 className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
-                style={{ background: `${t.accent}1A`, color: t.accent }}
+                style={{ background: t.soft, color: t.accent }}
               >
                 <Icon path={icons[t.icon]} className="h-5 w-5" />
               </span>
@@ -462,7 +462,7 @@ export default function ArchiveTab() {
                   <span className="text-sm font-bold text-ink">{item.title}</span>
                   <span
                     className="rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide"
-                    style={{ background: `${t.accent}1A`, color: t.accent }}
+                    style={{ background: t.soft, color: t.accent }}
                   >
                     {t.label}
                   </span>

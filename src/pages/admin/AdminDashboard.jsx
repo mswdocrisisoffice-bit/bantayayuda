@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import Card from '../../components/ui/Card.jsx'
 import BarangayMap, { BARANGAY_POSITIONS } from '../../components/ui/BarangayMap.jsx'
+import AdminInboxBell from '../../components/admin/AdminInboxBell.jsx'
+import { ADMIN_NAV, groupLanding, groupMatches } from '../../lib/adminGroups.js'
 import { supabase } from '../../lib/supabase.js'
 import { EXPIRY_WARNING_DAYS, expiryInfo } from '../../lib/expiry.js'
 import bantayayudaSeal from '../../assets/bantayayuda-seal.png'
@@ -33,35 +35,30 @@ export const icons = {
   staff: <><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7" /></>,
   manual: <><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" /><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" /></>,
   limit: <><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z" /><path d="M9 15V9l3 3 3-3v6" /></>,
+  chat: <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />,
   logout: <><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><path d="M16 17l5-5-5-5" /><path d="M21 12H9" /></>,
   chevronLeft: <path d="m15 6-6 6 6 6" />,
   chevronRight: <path d="m9 6 6 6-6 6" />,
   chevronDown: <path d="m6 9 6 6 6-6" />,
 }
 
-export const TABS = [
-  { label: 'Overview', to: '/admin/dashboard', icon: 'overview' },
-  { label: 'Donations', to: '/admin/donations', icon: 'donations' },
-  { label: 'Batch distribution', to: '/admin/batches', icon: 'batch' },
-  { label: 'Individual aid', to: '/admin/batches/individual', icon: 'beneficiaries' },
-  { label: 'Release aid', to: '/admin/distribution', icon: 'distribution' },
-  { label: 'Inventory', to: '/admin/inventory', icon: 'inventory' },
-  { label: 'Reports', to: '/admin/reports', icon: 'reports' },
-  { label: 'Report generator', to: '/admin/report-generator', icon: 'generator' },
-  { label: 'Requisition (RIS)', to: '/admin/ris', icon: 'doc' },
-  { label: 'Archive', to: '/admin/archive', icon: 'archive' },
-  { label: 'Staff profile', to: '/admin/staff-profile', icon: 'staff' },
-  { label: 'User manual', to: '/admin/manual', icon: 'manual' },
-  { label: 'Distribution record', to: '/admin/distribution-record', icon: 'record' },
-  { label: 'Aid limits', to: '/admin/aid-limits', icon: 'limit' },
-]
+/* Aid distribution is one grouped page with tabs; every other destination is
+   its own separate item. */
+export const TABS = ADMIN_NAV
 
-/* Hidden sidebar children. Each parent reveals them when clicked. */
-const SUBMENU = {
-  '/admin/batches': [TABS[3]],
-  '/admin/distribution': [TABS[13]],
-  '/admin/reports': [TABS[7], TABS[8]],
-}
+/* Look items up by URL or group so adding a destination cannot silently shift
+   the sidebar groups. */
+const navTo = (to) => TABS.find((item) => item.to === to)
+const navGroup = (group) => TABS.find((item) => item.group === group)
+
+const GROUPS = [
+  { title: null, items: [navTo('/admin/dashboard')] },
+  { title: 'Aid', items: [navGroup('aid')] },
+  { title: 'Donations & stock', items: [navTo('/admin/donations'), navTo('/admin/inventory')] },
+  { title: 'Reports', items: [navTo('/admin/reports'), navTo('/admin/report-generator'), navTo('/admin/ris')] },
+  { title: 'Account', items: [navTo('/admin/archive'), navTo('/admin/staff-profile')] },
+  { title: null, items: [navTo('/admin/messages')] },
+]
 
 export function AdminTabs({ collapsed, setCollapsed, mobileOpen, setMobileOpen }) {
   const { pathname } = useLocation()
@@ -69,28 +66,12 @@ export function AdminTabs({ collapsed, setCollapsed, mobileOpen, setMobileOpen }
   /* On a phone the drawer always shows full labels, even if it was collapsed on desktop. */
   const showLabels = !collapsed || mobileOpen
 
-  /* Hidden children stay tucked under their parent until it is clicked —
-     just like the old New/Existing beneficiary menu. */
-  const [openMenus, setOpenMenus] = useState({})
-  useEffect(() => {
-    const parent = Object.keys(SUBMENU).find((to) =>
-      SUBMENU[to].some((child) => child.to === pathname)
-    )
-    if (parent) setOpenMenus((prev) => ({ ...prev, [parent]: true }))
-  }, [pathname])
-
   async function handleLogout() {
     await supabase.auth.signOut()
     navigate('/admin/login')
   }
 
-  const groups = [
-    { title: null, items: [TABS[0]] },
-    { title: 'Batch Management', items: [TABS[2]] },
-    { title: 'Operations', items: [TABS[4], TABS[5], TABS[12]] },
-    { title: 'Data & Reports', items: [TABS[1], TABS[6], TABS[9]] },
-    { title: 'Account', items: [TABS[10], TABS[11]] },
-  ]
+  const groups = GROUPS
 
   return (
     <>
@@ -129,57 +110,22 @@ export function AdminTabs({ collapsed, setCollapsed, mobileOpen, setMobileOpen }
               )}
               <div className="space-y-0.5">
                 {g.items.map((t) => {
-                  const children = SUBMENU[t.to] || []
-                  const onChildRoute = children.some((c) => c.to === pathname)
-                  const active = pathname === t.to || onChildRoute
-                  const expanded = children.length > 0 && !!openMenus[t.to]
+                  const to = t.to || groupLanding(t.group)
+                  const active = t.group ? groupMatches(t.group, pathname) : pathname === t.to
                   return (
-                    <div key={t.to}>
-                      <Link
-                        to={t.to}
-                        onClick={() => {
-                          if (children.length) {
-                            setOpenMenus((prev) => ({ ...prev, [t.to]: !prev[t.to] }))
-                          }
-                          setMobileOpen(false)
-                        }}
-                        title={showLabels ? undefined : t.label}
-                        aria-expanded={children.length ? expanded : undefined}
-                        className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2.5 text-xs font-bold transition-colors ${
-                          active ? 'bg-admin text-white' : 'text-white/65 hover:bg-white/10 hover:text-white'
-                        } ${showLabels ? '' : 'justify-center'}`}
-                      >
-                        <Icon path={icons[t.icon]} className="h-4 w-4 shrink-0" />
-                        {showLabels && <span className="truncate">{t.label}</span>}
-                        {children.length > 0 && showLabels && (
-                          <Icon
-                            path={expanded ? icons.chevronDown : icons.chevronRight}
-                            className="ml-auto h-3.5 w-3.5 shrink-0 opacity-70"
-                          />
-                        )}
-                      </Link>
-                      {children.length > 0 && expanded && (
-                        <div className="space-y-0.5">
-                          {children.map((child) => (
-                            <Link
-                              key={child.to}
-                              to={child.to}
-                              onClick={() => setMobileOpen(false)}
-                              className={`mt-0.5 flex items-center gap-2 rounded-lg px-2.5 py-2 text-[11px] font-bold transition-colors ${
-                                showLabels ? 'ml-6' : 'justify-center'
-                              } ${
-                                pathname === child.to
-                                  ? 'bg-white/15 text-white'
-                                  : 'text-white/55 hover:bg-white/10 hover:text-white'
-                              }`}
-                            >
-                              <Icon path={icons[child.icon]} className="h-3.5 w-3.5 shrink-0" />
-                              {showLabels && <span className="truncate">{child.label}</span>}
-                            </Link>
-                          ))}
-                        </div>
-                      )}
-                    </div>
+                    <Link
+                      key={to}
+                      to={to}
+                      onClick={() => setMobileOpen(false)}
+                      title={t.label}
+                      aria-current={active ? 'page' : undefined}
+                      className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-bold transition-colors ${
+                        active ? 'bg-admin text-white' : 'text-white/65 hover:bg-white/10 hover:text-white'
+                      } ${showLabels ? '' : 'justify-center'}`}
+                    >
+                      <Icon path={icons[t.icon]} className="h-4 w-4 shrink-0" />
+                      {showLabels && <span className="min-w-0 truncate">{t.label}</span>}
+                    </Link>
                   )
                 })}
               </div>
@@ -425,17 +371,17 @@ export default function AdminDashboard() {
     {
       key: 'donations', label: 'Total donations recorded', short: 'Donations', value: donations.length,
       sub: `${confirmedCount} confirmed`, icon: 'donations', to: '/admin/donations',
-      accent: '#A32D2D', tone: 'bg-admin-light text-admin-dark',
+      accent: 'var(--tone-red)', tone: 'bg-admin-light text-admin-dark',
     },
     {
       key: 'beneficiaries', label: 'Registered beneficiary households', short: 'Households', value: households.length,
       sub: `${aidedHouseholds} given aid`, icon: 'beneficiaries', to: '/admin/batches/individual',
-      accent: '#4A7A2E', tone: 'bg-donor-light text-donor-dark',
+      accent: 'var(--tone-green)', tone: 'bg-donor-light text-donor-dark',
     },
     {
       key: 'barangays', label: 'Barangays covered', short: 'Barangays', value: `${coveredCount} / 22`,
       sub: `${coveragePct}% of Manolo Fortich`, icon: 'barangay', progress: coveragePct, map: true,
-      accent: '#2563A8', tone: 'bg-beneficiary-light text-beneficiary-dark',
+      accent: 'var(--tone-blue)', tone: 'bg-beneficiary-light text-beneficiary-dark',
     },
   ]
 
@@ -462,6 +408,7 @@ export default function AdminDashboard() {
             </div>
           </div>
           <div className="flex w-full flex-wrap items-center justify-between gap-2 sm:w-auto sm:justify-end">
+            <AdminInboxBell tone="dark" />
             <span className="flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[11px] font-semibold">
               <span className="h-2 w-2 animate-pulse rounded-full bg-green-300" />
               Live
@@ -471,13 +418,6 @@ export default function AdminDashboard() {
                 </span>
               )}
             </span>
-            <Link
-              to="/admin/manual"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-white/15 px-3 py-2 text-xs font-bold text-white transition hover:bg-white/25"
-            >
-              <Icon path={icons.manual} className="h-3.5 w-3.5" />
-              Manual
-            </Link>
             <button
               onClick={refreshNow}
               className="rounded-lg bg-white px-4 py-2 text-xs font-bold text-admin-dark shadow-sm transition hover:bg-white/90"
@@ -666,7 +606,7 @@ export default function AdminDashboard() {
         </div>
         <BarangayMap key={mapKey} height="280px" privacy="full" />
         <div className="mt-3 rounded-lg border border-beneficiary-border bg-beneficiary-light/70 px-3 py-2 text-[11px] font-semibold text-beneficiary-dark">
-          Tap a pin for households, donations, and aid.
+          Tap a pin for households, donations, and aid. Tap Served or Unserved above the map to jump to a barangay.
         </div>
       </Card>
     </>

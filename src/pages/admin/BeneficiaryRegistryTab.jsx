@@ -817,10 +817,10 @@ export default function BeneficiaryRegistryTab({ embedded = false }) {
   }, [households, filter, search, dupCountByName, activity, distByHousehold, aidLimitSettings])
 
   const summary = [
-    { label: 'Total households', value: counts.all, accent: '#0e7490', icon: 'users' },
-    { label: 'Eligible for aid', value: counts.eligible, accent: '#2f855a', icon: 'check' },
-    { label: 'Logged in within 7 days', value: counts.active, accent: '#2f855a', icon: 'check' },
-    { label: 'No login for 30+ days', value: counts.inactive, accent: '#A32D2D', icon: 'clock' },
+    { label: 'Total households', value: counts.all, accent: 'var(--tone-teal)', icon: 'users' },
+    { label: 'Eligible for aid', value: counts.eligible, accent: 'var(--tone-green)', icon: 'check' },
+    { label: 'Logged in within 7 days', value: counts.active, accent: 'var(--tone-green)', icon: 'check' },
+    { label: 'No login for 30+ days', value: counts.inactive, accent: 'var(--tone-red)', icon: 'clock' },
   ]
 
   return (
@@ -922,7 +922,7 @@ export default function BeneficiaryRegistryTab({ embedded = false }) {
 
       <p className="mb-3 text-[11px] text-faint">
         Use <span className="font-bold text-admin-dark">Verify &amp; assign aid</span> on a household card for a single walk-in.
-        For the same aid to many households, open <span className="font-bold text-admin-dark">Batch distribution</span> under Batch Management in the blue Admin menu.
+        For the same aid to many households, open <span className="font-bold text-admin-dark">Aid distribution</span> in the blue Admin menu, then choose <span className="font-bold text-admin-dark">Batch distribution</span>.
       </p>
 
       {loading && <p className="text-xs text-faint">Loading…</p>}
@@ -969,7 +969,7 @@ export default function BeneficiaryRegistryTab({ embedded = false }) {
               className={`overflow-hidden rounded-card bg-white shadow-[0_2px_6px_rgba(0,0,0,0.08)] ${
                 open ? 'md:col-span-2' : ''
               }`}
-              style={{ borderLeft: `5px solid ${deceased ? '#6B7280' : recent ? '#E8A33D' : '#4A7A2E'}` }}
+              style={{ borderLeft: `5px solid ${deceased ? 'var(--tone-gray)' : recent ? 'var(--tone-amber)' : 'var(--tone-green)'}` }}
             >
               <div
                 role="button"

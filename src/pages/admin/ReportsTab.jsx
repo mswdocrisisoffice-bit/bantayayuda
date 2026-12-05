@@ -126,19 +126,20 @@ function quickDates(kind) {
   return { from: '', to: '' }
 }
 
-/* One color family per category so every box is easy to tell apart */
+/* One color family per category so every box is easy to tell apart. The values
+   are CSS variables so the palette follows the light/dark theme. */
 const CATEGORY_COLORS = {
-  'Food & Nutrition':              { bg: '#FFF4E5', border: '#F5D5A8', accent: '#D97706' },
-  'Hygiene & Personal Care':       { bg: '#E8F3FD', border: '#B9D9F5', accent: '#2563A8' },
-  'Medical & Health Supplies':     { bg: '#FDECEC', border: '#F3BDBD', accent: '#C0392B' },
-  'Clothing & Linens':             { bg: '#F3ECFB', border: '#D9C6F0', accent: '#7C3AED' },
-  'Shelter & Survival Gear':       { bg: '#E9F6EC', border: '#BFE3C8', accent: '#2F855A' },
-  'Education & Child Development': { bg: '#E6F7F6', border: '#B5E3DF', accent: '#0F8B8D' },
+  'Food & Nutrition':              { bg: 'var(--cat-food-bg)', border: 'var(--cat-food-border)', accent: 'var(--cat-food)' },
+  'Hygiene & Personal Care':       { bg: 'var(--cat-hygiene-bg)', border: 'var(--cat-hygiene-border)', accent: 'var(--cat-hygiene)' },
+  'Medical & Health Supplies':     { bg: 'var(--cat-medical-bg)', border: 'var(--cat-medical-border)', accent: 'var(--cat-medical)' },
+  'Clothing & Linens':             { bg: 'var(--cat-clothing-bg)', border: 'var(--cat-clothing-border)', accent: 'var(--cat-clothing)' },
+  'Shelter & Survival Gear':       { bg: 'var(--cat-shelter-bg)', border: 'var(--cat-shelter-border)', accent: 'var(--cat-shelter)' },
+  'Education & Child Development': { bg: 'var(--cat-education-bg)', border: 'var(--cat-education-border)', accent: 'var(--cat-education)' },
 }
 const FALLBACK_COLORS = [
-  { bg: '#FCE9F3', border: '#F1BFDA', accent: '#C2378A' },
-  { bg: '#EEF1F4', border: '#CBD2DA', accent: '#4A5568' },
-  { bg: '#FFF9DB', border: '#F0E29A', accent: '#B7950B' },
+  { bg: 'var(--cat-alt-5-bg)', border: 'var(--cat-alt-5-border)', accent: 'var(--cat-alt-5)' },
+  { bg: 'var(--cat-neutral-bg)', border: 'var(--cat-neutral-border)', accent: 'var(--cat-neutral)' },
+  { bg: 'var(--cat-alt-6-bg)', border: 'var(--cat-alt-6-border)', accent: 'var(--cat-alt-6)' },
 ]
 
 function colorFor(category) {
@@ -208,84 +209,6 @@ function SerialChip({ serial }) {
       {serial || '—'}
       <span className="text-[10px]">{copied ? '✓ Copied' : '⧉'}</span>
     </button>
-  )
-}
-
-function ReplyForm({ flag, onReplied, recipient = 'donor' }) {
-  const [open, setOpen] = useState(false)
-  const [reply, setReply] = useState(flag.admin_reply || '')
-  const [saving, setSaving] = useState(false)
-
-  async function submit() {
-    if (!reply.trim()) return
-    setSaving(true)
-    const { error } = await supabase
-      .from('donation_flags')
-      .update({ admin_reply: reply.trim(), replied_at: new Date().toISOString() })
-      .eq('id', flag.id)
-    setSaving(false)
-    if (!error) {
-      setOpen(false)
-      onReplied?.()
-    }
-  }
-
-  if (flag.admin_reply && !open) {
-    return (
-      <div className="mt-1">
-        <div className="rounded-lg bg-beneficiary-light px-3 py-2 text-[11px] text-beneficiary-dark">
-          Your reply: "{flag.admin_reply}"
-        </div>
-        <button
-          onClick={() => setOpen(true)}
-          className="mt-1 text-[11px] font-semibold text-faint hover:text-admin"
-        >
-          Edit reply
-        </button>
-      </div>
-    )
-  }
-
-  if (!open) {
-    return (
-      <button
-        onClick={() => setOpen(true)}
-        className="mt-1 text-[11px] font-semibold text-admin-dark"
-      >
-        Reply to {recipient}
-      </button>
-    )
-  }
-
-  return (
-    <div className="mt-1">
-      <textarea
-        value={reply}
-        onChange={(e) => setReply(e.target.value)}
-        placeholder={
-          recipient === 'household'
-            ? 'e.g. We checked your record. Please visit the MSWDO to update your household details.'
-            : 'e.g. Corrected the quantity to 25kg, thank you for flagging.'
-        }
-        rows={2}
-        className="w-full rounded-lg border border-line bg-white px-3 py-2 text-xs outline-none focus:border-admin"
-      />
-      <div className="mt-1 flex gap-2">
-        <button
-          onClick={submit}
-          disabled={saving}
-          className="rounded-lg bg-admin px-3 py-1.5 text-[11px] font-bold text-white disabled:opacity-50"
-        >
-          {saving ? 'Sending…' : 'Send reply'}
-        </button>
-        <button
-          onClick={() => setOpen(false)}
-          className="rounded-lg px-3 py-1.5 text-[11px] font-semibold text-faint"
-        >
-          Cancel
-        </button>
-      </div>
-    </div>
   )
 }
 
@@ -480,11 +403,7 @@ function BeneficiarySection({
   }, [group.items])
 
   return (
-    <div
-      className={`overflow-hidden rounded-card bg-white shadow-[0_2px_6px_rgba(0,0,0,0.08)] ${
-        isOpen ? 'md:col-span-2 print:col-span-1' : ''
-      }`}
-    >
+    <div className="overflow-hidden rounded-card bg-white shadow-[0_2px_6px_rgba(0,0,0,0.08)]">
       <div
         role="button"
         tabIndex={0}
@@ -571,7 +490,7 @@ function BeneficiarySection({
               ) : (
                 <>
                   Registered household with no aid assigned yet. Give aid in{' '}
-                  <span className="font-bold text-admin-dark">Batch Management → Individual aid</span>{' '}
+                  <span className="font-bold text-admin-dark">Individual aid</span>{' '}
                   or plan it in <span className="font-bold text-admin-dark">Batch distribution</span>.
                 </>
               )}
@@ -653,7 +572,7 @@ function BarangayBox({ row, isOpen, onToggle }) {
       className={`overflow-hidden rounded-card border-t-4 bg-white shadow-[0_2px_6px_rgba(0,0,0,0.08)] ${
         isOpen ? 'col-span-2 sm:col-span-3 lg:col-span-4' : ''
       }`}
-      style={{ borderTopColor: row.official ? '#4A7A2E' : '#E8A33D' }}
+      style={{ borderTopColor: row.official ? 'var(--tone-green)' : 'var(--tone-amber)' }}
     >
       <div
         role="button"
@@ -724,8 +643,8 @@ function BarangayBox({ row, isOpen, onToggle }) {
   )
 }
 
-/* ── One donor as a tappable card: donations grouped by item, plus their comments ── */
-function DonorCard({ donor, donations, flags, onArchiveFlag, busyFlagId, onReplied }) {
+/* ── One donor as a tappable card: donations grouped by item ── */
+function DonorCard({ donor, donations }) {
   const [open, setOpen] = useState(false)
   const [showAll, setShowAll] = useState(false)
 
@@ -746,15 +665,10 @@ function DonorCard({ donor, donations, flags, onArchiveFlag, busyFlagId, onRepli
     return Object.values(map).sort((a, b) => b.count - a.count || b.total - a.total)
   }, [donations])
 
-  const unreplied = flags.filter((f) => !f.admin_reply).length
   const latest = donations[0]?.created_at
 
   return (
-    <div
-      className={`overflow-hidden rounded-card border border-line-soft bg-white ${
-        open ? 'md:col-span-2' : ''
-      }`}
-    >
+    <div className="overflow-hidden rounded-card border border-line-soft bg-white">
       <div
         role="button"
         tabIndex={0}
@@ -775,11 +689,6 @@ function DonorCard({ donor, donations, flags, onArchiveFlag, busyFlagId, onRepli
             <span className="block text-xl font-bold leading-none">{donations.length}</span>
             <span className="text-[10px] font-semibold">donation{donations.length === 1 ? '' : 's'}</span>
           </span>
-          {flags.length > 0 && (
-            <span className="rounded-full bg-warn-bg px-2 py-0.5 text-[10px] font-bold text-warn-text">
-              {unreplied > 0 ? `${unreplied} to reply` : `${flags.length} comment${flags.length === 1 ? '' : 's'}`}
-            </span>
-          )}
         </div>
       </div>
 
@@ -831,103 +740,6 @@ function DonorCard({ donor, donations, flags, onArchiveFlag, busyFlagId, onRepli
             </>
           )}
 
-          {flags.length > 0 && (
-            <div className={`${donations.length > 0 ? 'mt-4 border-t border-line-soft pt-3' : ''}`}>
-              <div className="mb-2 text-[11px] font-bold uppercase tracking-wide text-muted">Comments</div>
-              <div className="space-y-3">
-                {flags.map((f) => (
-                  <div key={f.id}>
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="rounded-lg bg-warn-bg px-3 py-2 text-[11px] text-warn-text">
-                        "{f.message}"{' '}
-                        <span className="text-faint">— {formatDateTime(f.created_at)}</span>
-                      </div>
-                      <button
-                        onClick={() => {
-                          if (confirm('Archive this comment? It will move to the Archive tab.')) {
-                            onArchiveFlag(f.id)
-                          }
-                        }}
-                        disabled={busyFlagId === f.id}
-                        className="shrink-0 rounded-lg bg-admin px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-admin-dark disabled:opacity-50"
-                      >
-                        {busyFlagId === f.id ? 'Archiving…' : 'Archive'}
-                      </button>
-                    </div>
-                    <ReplyForm flag={f} onReplied={onReplied} />
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  )
-}
-
-/* ── One household's comments/concerns, with reply + archive ── */
-function BeneficiaryCommentCard({ group, onArchiveFlag, busyFlagId, onReplied }) {
-  const [open, setOpen] = useState(false)
-  const unreplied = group.flags.filter((f) => !f.admin_reply).length
-  const name = tidy(group.household?.household_head) || 'Unnamed household'
-  const barangay = tidy(group.household?.barangay)
-
-  return (
-    <div className="overflow-hidden rounded-xl border border-line bg-white shadow-sm">
-      <div
-        role="button"
-        tabIndex={0}
-        onClick={() => setOpen((o) => !o)}
-        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setOpen((o) => !o) }}
-        className="flex cursor-pointer items-center justify-between gap-3 p-4 transition hover:bg-line-soft/40"
-      >
-        <div className="flex min-w-0 items-center gap-3">
-          <Avatar name={name} size="sm" />
-          <div className="min-w-0">
-            <div className="truncate text-sm font-bold text-ink">{name}</div>
-            <div className="truncate text-[11px] text-faint">
-              {barangay ? `Barangay ${barangay}` : 'Beneficiary household'}
-            </div>
-            <div className="text-[11px] text-faint">
-              {group.flags.length} message{group.flags.length === 1 ? '' : 's'}
-            </div>
-          </div>
-        </div>
-        <div className="flex shrink-0 flex-col items-end gap-1">
-          <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-            unreplied > 0 ? 'bg-warn-bg text-warn-text' : 'bg-beneficiary-light text-beneficiary-dark'
-          }`}>
-            {unreplied > 0 ? `${unreplied} to reply` : 'Replied'}
-          </span>
-          <span className="text-[10px] font-semibold text-faint">{open ? 'Hide' : 'Open'}</span>
-        </div>
-      </div>
-
-      {open && (
-        <div className="space-y-3 border-t border-line-soft bg-line-soft/30 p-4">
-          {group.flags.map((f) => (
-            <div key={f.id}>
-              <div className="flex items-start justify-between gap-2">
-                <div className="rounded-lg bg-warn-bg px-3 py-2 text-[11px] text-warn-text">
-                  "{f.message}"{' '}
-                  <span className="text-faint">— {formatDateTime(f.created_at)}</span>
-                </div>
-                <button
-                  onClick={() => {
-                    if (confirm('Archive this comment? It will move to the Archive tab.')) {
-                      onArchiveFlag(f.id)
-                    }
-                  }}
-                  disabled={busyFlagId === f.id}
-                  className="shrink-0 rounded-lg bg-admin px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-admin-dark disabled:opacity-50"
-                >
-                  {busyFlagId === f.id ? 'Archiving…' : 'Archive'}
-                </button>
-              </div>
-              <ReplyForm flag={f} onReplied={onReplied} recipient="household" />
-            </div>
-          ))}
         </div>
       )}
     </div>
@@ -943,9 +755,7 @@ export default function ReportsTab() {
   const [inventory, setInventory] = useState([])
   const [donors, setDonors] = useState([])
   const [beneficiaries, setBeneficiaries] = useState([])
-  const [flags, setFlags] = useState([])
   const [loading, setLoading] = useState(true)
-  const [busyFlagId, setBusyFlagId] = useState(null)
   const [archiveBusy, setArchiveBusy] = useState(null) // `record-<id>` | `group-<key>`
   const [archiveNotice, setArchiveNotice] = useState('')
   const [archiveError, setArchiveError] = useState('')
@@ -957,16 +767,31 @@ export default function ReportsTab() {
   const [openBarangays, setOpenBarangays] = useState({})
   const [activeTab, setActiveTab] = useState('charts') // 'charts' | 'stock' | 'beneficiaries' | 'barangays' | 'donors' | 'registry'
   const [showDays, setShowDays] = useState(false) // collapsible "days with activity" shortcuts
+  const tabsRef = useRef(null)
+
+  // Open a tab and, if the user came from a shortcut while scrolled deep in a
+  // long section, bring the tab content back to the top so it does not appear
+  // halfway down the page.
+  function openTab(key, { resetItemFilter = false } = {}) {
+    setActiveTab(key)
+    if (resetItemFilter) setItemFilter('')
+    requestAnimationFrame(() => {
+      const node = tabsRef.current
+      if (node && node.getBoundingClientRect().top < 0) {
+        node.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      }
+    })
+  }
 
   function showRecipientsOf(itemName) {
     setItemFilter(itemName)
     setOpenBeneficiaries({})
-    setActiveTab('beneficiaries')
+    openTab('beneficiaries')
   }
 
   async function loadAll() {
     setLoading(true)
-    const [donationsRes, distributionsRes, inventoryRes, donorsRes, beneficiariesRes, beneficiaryProfilesRes, flagsRes] = await Promise.all([
+    const [donationsRes, distributionsRes, inventoryRes, donorsRes, beneficiariesRes, beneficiaryProfilesRes] = await Promise.all([
       supabase.from('donations').select('*').order('created_at', { ascending: false }),
       supabase.from('distributions').select('*').order('created_at', { ascending: false }),
       supabase.from('inventory').select('*').order('category', { ascending: true }).order('item', { ascending: true }),
@@ -978,11 +803,6 @@ export default function ReportsTab() {
       // Only accounts that still have an auth user. Orphan profile rows cannot
       // log in or own a household, so they must not show as pending.
       supabase.rpc('beneficiary_accounts'),
-      supabase
-        .from('donation_flags')
-        .select('*')
-        .neq('status', 'archived')
-        .order('created_at', { ascending: false }),
     ])
     setDonations(donationsRes.data || [])
     // Archived distribution records belong in the Archive tab, not in the live report.
@@ -1021,23 +841,12 @@ export default function ReportsTab() {
       }))
 
     setBeneficiaries([...householdRows, ...pendingProfiles])
-    setFlags(flagsRes.data || [])
     setLoading(false)
   }
 
   useEffect(() => {
     loadAll()
   }, [])
-
-  async function archiveFlag(id) {
-    setBusyFlagId(id)
-    const { error } = await supabase
-      .from('donation_flags')
-      .update({ status: 'archived', archived_at: new Date().toISOString() })
-      .eq('id', id)
-    setBusyFlagId(null)
-    if (!error) loadAll()
-  }
 
   function flashArchive(msg) {
     setArchiveNotice(msg)
@@ -1450,34 +1259,13 @@ export default function ReportsTab() {
 
   const donorSummaries = useMemo(() => {
     return donors
-      .map((donor) => {
-        const theirDonations = donations.filter((d) => d.donor_id === donor.id && d.status !== 'archived')
-        const theirFlags = flags.filter((f) => f.donor_id === donor.id)
-        return { donor, donations: theirDonations, flags: theirFlags }
-      })
-      .filter((s) => s.donations.length > 0 || s.flags.length > 0)
+      .map((donor) => ({
+        donor,
+        donations: donations.filter((d) => d.donor_id === donor.id && d.status !== 'archived'),
+      }))
+      .filter((s) => s.donations.length > 0)
       .sort((a, b) => new Date(b.donations[0]?.created_at || 0) - new Date(a.donations[0]?.created_at || 0))
-  }, [donors, donations, flags])
-
-  const beneficiaryCommentGroups = useMemo(() => {
-    const byHousehold = new Map()
-    const householdById = new Map(beneficiaries.map((b) => [b.id, b]))
-    flags
-      .filter((f) => f.beneficiary_id)
-      .forEach((f) => {
-        if (!byHousehold.has(f.beneficiary_id)) {
-          byHousehold.set(f.beneficiary_id, {
-            id: f.beneficiary_id,
-            household: householdById.get(f.beneficiary_id) || null,
-            flags: [],
-          })
-        }
-        byHousehold.get(f.beneficiary_id).flags.push(f)
-      })
-    return [...byHousehold.values()].sort(
-      (a, b) => new Date(b.flags[0]?.created_at || 0) - new Date(a.flags[0]?.created_at || 0)
-    )
-  }, [beneficiaries, flags])
+  }, [donors, donations])
 
   function exportDistributionsCsv() {
     const rows = filteredDistributions.map((d) => ({
@@ -1743,13 +1531,13 @@ export default function ReportsTab() {
           <div className="mb-3 grid grid-cols-2 gap-3 sm:grid-cols-4 print:grid-cols-4">
             {[
               {
-                label: 'Donations in range', value: filteredDonations.length, accent: '#1d5fa8', icon: 'gift',
-                tab: 'donors', tabLabel: 'Donors & comments',
+                label: 'Donations in range', value: filteredDonations.length, accent: 'var(--tone-blue)', icon: 'gift',
+                tab: 'donors', tabLabel: 'Donors',
               },
               {
                 label: 'Distribution records',
                 value: filteredDistributions.length,
-                accent: '#2f855a',
+                accent: 'var(--tone-green)',
                 icon: 'truck',
                 tab: 'beneficiaries',
                 tabLabel: 'Beneficiaries',
@@ -1762,13 +1550,13 @@ export default function ReportsTab() {
                 ),
               },
               {
-                label: 'Beneficiaries registered', value: beneficiariesRegisteredCount, accent: '#0e7490', icon: 'users',
+                label: 'Beneficiaries registered', value: beneficiariesRegisteredCount, accent: 'var(--tone-teal)', icon: 'users',
                 tab: 'beneficiaries', tabLabel: 'Beneficiaries',
               },
               {
                 label: 'Total items in records',
                 value: totalItemsGivenOut,
-                accent: '#b45309',
+                accent: 'var(--tone-amber)',
                 icon: 'box',
                 tab: 'stock',
                 tabLabel: 'Stock status',
@@ -1786,10 +1574,7 @@ export default function ReportsTab() {
                 <button
                   key={c.label}
                   type="button"
-                  onClick={() => {
-                    setActiveTab(c.tab)
-                    if (c.tab === 'beneficiaries') setItemFilter('')
-                  }}
+                  onClick={() => openTab(c.tab, { resetItemFilter: c.tab === 'beneficiaries' })}
                   aria-label={`${c.label}: ${c.value}. Open ${c.tabLabel}.`}
                   title={`Open ${c.tabLabel}`}
                   className={`group w-full cursor-pointer rounded-card bg-white px-4 py-3.5 text-left shadow-[0_2px_6px_rgba(0,0,0,0.06)] transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_6px_14px_rgba(0,0,0,0.10)] focus:outline-none focus-visible:ring-2 focus-visible:ring-admin/50 print:break-inside-avoid print:cursor-auto ${
@@ -1825,23 +1610,20 @@ export default function ReportsTab() {
 
           {/* ── Tabs: only one section shows at a time.
               On a phone the tabs scroll sideways instead of stacking into 3 messy rows. ── */}
-          <div className="no-print mb-3 flex gap-2 overflow-x-auto rounded-2xl border border-line bg-white p-2 shadow-[0_2px_8px_rgba(0,0,0,0.10)] sm:flex-wrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <div ref={tabsRef} className="no-print mb-3 flex scroll-mt-4 gap-2 overflow-x-auto rounded-2xl border border-line bg-white p-2 shadow-[0_2px_8px_rgba(0,0,0,0.10)] sm:flex-wrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {[
               { key: 'charts', label: 'Charts & insights', icon: 'chart' },
               { key: 'stock', label: 'Stock status', icon: 'box', badge: needsAttentionCount > 0 ? needsAttentionCount : null, warn: true },
               { key: 'beneficiaries', label: 'Beneficiaries', icon: 'users', badge: beneficiariesRegisteredCount },
               { key: 'barangays', label: 'Barangay summary', icon: 'map' },
-              { key: 'donors', label: 'Donors & comments', icon: 'chat', badge: donorSummaries.length + beneficiaryCommentGroups.length },
+              { key: 'donors', label: 'Donors', icon: 'gift', badge: donorSummaries.length },
               { key: 'registry', label: 'Donor registry', icon: 'idcard', badge: donors.length },
             ].map((tab) => {
               const active = activeTab === tab.key
               return (
                 <button
                   key={tab.key}
-                  onClick={() => {
-                    setActiveTab(tab.key)
-                    if (tab.key === 'beneficiaries') setItemFilter('')
-                  }}
+                  onClick={() => openTab(tab.key, { resetItemFilter: tab.key === 'beneficiaries' })}
                   className={`flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border-2 px-3.5 py-2.5 text-xs font-extrabold transition-all duration-200 ${
                     active
                       ? 'border-admin bg-admin text-white shadow-md'
@@ -1869,7 +1651,7 @@ export default function ReportsTab() {
           </div>
 
           {/* ── Charts: barangay coverage, most stocked items, donations this month ── */}
-          <div className={`rounded-card tab-fade ${activeTab === 'charts' ? 'block' : 'hidden'}`}>
+          <div className={`rounded-card ${activeTab === 'charts' ? 'block' : 'hidden'}`}>
             <ReportCharts
               donations={donations}
               distributions={filteredDistributions}
@@ -1878,7 +1660,7 @@ export default function ReportsTab() {
           </div>
 
           {/* ── Stock status: how much is left vs. how much was given out ── */}
-          <div className={`tab-fade ${activeTab === 'stock' ? 'block' : 'hidden'}`}>
+          <div className={activeTab === 'stock' ? 'block' : 'hidden'}>
           <Card className="mb-6 p-5 print-area">
             <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
               <div>
@@ -1968,7 +1750,7 @@ export default function ReportsTab() {
                                 <div className="flex items-baseline gap-1.5">
                                   <span
                                     className="text-2xl font-bold"
-                                    style={{ color: out ? '#9A9A92' : c.accent }}
+                                    style={{ color: out ? 'var(--tone-gray)' : c.accent }}
                                   >
                                     {row.remaining}
                                   </span>
@@ -2013,8 +1795,9 @@ export default function ReportsTab() {
           </div>
 
           {/* ── Distributions grouped by beneficiary (the serial number is theirs) ── */}
-          <div className={`mb-6 rounded-card tab-fade ${activeTab === 'beneficiaries' ? 'block' : 'hidden'}`}>
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className={`mb-6 rounded-card ${activeTab === 'beneficiaries' ? 'block' : 'hidden'}`}>
+            <Card className="mb-4 p-4 sm:p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h2 className="text-sm font-bold text-ink">Beneficiaries &amp; what they received</h2>
                 <p className="no-print text-[11px] text-faint">
@@ -2064,6 +1847,7 @@ export default function ReportsTab() {
                 </button>
               </div>
             </div>
+            </Card>
 
             {beneficiaryGroups.length === 0 ? (
               <Card className="p-5">
@@ -2094,7 +1878,7 @@ export default function ReportsTab() {
             )}
           </div>
 
-          <div className={`rounded-card tab-fade ${activeTab === 'barangays' ? 'block' : 'hidden'}`}>
+          <div className={`rounded-card ${activeTab === 'barangays' ? 'block' : 'hidden'}`}>
           <Card className="mb-4 p-5">
             <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-bold text-ink">Barangay summary</h2>
@@ -2135,52 +1919,23 @@ export default function ReportsTab() {
           </Card>
           </div>
 
-          <div className={`rounded-card tab-fade ${activeTab === 'donors' ? 'block' : 'hidden'}`}>
+          <div className={`rounded-card ${activeTab === 'donors' ? 'block' : 'hidden'}`}>
           <Card className="mb-4 p-5">
-            <h2 className="text-sm font-bold text-ink">Registered donors &amp; comments</h2>
+            <h2 className="text-sm font-bold text-ink">Registered donors</h2>
             <p className="mb-4 text-[11px] text-faint">
-              Tap a donor to see what they donated. Donor comments and beneficiary concerns are below.
-              Archive a comment once it's been addressed. It moves to the Archive tab.
+              Tap a donor to see what they donated and when. Messages and replies are in the Messenger inbox.
             </p>
             {donorSummaries.length === 0 ? (
               <p className="text-xs text-faint">
-                No registered donors with linked donations or comments yet.
+                No registered donors with linked donations yet.
               </p>
             ) : (
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                {donorSummaries.map(({ donor, donations: theirDonations, flags: theirFlags }) => (
+                {donorSummaries.map(({ donor, donations: theirDonations }) => (
                   <DonorCard
                     key={donor.id}
                     donor={donor}
                     donations={theirDonations}
-                    flags={theirFlags}
-                    onArchiveFlag={archiveFlag}
-                    busyFlagId={busyFlagId}
-                    onReplied={loadAll}
-                  />
-                ))}
-              </div>
-            )}
-          </Card>
-
-          <Card className="mb-4 p-5">
-            <h2 className="text-sm font-bold text-ink">Beneficiary comments &amp; concerns</h2>
-            <p className="mb-4 text-[11px] text-faint">
-              Messages sent from the beneficiary dashboard. Reply to the household or archive a concern once it's resolved.
-            </p>
-            {beneficiaryCommentGroups.length === 0 ? (
-              <p className="text-xs text-faint">
-                No beneficiary comments yet. Households can send a message from Help → Message the MSWDO.
-              </p>
-            ) : (
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                {beneficiaryCommentGroups.map((group) => (
-                  <BeneficiaryCommentCard
-                    key={group.id}
-                    group={group}
-                    onArchiveFlag={archiveFlag}
-                    busyFlagId={busyFlagId}
-                    onReplied={loadAll}
                   />
                 ))}
               </div>
@@ -2189,8 +1944,8 @@ export default function ReportsTab() {
           </div>
 
           {/* ── Registry: donor list and private donor list side by side ── */}
-          <div className={`rounded-card print:hidden tab-fade ${activeTab === 'registry' ? 'block' : 'hidden'}`}>
-            <div className="grid gap-3 lg:grid-cols-2 [&>*]:mb-0">
+          <div className={`rounded-card print:hidden ${activeTab === 'registry' ? 'block' : 'hidden'}`}>
+            <div className="grid grid-cols-1 gap-3 [&>*]:mb-0">
               <DonorRegistry donors={donors} donations={donations} />
               <PrivateDonorList />
             </div>

@@ -34,22 +34,22 @@ function downloadCsv(filename, content) {
 }
 
 const CAT_COLORS = {
-  'Food & Nutrition':              { bg: '#FFF4E5', accent: '#D97706' },
-  'Hygiene & Personal Care':       { bg: '#E8F3FD', accent: '#2563A8' },
-  'Medical & Health Supplies':     { bg: '#FDECEC', accent: '#C0392B' },
-  'Clothing & Linens':             { bg: '#F3ECFB', accent: '#7C3AED' },
-  'Shelter & Survival Gear':       { bg: '#E9F6EC', accent: '#2F855A' },
-  'Education & Child Development': { bg: '#E6F7F6', accent: '#0F8B8D' },
+  'Food & Nutrition':              { bg: 'var(--cat-food-bg)', accent: 'var(--cat-food)' },
+  'Hygiene & Personal Care':       { bg: 'var(--cat-hygiene-bg)', accent: 'var(--cat-hygiene)' },
+  'Medical & Health Supplies':     { bg: 'var(--cat-medical-bg)', accent: 'var(--cat-medical)' },
+  'Clothing & Linens':             { bg: 'var(--cat-clothing-bg)', accent: 'var(--cat-clothing)' },
+  'Shelter & Survival Gear':       { bg: 'var(--cat-shelter-bg)', accent: 'var(--cat-shelter)' },
+  'Education & Child Development': { bg: 'var(--cat-education-bg)', accent: 'var(--cat-education)' },
 }
 const EXTRA_CAT_COLORS = [
-  { bg: '#EEF2FF', accent: '#4F46E5' },
-  { bg: '#FDF2F8', accent: '#DB2777' },
-  { bg: '#ECFEFF', accent: '#0E7490' },
-  { bg: '#FEFCE8', accent: '#A16207' },
+  { bg: 'var(--cat-alt-1-bg)', accent: 'var(--cat-alt-1)' },
+  { bg: 'var(--cat-alt-2-bg)', accent: 'var(--cat-alt-2)' },
+  { bg: 'var(--cat-alt-3-bg)', accent: 'var(--cat-alt-3)' },
+  { bg: 'var(--cat-alt-4-bg)', accent: 'var(--cat-alt-4)' },
 ]
 function catColor(category) {
   if (CAT_COLORS[category]) return CAT_COLORS[category]
-  if (!category) return { bg: '#EEF1F4', accent: '#4A5568' }
+  if (!category) return { bg: 'var(--cat-neutral-bg)', accent: 'var(--cat-neutral)' }
   let h = 0
   for (const ch of category) h = (h * 31 + ch.charCodeAt(0)) >>> 0
   return EXTRA_CAT_COLORS[h % EXTRA_CAT_COLORS.length]
@@ -202,10 +202,10 @@ export default function DonorRegistry({ donors = [], donations = [] }) {
   }
 
   const tiles = [
-    { label: 'Donors in list', value: stats.total, accent: '#1d5fa8' },
-    { label: 'Has donated', value: stats.with, accent: '#2f855a' },
-    { label: 'No donation yet', value: stats.none, accent: '#718096' },
-    { label: 'New this week', value: stats.fresh, accent: '#0e7490' },
+    { label: 'Donors in list', value: stats.total, accent: 'var(--tone-blue)' },
+    { label: 'Has donated', value: stats.with, accent: 'var(--tone-green)' },
+    { label: 'No donation yet', value: stats.none, accent: 'var(--tone-gray)' },
+    { label: 'New this week', value: stats.fresh, accent: 'var(--tone-teal)' },
   ]
 
   return (
@@ -293,7 +293,12 @@ export default function DonorRegistry({ donors = [], donations = [] }) {
                           </span>
                         )}
                         {r.isNew && (
-                          <span className="rounded-full bg-[#ECFEFF] px-2 py-0.5 text-[10px] font-bold text-[#0e7490]">NEW</span>
+                        <span
+                          className="rounded-full px-2 py-0.5 text-[10px] font-bold"
+                          style={{ background: 'var(--tone-teal-soft)', color: 'var(--tone-teal)' }}
+                        >
+                          NEW
+                        </span>
                         )}
                         {r.sameName && (
                           <span className="rounded-full bg-warn-bg px-2 py-0.5 text-[10px] font-bold text-warn-text">
@@ -375,8 +380,8 @@ export default function DonorRegistry({ donors = [], donations = [] }) {
                                   className="rounded-full px-2 py-0.5 text-[10px] font-bold uppercase"
                                   style={
                                     confirmed
-                                      ? { background: '#E9F6EC', color: '#2F855A' }
-                                      : { background: '#EEF1F4', color: '#4A5568' }
+                                      ? { background: 'var(--tone-green-soft)', color: 'var(--tone-green)' }
+                                      : { background: 'var(--tone-gray-soft)', color: 'var(--tone-gray)' }
                                   }
                                 >
                                   {d.status || '—'}

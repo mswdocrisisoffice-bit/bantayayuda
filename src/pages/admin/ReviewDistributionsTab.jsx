@@ -284,7 +284,7 @@ export default function ReviewDistributionsTab() {
     <>
       <PageBanner
         title="Release aid"
-        description="Scan the QR in the beneficiary’s dashboard to see the assigned item, then confirm the hand-over. Assign items in Individual aid (under Batch Management)."
+        description="Scan the QR in the beneficiary’s dashboard to see the assigned item, then confirm the hand-over. Assign items in Aid distribution → Individual aid."
         icon={<Icon path={icons.qr} className="h-6 w-6" />}
         className="mb-4"
       >
@@ -481,7 +481,7 @@ export default function ReviewDistributionsTab() {
                   ? 'No QR is waiting to be released. Tap Released to see completed hand-overs, or All to see both.'
                   : statusFilter === 'released'
                     ? 'No aid has been handed over yet. Tap Ready to release to see the assigned QRs.'
-                    : 'No assigned aid found. Assign items in Individual aid (under Batch Management) or plan a batch.'}
+                    : 'No assigned aid found. Assign items in Aid distribution → Individual aid, or plan a batch.'}
             </p>
           </div>
         ) : (

@@ -1,6 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, Outlet, useLocation } from 'react-router-dom'
 import { AdminTabs, icons as adminIcons } from './AdminDashboard.jsx'
+import { groupMatches } from '../../lib/adminGroups.js'
+import { THEME_EVENT, applyThemeTo, clearThemeFrom, getTheme } from '../../lib/theme.js'
+import { getLocalUser } from '../../lib/offlineQueue.js'
 import OfflineStatus from '../../components/OfflineStatus.jsx'
 import PinGate from '../../components/PinGate.jsx'
 
@@ -16,15 +19,48 @@ function Icon({ path, className = 'h-4 w-4' }) {
    stays hidden until Batch is opened in the blue sidebar (Menu on a phone). */
 const MOBILE_NAV = [
   { label: 'Overview', to: '/admin/dashboard', icon: 'overview' },
-  { label: 'Release', to: '/admin/distribution', icon: 'distribution' },
-  { label: 'Batch', to: '/admin/batches', icon: 'batch' },
+  { label: 'Aid', to: '/admin/batches', icon: 'batch', group: 'aid' },
+  { label: 'Donations', to: '/admin/donations', icon: 'donations' },
   { label: 'Reports', to: '/admin/reports', icon: 'reports' },
 ]
 
 export default function AdminLayout() {
   const [collapsed, setCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [themeUserId, setThemeUserId] = useState(null)
+  const [theme, setThemeState] = useState('light')
   const { pathname } = useLocation()
+
+  // Keep the admin workspace on the staff member's own saved theme while any
+  // admin page is open. The choice is stored per account and removed when the
+  // admin layout unmounts, so donor and beneficiary pages keep their own look.
+  useEffect(() => {
+    let alive = true
+    getLocalUser().then((user) => {
+      if (alive) setThemeUserId(user?.id || null)
+    })
+    return () => { alive = false }
+  }, [])
+
+  useEffect(() => {
+    function sync(event) {
+      setThemeState(event.detail === 'dark' ? 'dark' : 'light')
+    }
+    window.addEventListener(THEME_EVENT, sync)
+    return () => window.removeEventListener(THEME_EVENT, sync)
+  }, [])
+
+  useEffect(() => {
+    setThemeState(getTheme(themeUserId))
+  }, [themeUserId])
+
+  const effectiveTheme = themeUserId && theme === 'dark' ? 'dark' : 'light'
+
+  useEffect(() => {
+    const root = document.documentElement
+    applyThemeTo(root, effectiveTheme)
+    return () => clearThemeFrom(root)
+  }, [effectiveTheme])
 
   return (
     <div className="relative min-h-screen">
@@ -62,7 +98,10 @@ export default function AdminLayout() {
           style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
         >
           {MOBILE_NAV.map((item) => {
-            const active = pathname === item.to
+            /* A group stays highlighted on any of its tabs. */
+            const active = item.group
+              ? groupMatches(item.group, pathname)
+              : pathname === item.to
             return (
               <Link
                 key={item.to}

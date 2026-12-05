@@ -7,6 +7,7 @@ import Faq from '../../components/ui/Faq.jsx'
 import PasswordSecurityCard from '../../components/PasswordSecurityCard.jsx'
 import ClaimQr from '../../components/ClaimQr.jsx'
 import NotificationBell from '../../components/ui/NotificationBell.jsx'
+import PortalInboxBell from '../../components/ui/PortalInboxBell.jsx'
 import ThemeToggle from '../../components/ui/ThemeToggle.jsx'
 import ColorPicker from '../../components/ui/ColorPicker.jsx'
 import BeneficiaryClaimForm from './BeneficiaryClaimForm.jsx'
@@ -15,29 +16,6 @@ import { RELATIONS, SEX_OPTIONS } from '../../lib/familyOptions.js'
 import { getLocalUser } from '../../lib/offlineQueue.js'
 import { fetchBeneficiaryAid } from '../../lib/beneficiaryAid.js'
 import { aidStatus } from '../../lib/aidStatus.js'
-import { THEME_EVENT, applyThemeTo, clearThemeFrom, getTheme } from '../../lib/theme.js'
-
-// Scoped dark mode: apply `.dark` only inside the beneficiary dashboard.
-// `.dark` is toggled on <html> while mounted (all existing dark CSS uses
-// `.dark …` ancestor selectors) and removed on unmount so no other system
-// (donor / admin / landing) is affected. The choice is set in Settings.
-function useBeneficiaryThemeScope() {
-  const [theme, setThemeState] = useState(getTheme)
-
-  useEffect(() => {
-    function sync(event) {
-      setThemeState(event.detail === 'dark' ? 'dark' : 'light')
-    }
-    window.addEventListener(THEME_EVENT, sync)
-    return () => window.removeEventListener(THEME_EVENT, sync)
-  }, [])
-
-  useEffect(() => {
-    const root = document.documentElement
-    applyThemeTo(root, theme)
-    return () => clearThemeFrom(root)
-  }, [theme])
-}
 
 function Icon({ path, className = 'h-4 w-4' }) {
   return (
@@ -135,7 +113,6 @@ const SETTINGS_SECTIONS = [
 ]
 
 export default function BeneficiaryDashboard() {
-  useBeneficiaryThemeScope()
   const { search } = useLocation()
   const params = new URLSearchParams(search)
   const initialTab = params.get('tab')
@@ -580,6 +557,12 @@ export default function BeneficiaryDashboard() {
               {/* Bell + log out live inside the header: pinned top-right on
                   phones so they stay visible without a separate bar. */}
               <div className="absolute right-3 top-3 z-20 flex items-center gap-1.5 sm:hidden">
+                <PortalInboxBell
+                  userId={userId}
+                  role="beneficiary"
+                  tone="dark"
+                  accent="var(--beneficiary)"
+                />
                 <NotificationBell
                   userId={userId}
                   tone="dark"
@@ -597,7 +580,7 @@ export default function BeneficiaryDashboard() {
                 </button>
               </div>
               <div className="relative flex flex-wrap items-start justify-between gap-4">
-                <div className="flex min-w-0 items-center gap-3 pr-28 sm:gap-4 sm:pr-0">
+                <div className="flex min-w-0 items-center gap-3 pr-40 sm:gap-4 sm:pr-0">
                   <AvatarView />
                   <div className="min-w-0">
                     <p className="text-xs font-semibold text-white/75">{tabTitles[tab]}</p>
@@ -609,6 +592,14 @@ export default function BeneficiaryDashboard() {
                 </div>
                 <div className="flex w-full flex-col items-end gap-2 text-right sm:w-auto">
                   <div className="flex items-center gap-2">
+                    <div className="hidden sm:block">
+                      <PortalInboxBell
+                        userId={userId}
+                        role="beneficiary"
+                        tone="dark"
+                        accent="var(--beneficiary)"
+                      />
+                    </div>
                     <div className="hidden sm:block">
                       <NotificationBell
                         userId={userId}
@@ -1152,10 +1143,11 @@ export default function BeneficiaryDashboard() {
                 <div className="space-y-4">
                   <Card className="p-4 sm:p-6">
                     <h2 className="text-sm font-bold text-ink">Appearance</h2>
-                    <p className="mb-4 text-xs text-faint">Choose how your dashboard looks on this device.</p>
-                    <ThemeToggle accent="var(--beneficiary)" />
+                    <p className="mb-4 text-xs text-faint">Choose how your dashboard looks. The setting is saved to your account only.</p>
+                    <ThemeToggle accent="var(--beneficiary)" userId={userId} />
                     <p className="mt-2 text-[11px] leading-relaxed text-faint">
-                      Your light/dark choice is saved in this browser and applies to the beneficiary dashboard only.
+                      Your light/dark choice is saved to your account on this browser and applies to your
+                      beneficiary dashboard only — other beneficiaries are not affected.
                     </p>
 
                     <div className="mt-5 border-t border-line-soft pt-4">

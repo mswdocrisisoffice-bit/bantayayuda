@@ -34,6 +34,7 @@ const icons = {
   distribution: <><rect x="1" y="7" width="13" height="10" rx="1" /><path d="M14 10h4l3 3v4h-3" /><circle cx="6" cy="19" r="1.6" /><circle cx="17" cy="19" r="1.6" /></>,
   inventory: <><path d="M21 8 12 3 3 8v8l9 5 9-5z" /><path d="M3 8l9 5 9-5" /><path d="M12 13v8" /></>,
   reports: <><path d="M4 20V10" /><path d="M10 20V4" /><path d="M16 20v-7" /><path d="M22 20H2" /></>,
+  chat: <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />,
   batch: <><path d="M3 7h18v4H3z" /><path d="M5 11v9h14v-9" /><path d="M12 11v9" /><path d="M12 7V4" /><path d="M9 7c0-2 1.5-3 3-3s3 1 3 3" /></>,
   limit: <><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z" /><path d="M9 15V9l3 3 3-3v6" /></>,
   generator: <><path d="M6 2h9l5 5v15a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z" /><path d="M15 2v5h5" /><path d="M8 13h8" /><path d="M8 17h5" /></>,
@@ -49,7 +50,7 @@ const QUICK_START = [
   { label: 'Sign in', hint: 'Staff email and password, then set your PIN.' },
   { label: 'Verify your name', hint: 'Staff profile → Verify my name.' },
   { label: 'Record a donation', hint: 'Donations → Record donation.' },
-  { label: 'Verify & assign aid', hint: 'Batch Management → Individual aid → Verify & assign aid → item + donation → QR.' },
+  { label: 'Verify & assign aid', hint: 'Individual aid → Verify & assign aid → item + donation → QR.' },
   { label: 'Release aid', hint: 'Release aid → scan the beneficiary’s QR → confirm hand-over.' },
   { label: 'Check the record', hint: 'Distribution record → see what was given, to whom and when.' },
 ]
@@ -84,6 +85,7 @@ const SECTIONS = [
       'Stock alerts lists items that are out of stock or at or below 10 units, and items expiring within 30 days with their expiration dates. Open Inventory for the full list.',
       'The Live badge shows the last updated time. Numbers refresh every 30 seconds and whenever you return to the tab.',
       'Tap ↻ Refresh to reload right away.',
+      'The bell at the top-right of the page header shows donor and household comments that still need a reply. Tap it to open Messages.',
     ],
     tips: [
       'Barangay totals merge spelling variants (for example Alae, alae, and Brgy. ALAE count as one barangay).',
@@ -119,10 +121,10 @@ const SECTIONS = [
     id: 'beneficiaries',
     title: 'Individual aid',
     icon: 'beneficiaries',
-    summary: 'Open Batch distribution → Individual aid in the blue Admin menu to assign aid to one household at a time.',
+    summary: 'Open Aid distribution in the blue Admin menu, then choose Individual aid to assign aid to one household at a time.',
     steps: [
       'Use the filter chips: All, Pending verification, Verified, Pending profile, Deceased, Eligible, Logged in within 7 days, No login for 30+ days, Aid in last 30 days, 4Ps, and Possible duplicate registrations.',
-      'This page is for one household at a time (including walk-ins). To give the same aid to several households, open Batch distribution under Batch Management in the blue Admin menu — that is the only multi-household assignment tool.',
+      'This page is for one household at a time (including walk-ins). To give the same aid to several households, open Aid distribution in the blue Admin menu, then choose Batch distribution — that is the only multi-household assignment tool.',
       'Each household shows an account activity badge (Active now, days, weeks, months, or years inactive) based on the beneficiary’s last login.',
       'Tap Verify & assign aid to review the household details. Tap Confirm & verify household after you check the details.',
       'In step 2, choose the item, quantity, unit, and which confirmed donation it comes from. Tap Assign aid & create QR.',
@@ -138,7 +140,7 @@ const SECTIONS = [
       'Multi-household assignment happens only in Batch Management. Its quantity is per household (total = quantity × households); assigning aid never deducts inventory.',
       'Newly assigned QRs appear in the beneficiary dashboard right away while it is open; no refresh is needed.',
       'Only verified households can be assigned aid. Use Remove verification in the modal to undo a mistaken check.',
-      'If a household says Aid limit reached, open Release aid → Aid limits in the blue Admin menu to raise its limit or see how many slots it has used.',
+      'If a household says Aid limit reached, open Aid distribution in the blue Admin menu, then choose Aid limits to raise its limit or see how many slots it has used.',
       'Possible duplicates helps you spot the same family entered twice before you assign more aid.',
       'Last online is based on the account’s last sign-in, not live location. Use it as a guide when checking whether an account is still active.',
       'Donor and beneficiary accounts are separate. A donor account cannot log in to the beneficiary portal or receive aid unless it registered as a beneficiary.',
@@ -150,9 +152,9 @@ const SECTIONS = [
     id: 'batches',
     title: 'Batch Management',
     icon: 'batch',
-    summary: 'Batch distribution plans events for many households; clicking it reveals the hidden Individual aid item for one household.',
+    summary: 'Batch distribution plans events for many households; Individual aid handles one household or a walk-in.',
     steps: [
-      'Open Batch distribution under Batch Management in the blue Admin menu (or the Batch button on a phone) and tap New batch.',
+      'Open Aid distribution in the blue Admin menu, choose Batch distribution (or the Aid button on a phone), and tap New batch.',
       'Enter the batch name and number, distribution date, barangay, status and any notes.',
       'Tick confirmed donations. Each one shows its recorded quantity and current stock. Choose Qty / household to enter the amount for each household, or Split total to enter one amount (for example 5000) that is divided equally among the selected households — 5 households would get 1000 each. Any remainder is shown as "left over".',
       'Choose the barangay (or All barangays) in Select eligible households. Every registered account in that barangay is listed, including unverified ones. Tick the households to include — an unverified account is verified when you create the batch, and an account with an unreleased QR shows QR ready: that QR is reused, not duplicated. Accounts already in another Pending or Ongoing batch cannot be selected.',
@@ -161,7 +163,7 @@ const SECTIONS = [
       'Scan each QR in Release aid to record the actual hand-over; the batch progress updates with the released count.',
     ],
     tips: [
-      'In the blue Admin menu, open Batch distribution → Individual aid for one household or a walk-in. Batch distribution plans an event for many households. Old links to the beneficiary registry still open Individual aid.',
+      'In the blue Admin menu, open Aid distribution, then choose Individual aid for one household or a walk-in, or Batch distribution to plan an event for many households. Old links to the beneficiary registry still open Individual aid.',
       'Batch totals are checked against the donation record and Inventory on hand before saving. Creating a batch does not reduce stock. Stock changes only when a confirmed donation is recorded, corrected or archived.',
       'A donation or household already in a Pending or Ongoing batch cannot be added to a new batch. Mark the old batch Completed before reusing them.',
       'Households that have reached their aid limit are disabled in the batch list. If the planned QRs would push a household over its limit, the form lists the affected households before saving.',
@@ -197,7 +199,7 @@ const SECTIONS = [
     icon: 'distribution',
     summary: 'Scan the household’s QR and confirm the aid you hand over.',
     steps: [
-      'Households do not file claims. Staff verify the household and assign the item + donation in Individual aid (under Batch Management); the QR then appears in the household’s My aid & QR tab.',
+      'Households do not file claims. Staff verify the household and assign the item + donation in Individual aid (open Aid distribution in the blue Admin menu); the QR then appears in the household’s My aid & QR tab.',
       'Open Release aid and scan the QR shown on the beneficiary’s screen, or type/paste the code underneath it.',
       'Check the Aid to give panel: item, quantity, household, barangay, QR code and donation source.',
       'Tap Give this aid & confirm release once the household actually receives the item. The record then shows as Released in their aid history.',
@@ -220,7 +222,7 @@ const SECTIONS = [
     icon: 'record',
     summary: 'See exactly what was handed over, to which household, in which batch, and by whom.',
     steps: [
-      'Open Distribution record in the blue Admin menu under Operations, or tap Distribution record → on the Release aid page.',
+      'Open Aid distribution in the blue Admin menu, then choose Distribution record, or tap Distribution record → on the Release aid page.',
       'The What was distributed panel totals the quantity per item and unit for the current filter — this is the list of items actually given out.',
       'Use the search box to find an item, household, QR code, batch or staff member. Filter by release date, batch (or walk-in aid) and barangay; use Day, Weekly, Monthly or All for quick dates.',
       'Each record shows the item and quantity, household, barangay, batch, releasing staff and QR code. Records are newest first.',
@@ -256,17 +258,17 @@ const SECTIONS = [
   },
   {
     id: 'reports',
-    title: 'Reports and comments',
+    title: 'Reports',
     icon: 'reports',
-    summary: 'Print or export activity reports for a chosen period. Opening Reports also shows Report generator and Requisition (RIS).',
+    summary: 'Print or export activity reports for a chosen period. Report generator and Requisition (RIS) are separate pages in the blue Admin menu.',
     steps: [
-      'Open Reports in the blue Admin menu, then choose Report generator or Requisition (RIS).',
+      'Open Reports, Report generator, or Requisition (RIS) directly in the blue Admin menu.',
       'Pick a quick date range or set your own dates. Dates with records shows how many records fall on each day.',
-      'Switch between Charts & insights, Stock status, Beneficiaries, Barangay summary, Donors & comments, and Donor registry.',
+      'Switch between Charts & insights, Stock status, Beneficiaries, Barangay summary, Donors, and Donor registry.',
       'In the Beneficiaries tab, every registered household is listed — including those that have not been given aid yet, accounts still pending profile completion, and households marked deceased. They show a No aid yet, Pending profile, or Deceased badge; transfers and status notes appear as text. Tap one to see its details. Households that received aid show their serial and distribution records.',
       'Claimed means the QR was scanned in Release aid and the item was actually handed over. Unclaimed means the aid is assigned but still waiting for release. Reports shows both together: the summary cards show claimed and unclaimed counts and item totals, and each household card shows its own claimed/unclaimed badges.',
       'Tap Export CSV to download the tab you are looking at, or Print report for a paper copy. The distribution CSV includes Claim status and Released at columns.',
-      'In Donors & comments, use Reply to answer a donor or beneficiary, and Archive to hide an inappropriate comment.',
+      'The Donors tab shows what each registered donor gave and when. Messages and replies are handled in the Messenger inbox, not here.',
       'In the Donor registry tab, the Donor list and Private donor list sit side by side. The Donor list includes guests who donated without an account and shows the items they gave. Use the Private donor list to Enable or Disable a private donor as an aid source. Enabled donors appear in the staff assignment list with only the first letter of the name.',
       'Distribution records can be corrected with Edit or removed with Archive.',
     ],
@@ -278,12 +280,31 @@ const SECTIONS = [
     warn: null,
   },
   {
+    id: 'messages',
+    title: 'Messages and notifications',
+    icon: 'chat',
+    summary: 'Chat with donors and households in one simple inbox.',
+    steps: [
+      'Tap the bell at the top-right of the page header (same as the beneficiary dashboard), or open Messages in the blue Admin menu. The red number shows comments that still need a reply.',
+      'The list on the left shows donors and beneficiary households. Tap a person to open the chat on the right.',
+      'The chat shows their comments and your replies in order. A red number beside a name means that person still has a message waiting for a reply.',
+      'Type in the box at the bottom and tap the send button (or press Enter). Your message goes to their notification bell.',
+      'Use the search box to find a person by name.',
+      'On a phone, tap a person to open the chat, then tap the back arrow to return to the list.',
+    ],
+    tips: [
+      'Every message is saved in the same conversation, so it is easy to follow what was already said.',
+      'The Messages button updates live when a donor or household sends a new comment.',
+    ],
+    warn: 'Only MSWDO admin accounts can open Messages. If sending a new message says it is not set up, run 20261208_admin_inbox.sql in the Supabase SQL Editor.',
+  },
+  {
     id: 'report-generator',
     title: 'Report generator',
     icon: 'generator',
     summary: 'Prepare the editable accomplishment report for printing or PDF.',
     steps: [
-      'Open Reports in the blue Admin menu → Report generator, then fill in the editable template fields.',
+      'Open Report generator in the blue Admin menu, then fill in the editable template fields.',
       'Edit the accomplishment lists so they match the period you are reporting.',
       'Add photos to the photo slots and complete the signature blocks.',
       'Tap Print / Save as PDF when the report is ready.',
@@ -299,7 +320,7 @@ const SECTIONS = [
     icon: 'generator',
     summary: 'Create, issue, and track Requisition and Issue Slips.',
     steps: [
-      'Open Reports in the blue Admin menu → Requisition (RIS).',
+      'Open Requisition (RIS) in the blue Admin menu.',
       'Filter the list by Draft, Issued, or Cancelled.',
       'Tap New RIS, fill in the request, then choose Save & preview or Save & mark as issued.',
       'Use View / Print to produce a paper copy, or Edit to correct a draft.',
@@ -336,6 +357,8 @@ const SECTIONS = [
       'Open Staff profile and enter your First name and Last name.',
       'Tap Verify my name to confirm the spelling is correct.',
       'Tap Save changes.',
+      'Under Appearance, choose Light or Dark. Your choice is saved to this account on this device.',
+      'The User manual card at the bottom of Staff profile opens this guide at any time.',
       'To add another MSWDO account, give the staff member the single MSWDO code privately.',
       'They open Admin login → Register, enter their name, email, password, and that code, then log in.',
     ],
@@ -518,11 +541,11 @@ export default function AdminManual() {
         icon={<Icon path={icons.book} className="h-6 w-6 sm:h-7 sm:w-7" />}
       >
         <Link
-          to="/admin/dashboard"
+          to="/admin/staff-profile"
           className="inline-flex items-center gap-1.5 rounded-lg bg-white/15 px-3 py-2 text-xs font-bold text-white transition hover:bg-white/25"
         >
           <Icon path={icons.back} className="h-3.5 w-3.5" />
-          Dashboard
+          Staff profile
         </Link>
         <button
           type="button"

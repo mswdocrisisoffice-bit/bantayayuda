@@ -7,6 +7,7 @@ import BarangayMap from '../../components/ui/BarangayMap.jsx'
 import Faq from '../../components/ui/Faq.jsx'
 import PasswordSecurityCard from '../../components/PasswordSecurityCard.jsx'
 import NotificationBell from '../../components/ui/NotificationBell.jsx'
+import PortalInboxBell from '../../components/ui/PortalInboxBell.jsx'
 import { AVATAR_PRESETS, PresetAvatarIcon } from '../../components/ui/AvatarPresets.jsx'
 import { supabase } from '../../lib/supabase.js'
 import { firstNameOnly } from '../../lib/donorDisplay.js'
@@ -803,6 +804,12 @@ export default function DonorDashboard() {
                   </div>
                 </div>
                 <div className="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">
+                  <PortalInboxBell
+                    userId={user?.id}
+                    role="donor"
+                    tone="dark"
+                    accent="#4d7c0f"
+                  />
                   <NotificationBell
                     userId={user?.id}
                     tone="dark"

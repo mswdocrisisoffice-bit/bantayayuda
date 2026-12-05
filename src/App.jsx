@@ -3,6 +3,7 @@ import { Navigate, Routes, Route, useLocation } from 'react-router-dom'
 
 import LandingPage from './pages/LandingPage.jsx'
 import PortalGuard from './components/PortalGuard.jsx'
+import BeneficiaryThemeScope from './components/BeneficiaryThemeScope.jsx'
 import ResetPassword from './pages/auth/ResetPassword.jsx'
 
 import DonorLogin from './pages/donor/DonorLogin.jsx'
@@ -11,7 +12,9 @@ import DistributionStatus from './pages/donor/DistributionStatus.jsx'
 
 import AdminLogin from './pages/admin/AdminLogin.jsx'
 import AdminLayout from './pages/admin/AdminLayout.jsx'
+import AdminGroupTabs from './pages/admin/AdminGroupTabs.jsx'
 import AdminDashboard from './pages/admin/AdminDashboard.jsx'
+import AdminMessages from './pages/admin/AdminMessages.jsx'
 import AdminManual from './pages/admin/AdminManual.jsx'
 import DonationsTab from './pages/admin/DonationsTab.jsx'
 import BatchManagementTab from './pages/admin/BatchManagementTab.jsx'
@@ -77,41 +80,43 @@ export default function App() {
           }
         >
           <Route path="/admin/dashboard" element={<AdminDashboard />} />
-          <Route path="/admin/manual" element={<AdminManual />} />
-          <Route path="/admin/donations" element={<DonationsTab />} />
+          <Route path="/admin/messages" element={<AdminMessages />} />
           <Route path="/admin/beneficiaries" element={<Navigate to="/admin/batches/individual" replace />} />
-          <Route path="/admin/batches" element={<BatchManagementTab />} />
-          <Route path="/admin/batches/individual" element={<BeneficiaryRegistryTab />} />
-          <Route path="/admin/distribution" element={<ReviewDistributionsTab />} />
-          <Route path="/admin/distribution-record" element={<DistributionRecordTab />} />
-          <Route path="/admin/aid-limits" element={<AidLimitsTab />} />
+
+          {/* One sidebar destination per group; the group page shows tabs for
+              its related screens. Old URLs stay valid so links keep working. */}
+          <Route element={<AdminGroupTabs group="aid" />}>
+            <Route path="/admin/batches" element={<BatchManagementTab />} />
+            <Route path="/admin/batches/individual" element={<BeneficiaryRegistryTab />} />
+            <Route path="/admin/distribution" element={<ReviewDistributionsTab />} />
+            <Route path="/admin/distribution-record" element={<DistributionRecordTab />} />
+            <Route path="/admin/aid-limits" element={<AidLimitsTab />} />
+          </Route>
+
+          {/* The remaining screens each have their own page. */}
+          <Route path="/admin/donations" element={<DonationsTab />} />
           <Route path="/admin/inventory" element={<InventoryTab />} />
           <Route path="/admin/reports" element={<ReportsTab />} />
-          <Route path="/admin/ris" element={<RisTab />} />
           <Route path="/admin/report-generator" element={<ReportGenerator />} />
+          <Route path="/admin/ris" element={<RisTab />} />
           <Route path="/admin/archive" element={<ArchiveTab />} />
           <Route path="/admin/staff-profile" element={<StaffProfileTab />} />
+          <Route path="/admin/manual" element={<AdminManual />} />
         </Route>
 
         {/* Beneficiary: households register and keep details; staff assign aid here */}
         <Route path="/beneficiary/login" element={<BeneficiaryLogin />} />
         <Route path="/beneficiary/register" element={<BeneficiaryRegister />} />
         <Route
-          path="/beneficiary/dashboard"
           element={
             <PortalGuard role="beneficiary" login="/beneficiary/login">
-              <BeneficiaryDashboard />
+              <BeneficiaryThemeScope />
             </PortalGuard>
           }
-        />
-        <Route
-          path="/beneficiary/history"
-          element={
-            <PortalGuard role="beneficiary" login="/beneficiary/login">
-              <AidHistory />
-            </PortalGuard>
-          }
-        />
+        >
+          <Route path="/beneficiary/dashboard" element={<BeneficiaryDashboard />} />
+          <Route path="/beneficiary/history" element={<AidHistory />} />
+        </Route>
       </Routes>
     </>
   )

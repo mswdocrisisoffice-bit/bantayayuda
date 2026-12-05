@@ -61,40 +61,51 @@ canvas {
 }
 
 /* ── Admin background ──
-   A visible blue-slate dashboard wash: navy pulls from the sidebar, a warm
-   red glow nods to the admin accent, and a fine grid gives the page structure
-   without competing with the white cards. */
+   A soft aurora-style wash: navy and admin red glows drift at the edges over
+   a cool mist gradient, with a fine dot texture that fades out behind the
+   cards. It reads as one calm surface instead of a flat panel. */
 .admin-bg {
-  background-color: #e8eef6;
+  background-color: #eaf0f7;
   background-image:
-    radial-gradient(55rem 40rem at 6% -8%, rgba(163, 45, 45, 0.16), transparent 60%),
-    radial-gradient(60rem 46rem at 104% -10%, rgba(11, 37, 69, 0.22), transparent 62%),
-    radial-gradient(52rem 40rem at 94% 108%, rgba(24, 95, 165, 0.16), transparent 62%),
-    radial-gradient(45rem 36rem at 0% 108%, rgba(163, 45, 45, 0.07), transparent 65%),
-    linear-gradient(150deg, #eef3f9 0%, #e3ebf5 48%, #eef1ea 100%);
+    radial-gradient(50rem 36rem at 4% -10%, rgba(163, 45, 45, 0.18), transparent 62%),
+    radial-gradient(58rem 44rem at 102% -8%, rgba(11, 37, 69, 0.24), transparent 64%),
+    radial-gradient(48rem 38rem at 96% 106%, rgba(24, 95, 165, 0.18), transparent 64%),
+    radial-gradient(40rem 32rem at -6% 106%, rgba(183, 121, 31, 0.10), transparent 66%),
+    linear-gradient(158deg, #f3f7fc 0%, #e6eef7 44%, #eef3ee 100%);
   background-attachment: fixed;
 }
 
-/* Fine grid, masked so it is strongest at the top and fades behind content. */
+/* Fine dot texture, masked so it is strongest at the top and fades behind content. */
 .admin-bg::before {
   content: '';
   position: absolute;
   inset: 0;
-  background-image:
-    linear-gradient(rgba(11, 37, 69, 0.05) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(11, 37, 69, 0.05) 1px, transparent 1px);
-  background-size: 48px 48px;
-  -webkit-mask-image: radial-gradient(ellipse 110% 85% at 50% 0%, #000 15%, transparent 85%);
-  mask-image: radial-gradient(ellipse 110% 85% at 50% 0%, #000 15%, transparent 85%);
+  background-image: radial-gradient(rgba(11, 37, 69, 0.16) 1px, transparent 1.6px);
+  background-size: 22px 22px;
+  -webkit-mask-image: radial-gradient(ellipse 105% 78% at 50% 0%, #000 8%, transparent 82%);
+  mask-image: radial-gradient(ellipse 105% 78% at 50% 0%, #000 8%, transparent 82%);
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+/* A quiet top sheen that lifts the banner and keeps the page from looking flat. */
+.admin-bg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.42) 0%, transparent 24%),
+    radial-gradient(70rem 30rem at 50% -14%, rgba(255, 255, 255, 0.5), transparent 70%);
   pointer-events: none;
 }
 
 /* Slow, blurred colour orbs — transform-only animation stays on the GPU. */
 .admin-bg-orb {
   position: absolute;
+  z-index: 1;
   border-radius: 9999px;
   filter: blur(80px);
-  opacity: 0.7;
+  opacity: 0.58;
   animation: adminOrbFloat 22s ease-in-out infinite;
   will-change: transform;
 }
@@ -142,7 +153,7 @@ canvas {
   }
 
   .admin-bg::before {
-    background-size: 36px 36px;
+    background-size: 18px 18px;
   }
 }
 
@@ -230,8 +241,9 @@ canvas {
 
 /* ── Light / dark theme ──
    The ThemeToggle adds `.dark` to <html>. These unlayered rules remap the
-   app's surface, text, border, and form utilities so both portals stay
-   readable instead of needing a `dark:` class on every element. */
+   app's surface, text, border, and form utilities so the beneficiary and
+   admin workspaces stay readable without needing a `dark:` class on every
+   element. Donor and public pages never mount a dark scope. */
 :root {
   --donor-soft: #ecf3df;
   --donor-dark: #3f6212;
@@ -247,6 +259,38 @@ canvas {
   --beneficiary-border: #c6daf0;
   --beneficiary-border-rgb: 198 218 240;
   --beneficiary-on-dark: #a5bfdc;
+
+  /* Category palette — used by inline styles, so it swaps with the theme
+     instead of leaving dark text on a dark card. */
+  --cat-food: #D97706;      --cat-food-bg: #FFF4E5;      --cat-food-border: #F5D5A8;
+  --cat-hygiene: #2563A8;   --cat-hygiene-bg: #E8F3FD;   --cat-hygiene-border: #B9D9F5;
+  --cat-medical: #C0392B;   --cat-medical-bg: #FDECEC;   --cat-medical-border: #F3BDBD;
+  --cat-clothing: #7C3AED;  --cat-clothing-bg: #F3ECFB;  --cat-clothing-border: #D9C6F0;
+  --cat-shelter: #2F855A;   --cat-shelter-bg: #E9F6EC;   --cat-shelter-border: #BFE3C8;
+  --cat-education: #0F8B8D; --cat-education-bg: #E6F7F6; --cat-education-border: #B5E3DF;
+  --cat-alt-1: #4F46E5;     --cat-alt-1-bg: #EEF2FF;     --cat-alt-1-border: #C7D2FE;
+  --cat-alt-2: #DB2777;     --cat-alt-2-bg: #FDF2F8;     --cat-alt-2-border: #FBCFE8;
+  --cat-alt-3: #0E7490;     --cat-alt-3-bg: #ECFEFF;     --cat-alt-3-border: #A5F3FC;
+  --cat-alt-4: #A16207;     --cat-alt-4-bg: #FEFCE8;     --cat-alt-4-border: #FEF08A;
+  --cat-alt-5: #C2378A;     --cat-alt-5-bg: #FCE9F3;     --cat-alt-5-border: #F1BFDA;
+  --cat-alt-6: #B7950B;     --cat-alt-6-bg: #FFF9DB;     --cat-alt-6-border: #F0E29A;
+  --cat-neutral: #4A5568;   --cat-neutral-bg: #EEF1F4;   --cat-neutral-border: #CBD2DA;
+
+  /* Semantic accent tones shared by the admin summary cards and archive. */
+  --tone-blue: #2563A8;  --tone-blue-soft: #E8F3FD;
+  --tone-green: #2F855A; --tone-green-soft: #E9F6EC;
+  --tone-teal: #0E7490;  --tone-teal-soft: #E6F7F6;
+  --tone-red: #A32D2D;   --tone-red-soft: #FCEBEB;
+  --tone-amber: #B45309; --tone-amber-soft: #FAEEDA;
+  --tone-navy: #0B2545;  --tone-navy-soft: #E8ECF2;
+  --tone-gray: #718096;  --tone-gray-soft: #EEF1F4;
+
+  /* Text colour used on top of a category accent (pills, chips). Dark mode
+     accents are light pastels, so the text flips to dark. */
+  --cat-on-accent: #ffffff;
+
+  /* Monthly bar chart: selected vs unselected bar. */
+  --chart-bar-off: #D9B8B8;
 }
 
 .dark {
@@ -254,6 +298,32 @@ canvas {
   --donor-dark: #b7dc8b;
   --surface-muted: #16233a;
   color-scheme: dark;
+
+  --cat-food: #FBBF24;      --cat-food-bg: rgba(217, 119, 6, 0.20);      --cat-food-border: rgba(217, 119, 6, 0.45);
+  --cat-hygiene: #93C5FD;   --cat-hygiene-bg: rgba(37, 99, 168, 0.28);   --cat-hygiene-border: rgba(59, 130, 246, 0.45);
+  --cat-medical: #FCA5A5;   --cat-medical-bg: rgba(192, 57, 43, 0.24);   --cat-medical-border: rgba(239, 68, 68, 0.45);
+  --cat-clothing: #C4B5FD;  --cat-clothing-bg: rgba(124, 58, 237, 0.22); --cat-clothing-border: rgba(139, 92, 246, 0.45);
+  --cat-shelter: #86EFAC;   --cat-shelter-bg: rgba(47, 133, 90, 0.24);   --cat-shelter-border: rgba(34, 197, 94, 0.45);
+  --cat-education: #5EEAD4; --cat-education-bg: rgba(14, 139, 141, 0.22);--cat-education-border: rgba(20, 184, 166, 0.45);
+  --cat-alt-1: #A5B4FC;     --cat-alt-1-bg: rgba(79, 70, 229, 0.24);     --cat-alt-1-border: rgba(99, 102, 241, 0.45);
+  --cat-alt-2: #F9A8D4;     --cat-alt-2-bg: rgba(219, 39, 119, 0.22);    --cat-alt-2-border: rgba(236, 72, 153, 0.45);
+  --cat-alt-3: #67E8F9;     --cat-alt-3-bg: rgba(14, 116, 144, 0.24);    --cat-alt-3-border: rgba(6, 182, 212, 0.45);
+  --cat-alt-4: #FDE047;     --cat-alt-4-bg: rgba(161, 98, 7, 0.24);      --cat-alt-4-border: rgba(202, 138, 4, 0.45);
+  --cat-alt-5: #F9A8D4;     --cat-alt-5-bg: rgba(194, 55, 138, 0.24);    --cat-alt-5-border: rgba(219, 39, 119, 0.45);
+  --cat-alt-6: #FDE047;     --cat-alt-6-bg: rgba(183, 149, 11, 0.24);    --cat-alt-6-border: rgba(234, 179, 8, 0.45);
+  --cat-neutral: #CBD5E1;   --cat-neutral-bg: rgba(74, 85, 104, 0.30);   --cat-neutral-border: rgba(148, 163, 184, 0.45);
+
+  --tone-blue: #93C5FD;  --tone-blue-soft: rgba(37, 99, 168, 0.28);
+  --tone-green: #86EFAC; --tone-green-soft: rgba(47, 133, 90, 0.24);
+  --tone-teal: #5EEAD4;  --tone-teal-soft: rgba(14, 116, 144, 0.26);
+  --tone-red: #F29B9B;   --tone-red-soft: rgba(163, 45, 45, 0.30);
+  --tone-amber: #FCD34D; --tone-amber-soft: rgba(180, 83, 9, 0.26);
+  --tone-navy: #BFDBFE;  --tone-navy-soft: rgba(37, 99, 168, 0.22);
+  --tone-gray: #CBD5E1;  --tone-gray-soft: rgba(71, 85, 105, 0.30);
+
+  --cat-on-accent: #0b1220;
+
+  --chart-bar-off: rgba(242, 155, 155, 0.42);
 }
 
 .dark body {
@@ -264,9 +334,6 @@ canvas {
 /* Surfaces */
 .dark .bg-cream { background-color: #0b1220; }
 .dark .bg-white { background-color: #111a2b; }
-.dark .bg-white\/60 { background-color: rgba(17, 26, 43, 0.6); }
-.dark .bg-white\/70 { background-color: rgba(17, 26, 43, 0.7); }
-.dark .bg-white\/95 { background-color: rgba(17, 26, 43, 0.95); }
 .dark .bg-line-soft { background-color: #1a2740; }
 .dark .bg-line-soft\/20 { background-color: rgba(26, 39, 64, 0.2); }
 .dark .bg-line-soft\/30 { background-color: rgba(26, 39, 64, 0.3); }
@@ -281,6 +348,59 @@ canvas {
 .dark .bg-donor-light { background-color: rgba(99, 153, 34, 0.24); }
 .dark .bg-admin-light { background-color: rgba(163, 45, 45, 0.26); }
 .dark .bg-warn-bg { background-color: rgba(183, 121, 31, 0.24); }
+
+/* High-opacity white and cream surfaces: sticky search bars, the phone bottom
+   navigation, tab strips, print previews, chat panes, and popovers. Without
+   these the dark theme kept a white sheet under light text. */
+.dark .bg-white\/60 { background-color: rgba(17, 26, 43, 0.72); }
+.dark .bg-white\/70 { background-color: rgba(17, 26, 43, 0.80); }
+.dark .bg-white\/80 { background-color: rgba(17, 26, 43, 0.88); }
+.dark .bg-white\/85 { background-color: rgba(17, 26, 43, 0.92); }
+.dark .bg-white\/90 { background-color: rgba(17, 26, 43, 0.94); }
+.dark .bg-white\/95 { background-color: rgba(17, 26, 43, 0.96); }
+.dark .bg-cream\/50 { background-color: rgba(11, 18, 32, 0.62); }
+.dark .bg-cream\/60 { background-color: rgba(11, 18, 32, 0.70); }
+.dark .bg-cream\/95 { background-color: rgba(11, 18, 32, 0.96); }
+.dark .bg-line { background-color: #26344a; }
+.dark .bg-line-soft\/25 { background-color: rgba(26, 39, 64, 0.3); }
+.dark .bg-line-soft\/70 { background-color: rgba(26, 39, 64, 0.7); }
+
+/* Tinted panels keep their colour cue but become dark enough for light text. */
+.dark .bg-admin-light\/30 { background-color: rgba(163, 45, 45, 0.20); }
+.dark .bg-admin-light\/50 { background-color: rgba(163, 45, 45, 0.30); }
+.dark .bg-admin-light\/70 { background-color: rgba(163, 45, 45, 0.38); }
+.dark .bg-beneficiary-light\/40 { background-color: rgb(var(--beneficiary-rgb) / 0.16); }
+.dark .bg-beneficiary-light\/50 { background-color: rgb(var(--beneficiary-rgb) / 0.20); }
+.dark .bg-beneficiary-light\/60 { background-color: rgb(var(--beneficiary-rgb) / 0.24); }
+.dark .bg-beneficiary-light\/70 { background-color: rgb(var(--beneficiary-rgb) / 0.28); }
+.dark .bg-donor-light\/40 { background-color: rgba(99, 153, 34, 0.25); }
+.dark .bg-warn-bg\/25 { background-color: rgba(183, 121, 31, 0.16); }
+.dark .bg-warn-bg\/30 { background-color: rgba(183, 121, 31, 0.20); }
+.dark .bg-warn-bg\/40 { background-color: rgba(183, 121, 31, 0.24); }
+.dark .bg-warn-bg\/50 { background-color: rgba(183, 121, 31, 0.30); }
+.dark .bg-warn-bg\/70 { background-color: rgba(183, 121, 31, 0.38); }
+.dark .bg-amber-50 { background-color: rgba(217, 119, 6, 0.16); }
+.dark .bg-red-100 { background-color: rgba(239, 68, 68, 0.20); }
+.dark .bg-yellow-50 { background-color: rgba(250, 204, 21, 0.12); }
+
+/* Hover / focus / disabled variants need their own dark values, because a
+   variant class such as hover:bg-line-soft is not matched by bg-line-soft. */
+.dark .hover\:bg-line-soft:hover,
+.dark .hover\:bg-line:hover,
+.dark .hover\:bg-white\/60:hover,
+.dark .hover\:bg-white\/90:hover { background-color: #1a2740; }
+.dark .hover\:bg-line-soft\/20:hover,
+.dark .hover\:bg-line-soft\/30:hover,
+.dark .hover\:bg-line-soft\/40:hover,
+.dark .hover\:bg-line-soft\/50:hover,
+.dark .hover\:bg-line-soft\/70:hover { background-color: rgba(26, 39, 64, 0.55); }
+.dark .focus\:bg-white:focus { background-color: #111a2b; }
+.dark .hover\:bg-admin-light:hover { background-color: rgba(163, 45, 45, 0.30); }
+.dark .hover\:bg-beneficiary-light:hover { background-color: rgb(var(--beneficiary-rgb) / 0.22); }
+.dark .hover\:bg-donor-light:hover { background-color: rgba(99, 153, 34, 0.26); }
+.dark .hover\:bg-warn-bg\/70:hover { background-color: rgba(183, 121, 31, 0.42); }
+.dark .disabled\:bg-line-soft:disabled { background-color: #1a2740; }
+.dark .disabled\:bg-line-soft:disabled { color: #94a3b8; }
 
 /* Text */
 .dark .text-ink { color: #e6edf6; }
@@ -302,23 +422,50 @@ canvas {
 .dark .text-green-800 { color: #86efac; }
 .dark .text-red-600 { color: #fca5a5; }
 .dark .text-red-800 { color: #fca5a5; }
+.dark .text-beneficiary-dark\/70 { color: rgb(var(--beneficiary-light-rgb) / 0.72); }
+.dark .text-warn-text\/70 { color: rgba(240, 198, 116, 0.72); }
+
+/* Hover text variants keep the same readable colours as their base class. */
+.dark .hover\:text-ink:hover { color: #e6edf6; }
+.dark .hover\:text-muted:hover { color: #b8c4d4; }
+.dark .hover\:text-faint:hover { color: #94a3b8; }
+.dark .hover\:text-admin-dark:hover { color: #f3b4b4; }
+.dark .hover\:text-admin:hover { color: #f29b9b; }
+.dark .hover\:text-beneficiary-dark:hover { color: var(--beneficiary-on-dark); }
+.dark .hover\:text-warn-text:hover { color: #f0c674; }
 
 /* Borders and dividers */
 .dark .border-line { border-color: #26344a; }
 .dark .border-line-soft { border-color: #1e2b42; }
 .dark .border-slate-200 { border-color: #2a3a52; }
 .dark .border-beneficiary-border { border-color: rgb(var(--beneficiary-rgb) / 0.45); }
+.dark .border-beneficiary-dark { border-color: rgb(var(--beneficiary-rgb) / 0.55); }
 .dark .border-warn-border { border-color: rgba(183, 121, 31, 0.5); }
+.dark .border-warn-text { border-color: rgba(240, 198, 116, 0.5); }
+.dark .border-admin-border { border-color: rgba(242, 155, 155, 0.38); }
+.dark .border-donor-border { border-color: rgba(163, 209, 107, 0.38); }
+.dark .border-red-200 { border-color: rgba(248, 113, 113, 0.4); }
+.dark .border-amber-300 { border-color: rgba(252, 211, 77, 0.4); }
 .dark .divide-line-soft > :not([hidden]) ~ :not([hidden]) { border-color: #1e2b42; }
 
 /* Alerts */
 .dark .bg-green-50 { background-color: rgba(34, 197, 94, 0.14); }
 .dark .bg-red-50 { background-color: rgba(239, 68, 68, 0.14); }
 .dark .bg-green-100 { background-color: rgba(34, 197, 94, 0.18); }
+.dark .text-amber-600 { color: #fcd34d; }
+.dark .hover\:bg-red-100:hover { background-color: rgba(239, 68, 68, 0.26); }
+.dark .hover\:bg-red-50:hover { background-color: rgba(239, 68, 68, 0.18); }
+.dark .hover\:bg-amber-600:hover { background-color: #b45309; }
 
 /* Keep intentionally light elements (white buttons on dark banners, print
    sheets) white even when the dark theme is on. */
 .dark .keep-light { background-color: #ffffff; }
+.dark .keep-light .bg-white { background-color: #ffffff; }
+.dark .keep-light .bg-yellow-50 { background-color: #fefce8; }
+.dark .keep-light .text-ink { color: #2c2c2a; }
+.dark .keep-light .text-muted { color: #5f5e5a; }
+.dark .keep-light .text-faint { color: #888780; }
+.dark .keep-light .text-green-900 { color: #14532d; }
 
 /* Forms */
 .dark .input-base {
@@ -335,15 +482,20 @@ canvas {
 .dark .admin-bg {
   background-color: #0b1220;
   background-image:
-    radial-gradient(55rem 40rem at 6% -8%, rgba(163, 45, 45, 0.20), transparent 60%),
-    radial-gradient(60rem 46rem at 104% -10%, rgba(11, 37, 69, 0.45), transparent 62%),
-    radial-gradient(52rem 40rem at 94% 108%, rgba(24, 95, 165, 0.18), transparent 62%),
-    linear-gradient(150deg, #0b1220 0%, #0a1424 48%, #0b1220 100%);
+    radial-gradient(50rem 36rem at 4% -10%, rgba(163, 45, 45, 0.22), transparent 62%),
+    radial-gradient(58rem 44rem at 102% -8%, rgba(11, 37, 69, 0.5), transparent 64%),
+    radial-gradient(48rem 38rem at 96% 106%, rgba(24, 95, 165, 0.2), transparent 64%),
+    radial-gradient(40rem 32rem at -6% 106%, rgba(183, 121, 31, 0.12), transparent 66%),
+    linear-gradient(158deg, #0b1220 0%, #0a1424 46%, #0b1220 100%);
 }
 .dark .admin-bg::before {
-  background-image:
-    linear-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+  background-image: radial-gradient(rgba(255, 255, 255, 0.13) 1px, transparent 1.6px);
+  opacity: 0.4;
+}
+.dark .admin-bg::after {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.05) 0%, transparent 24%),
+    radial-gradient(70rem 30rem at 50% -14%, rgba(37, 99, 168, 0.2), transparent 70%);
 }
 
 /* ── Printing ──

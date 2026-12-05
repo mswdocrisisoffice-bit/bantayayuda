@@ -1,3 +1,5 @@
+import AdminInboxBell from '../admin/AdminInboxBell.jsx'
+
 /*
   The red gradient page banner used across the admin pages
   (same look as the Overview banner and the Inventory header).
@@ -7,6 +9,7 @@
     description  one short line under the title
     icon         optional node shown in the tinted square
     children     optional buttons shown on the right (desktop) / below (phone)
+    showBell     show the messages bell at the top-right (default true)
     className    extra classes, e.g. "no-print mb-3"
 */
 export default function PageBanner({
@@ -14,6 +17,7 @@ export default function PageBanner({
   description,
   icon,
   children,
+  showBell = true,
   className = 'mb-4 sm:mb-6',
 }) {
   return (
@@ -40,8 +44,9 @@ export default function PageBanner({
           </div>
         </div>
 
-        {children && (
+        {(showBell || children) && (
           <div className="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">
+            {showBell && <AdminInboxBell tone="dark" />}
             {children}
           </div>
         )}

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import Card from '../../components/ui/Card.jsx'
 import Button from '../../components/ui/Button.jsx'
 import PageBanner from '../../components/ui/PageBanner.jsx'
+import ThemeToggle from '../../components/ui/ThemeToggle.jsx'
 import {
   loadStaffIdentity,
   saveStaffIdentity,
@@ -24,6 +25,8 @@ const icons = {
   gift: <><rect x="3" y="8" width="18" height="4" rx="1" /><path d="M12 8v13" /><path d="M5 12v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8" /><path d="M7.5 8a2.5 2.5 0 0 1 0-5C10 3 12 8 12 8s2-5 4.5-5a2.5 2.5 0 0 1 0 5" /></>,
   truck: <><rect x="1" y="7" width="13" height="10" rx="1" /><path d="M14 10h4l3 3v4h-3" /><circle cx="6" cy="19" r="1.6" /><circle cx="17" cy="19" r="1.6" /></>,
   lock: <><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></>,
+  manual: <><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" /><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" /><path d="M8 7h8M8 11h6" /></>,
+  arrow: <><path d="M5 12h14" /><path d="m13 6 6 6-6 6" /></>,
 }
 
 const inputClass =
@@ -244,6 +247,37 @@ export default function StaffProfileTab() {
                   <span>Saved records keep their original staff name even if you edit your profile later.</span>
                 </li>
               </ul>
+            </Card>
+
+            <Card className="p-5">
+              <h3 className="text-xs font-bold uppercase tracking-wide text-faint">Appearance</h3>
+              <p className="mt-1.5 text-xs text-muted">
+                Choose light or dark for the admin workspace. Your choice is saved to this account on this device.
+              </p>
+              <div className="mt-3">
+                <ThemeToggle accent="#A32D2D" userId={identity.id} />
+              </div>
+            </Card>
+
+            <Card className="p-5">
+              <div className="flex items-start gap-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-admin-light text-admin-dark">
+                  <Icon path={icons.manual} className="h-5 w-5" />
+                </span>
+                <div className="min-w-0">
+                  <h3 className="text-sm font-bold text-ink">User manual</h3>
+                  <p className="mt-0.5 text-xs text-muted">
+                    Step-by-step guide for every admin screen — search for the button you see on screen.
+                  </p>
+                </div>
+              </div>
+              <Link
+                to="/admin/manual"
+                className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-admin px-3 py-2 text-xs font-bold text-white transition hover:bg-admin-dark"
+              >
+                Open user manual
+                <Icon path={icons.arrow} className="h-3.5 w-3.5" />
+              </Link>
             </Card>
           </div>
         </div>

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Card from '../../components/ui/Card.jsx'
+import AdminInboxBell from '../../components/admin/AdminInboxBell.jsx'
 import { supabase } from '../../lib/supabase.js'
 import { EXPIRY_WARNING_DAYS, expiryInfo, formatExpiry } from '../../lib/expiry.js'
 import StockDetailsModal from './Stockdetailsmodal.jsx'
@@ -21,19 +22,20 @@ const icons = {
   clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
 }
 
-/* One color family per category: soft background, border, strong accent */
+/* One color family per category: soft background, border, strong accent. CSS
+   variables keep the palette readable in dark mode. */
 const CATEGORY_COLORS = {
-  'Food & Nutrition':              { bg: '#FFF4E5', border: '#F5D5A8', accent: '#D97706' },
-  'Hygiene & Personal Care':       { bg: '#E8F3FD', border: '#B9D9F5', accent: '#2563A8' },
-  'Medical & Health Supplies':     { bg: '#FDECEC', border: '#F3BDBD', accent: '#C0392B' },
-  'Clothing & Linens':             { bg: '#F3ECFB', border: '#D9C6F0', accent: '#7C3AED' },
-  'Shelter & Survival Gear':       { bg: '#E9F6EC', border: '#BFE3C8', accent: '#2F855A' },
-  'Education & Child Development': { bg: '#E6F7F6', border: '#B5E3DF', accent: '#0F8B8D' },
+  'Food & Nutrition':              { bg: 'var(--cat-food-bg)', border: 'var(--cat-food-border)', accent: 'var(--cat-food)' },
+  'Hygiene & Personal Care':       { bg: 'var(--cat-hygiene-bg)', border: 'var(--cat-hygiene-border)', accent: 'var(--cat-hygiene)' },
+  'Medical & Health Supplies':     { bg: 'var(--cat-medical-bg)', border: 'var(--cat-medical-border)', accent: 'var(--cat-medical)' },
+  'Clothing & Linens':             { bg: 'var(--cat-clothing-bg)', border: 'var(--cat-clothing-border)', accent: 'var(--cat-clothing)' },
+  'Shelter & Survival Gear':       { bg: 'var(--cat-shelter-bg)', border: 'var(--cat-shelter-border)', accent: 'var(--cat-shelter)' },
+  'Education & Child Development': { bg: 'var(--cat-education-bg)', border: 'var(--cat-education-border)', accent: 'var(--cat-education)' },
 }
 const FALLBACK_COLORS = [
-  { bg: '#FCE9F3', border: '#F1BFDA', accent: '#C2378A' },
-  { bg: '#EEF1F4', border: '#CBD2DA', accent: '#4A5568' },
-  { bg: '#FFF9DB', border: '#F0E29A', accent: '#B7950B' },
+  { bg: 'var(--cat-alt-5-bg)', border: 'var(--cat-alt-5-border)', accent: 'var(--cat-alt-5)' },
+  { bg: 'var(--cat-neutral-bg)', border: 'var(--cat-neutral-border)', accent: 'var(--cat-neutral)' },
+  { bg: 'var(--cat-alt-6-bg)', border: 'var(--cat-alt-6-border)', accent: 'var(--cat-alt-6)' },
 ]
 
 function colorFor(category, index) {
@@ -173,10 +175,10 @@ export default function InventoryTab() {
   }
 
   const statCards = [
-    { key: 'all', label: 'Total items', value: items.length, tone: 'text-ink', accent: '#0B2545', tint: '#E8ECF2', icon: 'box' },
-    { key: 'low', label: `Low stock (≤ ${LOW_STOCK_THRESHOLD})`, value: lowStockCount, tone: 'text-warn-text', accent: '#E8A33D', tint: '#FAEEDA', icon: 'low' },
-    { key: 'out', label: 'Out of stock', value: outOfStockCount, tone: 'text-admin', accent: '#A32D2D', tint: '#FCEBEB', icon: 'out' },
-    { key: 'expiring', label: `Expiring soon (≤ ${EXPIRY_WARNING_DAYS}d)`, value: expiringCount, tone: 'text-warn-text', accent: '#B45309', tint: '#FAEEDA', icon: 'clock' },
+    { key: 'all', label: 'Total items', value: items.length, tone: 'text-ink', accent: 'var(--tone-navy)', tint: 'var(--tone-navy-soft)', icon: 'box' },
+    { key: 'low', label: `Low stock (≤ ${LOW_STOCK_THRESHOLD})`, value: lowStockCount, tone: 'text-warn-text', accent: 'var(--tone-amber)', tint: 'var(--tone-amber-soft)', icon: 'low' },
+    { key: 'out', label: 'Out of stock', value: outOfStockCount, tone: 'text-admin', accent: 'var(--tone-red)', tint: 'var(--tone-red-soft)', icon: 'out' },
+    { key: 'expiring', label: `Expiring soon (≤ ${EXPIRY_WARNING_DAYS}d)`, value: expiringCount, tone: 'text-warn-text', accent: 'var(--tone-amber)', tint: 'var(--tone-amber-soft)', icon: 'clock' },
   ]
 
   return (
@@ -185,17 +187,22 @@ export default function InventoryTab() {
       <div className="relative mb-4 overflow-hidden rounded-card bg-gradient-to-r from-admin-dark to-admin p-4 text-white shadow-[0_4px_14px_rgba(0,0,0,0.2)] sm:mb-6 sm:p-6">
         <div className="pointer-events-none absolute -right-10 -top-12 h-44 w-44 rounded-full bg-white/10" />
         <div className="pointer-events-none absolute -bottom-20 right-28 h-44 w-44 rounded-full bg-white/5" />
-        <div className="relative flex items-center gap-3 sm:gap-4">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white/15 sm:h-14 sm:w-14">
-            <Icon path={icons.box} className="h-6 w-6" />
-          </span>
-          <div className="min-w-0">
-            <h1 className="text-lg font-bold leading-tight sm:text-xl">Inventory</h1>
-            <p className="mt-0.5 text-[11px] leading-snug text-white/75 sm:text-xs">
-              Stock goes up when a donation is confirmed. Correcting or archiving it adjusts stock back; assigning or releasing aid never deducts it.
-              <span className="hidden sm:inline"> Tap an item to see who donated it, when, and to edit or archive an entry.</span>
-            </p>
-            <p className="mt-0.5 text-[11px] text-white/75 sm:hidden">Tap an item to see its donors.</p>
+        <div className="relative flex items-start justify-between gap-3 sm:gap-4">
+          <div className="flex min-w-0 items-center gap-3 sm:gap-4">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white/15 sm:h-14 sm:w-14">
+              <Icon path={icons.box} className="h-6 w-6" />
+            </span>
+            <div className="min-w-0">
+              <h1 className="text-lg font-bold leading-tight sm:text-xl">Inventory</h1>
+              <p className="mt-0.5 text-[11px] leading-snug text-white/75 sm:text-xs">
+                Stock goes up when a donation is confirmed. Correcting or archiving it adjusts stock back; assigning or releasing aid never deducts it.
+                <span className="hidden sm:inline"> Tap an item to see who donated it, when, and to edit or archive an entry.</span>
+              </p>
+              <p className="mt-0.5 text-[11px] text-white/75 sm:hidden">Tap an item to see its donors.</p>
+            </div>
+          </div>
+          <div className="shrink-0">
+            <AdminInboxBell tone="dark" />
           </div>
         </div>
       </div>
@@ -286,13 +293,13 @@ export default function InventoryTab() {
                   className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-[11px] font-semibold transition"
                   style={
                     active
-                      ? { background: c.accent, borderColor: c.accent, color: '#fff' }
+                      ? { background: c.accent, borderColor: c.accent, color: 'var(--cat-on-accent)' }
                       : { background: c.bg, borderColor: c.border, color: c.accent }
                   }
                 >
                   <span
                     className="h-2 w-2 rounded-full"
-                    style={{ background: active ? '#fff' : c.accent }}
+                    style={{ background: active ? 'var(--cat-on-accent)' : c.accent }}
                   />
                   {cat} · {categoryCounts[cat]}
                 </button>
@@ -370,7 +377,7 @@ export default function InventoryTab() {
                               <div className="flex items-baseline gap-1.5">
                                 <span
                                   className="text-3xl font-extrabold leading-none"
-                                  style={{ color: isOut ? '#9A9A92' : c.accent }}
+                                  style={{ color: isOut ? 'var(--tone-gray)' : c.accent }}
                                 >
                                   {qty}
                                 </span>

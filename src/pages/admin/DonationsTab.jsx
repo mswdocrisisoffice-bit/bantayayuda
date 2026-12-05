@@ -172,23 +172,24 @@ export function formatDateTime(iso) {
   })
 }
 
-/* One color family per category (same palette as the Reports tab) */
+/* One color family per category (same palette as the Reports tab). The values
+   are CSS variables so the palette follows the light/dark theme. */
 const CATEGORY_COLORS = {
-  'Food & Nutrition':              { bg: '#FFF4E5', accent: '#D97706' },
-  'Hygiene & Personal Care':       { bg: '#E8F3FD', accent: '#2563A8' },
-  'Medical & Health Supplies':     { bg: '#FDECEC', accent: '#C0392B' },
-  'Clothing & Linens':             { bg: '#F3ECFB', accent: '#7C3AED' },
-  'Shelter & Survival Gear':       { bg: '#E9F6EC', accent: '#2F855A' },
-  'Education & Child Development': { bg: '#E6F7F6', accent: '#0F8B8D' },
+  'Food & Nutrition':              { bg: 'var(--cat-food-bg)', accent: 'var(--cat-food)' },
+  'Hygiene & Personal Care':       { bg: 'var(--cat-hygiene-bg)', accent: 'var(--cat-hygiene)' },
+  'Medical & Health Supplies':     { bg: 'var(--cat-medical-bg)', accent: 'var(--cat-medical)' },
+  'Clothing & Linens':             { bg: 'var(--cat-clothing-bg)', accent: 'var(--cat-clothing)' },
+  'Shelter & Survival Gear':       { bg: 'var(--cat-shelter-bg)', accent: 'var(--cat-shelter)' },
+  'Education & Child Development': { bg: 'var(--cat-education-bg)', accent: 'var(--cat-education)' },
 }
-const FALLBACK_COLOR = { bg: '#EEF1F4', accent: '#4A5568' }
+const FALLBACK_COLOR = { bg: 'var(--cat-neutral-bg)', accent: 'var(--cat-neutral)' }
 
 /* Custom categories get a stable color picked from their name */
 const EXTRA_COLORS = [
-  { bg: '#EEF2FF', accent: '#4F46E5' },
-  { bg: '#FDF2F8', accent: '#DB2777' },
-  { bg: '#ECFEFF', accent: '#0E7490' },
-  { bg: '#FEFCE8', accent: '#A16207' },
+  { bg: 'var(--cat-alt-1-bg)', accent: 'var(--cat-alt-1)' },
+  { bg: 'var(--cat-alt-2-bg)', accent: 'var(--cat-alt-2)' },
+  { bg: 'var(--cat-alt-3-bg)', accent: 'var(--cat-alt-3)' },
+  { bg: 'var(--cat-alt-4-bg)', accent: 'var(--cat-alt-4)' },
 ]
 
 /* Date filter for the Manage donations list */

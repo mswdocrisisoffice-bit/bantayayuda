@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
-import { MapContainer, TileLayer, Marker, Popup, Tooltip, useMapEvents } from 'react-leaflet'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { MapContainer, TileLayer, Marker, Popup, Tooltip, useMap, useMapEvents } from 'react-leaflet'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { supabase } from '../../lib/supabase.js'
@@ -118,6 +118,24 @@ function ZoomTracker({ onZoom }) {
   return null
 }
 
+// Tapping a Served / Unserved chip moves the map to the next barangay in that
+// group and opens its pin, so the totals above the map are a shortcut rather
+// than just a label.
+function MapFocus({ focus, markerRefs }) {
+  const map = useMap()
+
+  useEffect(() => {
+    if (!focus) return
+    const marker = markerRefs.current[focus.name]
+    if (!marker) return
+    map.flyTo([focus.lat, focus.lng], Math.max(map.getZoom(), 12), { duration: 0.5 })
+    const timer = setTimeout(() => marker.openPopup(), 550)
+    return () => clearTimeout(timer)
+  }, [focus, map, markerRefs])
+
+  return null
+}
+
 function StatusDot({ color, shape = 'circle' }) {
   return (
     <span
@@ -135,6 +153,9 @@ export default function BarangayMap({ height = '320px', privacy = 'initial' }) {
   const [showRecipients, setShowRecipients] = useState(true)
   const [showNames, setShowNames] = useState(true)
   const [zoom, setZoom] = useState(0)
+  const [focus, setFocus] = useState(null)
+  const markerRefs = useRef({})
+  const cycleRef = useRef({ served: -1, unserved: -1 })
 
   const handleZoom = useCallback((nextZoom) => setZoom(nextZoom), [])
 
@@ -283,6 +304,28 @@ export default function BarangayMap({ height = '320px', privacy = 'initial' }) {
     { served: 0, unserved: 0, full: 0, partial: 0 }
   )
 
+  // Split the 22 barangays once so each chip can cycle through its own group.
+  const barangayGroups = useMemo(() => {
+    const served = []
+    const unserved = []
+    BARANGAY_POSITIONS.forEach((b) => {
+      const s = statsByBarangay[b.name.toLowerCase()]
+      const isServed = servedHouseholdsOf(s) > 0 || (s?.distributedCount || 0) > 0
+      ;(isServed ? served : unserved).push(b)
+    })
+    return { served, unserved }
+  }, [statsByBarangay])
+
+  function jumpTo(kind) {
+    const list = barangayGroups[kind]
+    if (!list.length) return
+    setShowRecipients(true)
+    const next = (cycleRef.current[kind] + 1) % list.length
+    cycleRef.current[kind] = next
+    const b = list[next]
+    setFocus({ name: b.name, lat: b.lat, lng: b.lng, at: Date.now() })
+  }
+
   return (
     // `isolate` keeps Leaflet's internal z-indexes (panes 400, controls 1000) inside this box,
     // so the map can never paint on top of the PIN lock screen. z-35 lifts popups above the
@@ -308,16 +351,31 @@ export default function BarangayMap({ height = '320px', privacy = 'initial' }) {
         )}
       </div>
 
-      {/* Always-visible served / unserved totals for this map */}
+      {/* Always-visible served / unserved totals. Tap one to jump to the next
+          barangay in that group; tap again to cycle through the rest. */}
       <div className="mb-2 flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#4A7A2E]/10 px-2.5 py-1 text-[#3c642a]">
+        <button
+          type="button"
+          onClick={() => jumpTo('served')}
+          disabled={barangayGroups.served.length === 0}
+          title="Show a served barangay on the map"
+          className="inline-flex items-center gap-1.5 rounded-full bg-[#4A7A2E]/10 px-2.5 py-1 text-[#3c642a] transition hover:bg-[#4A7A2E]/20 disabled:cursor-default disabled:opacity-60"
+        >
           <StatusDot color={STATUS_COLORS.served} />
           Served: {statusCounts.served} / {BARANGAY_POSITIONS.length}
-        </span>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#A32D2D]/10 px-2.5 py-1 text-[#8a2626]">
+          <span aria-hidden="true" className="text-[10px] opacity-70">›</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => jumpTo('unserved')}
+          disabled={barangayGroups.unserved.length === 0}
+          title="Show an unserved barangay on the map"
+          className="inline-flex items-center gap-1.5 rounded-full bg-[#A32D2D]/10 px-2.5 py-1 text-[#8a2626] transition hover:bg-[#A32D2D]/20 disabled:cursor-default disabled:opacity-60"
+        >
           <StatusDot color={STATUS_COLORS.unserved} />
           Unserved: {statusCounts.unserved} / {BARANGAY_POSITIONS.length}
-        </span>
+          <span aria-hidden="true" className="text-[10px] opacity-70">›</span>
+        </button>
         {statusCounts.partial > 0 && (
           <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E8A33D]/15 px-2.5 py-1 text-[#8a5a10]">
             <StatusDot color={STATUS_COLORS.partial} />
@@ -325,6 +383,9 @@ export default function BarangayMap({ height = '320px', privacy = 'initial' }) {
           </span>
         )}
       </div>
+      <p className="mb-2 text-[10px] font-semibold text-faint">
+        Tap Served or Unserved to jump to a barangay.
+      </p>
 
       <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-faint">
         <span className="flex items-center gap-1"><StatusDot color={STATUS_COLORS.served} /> Served</span>
@@ -353,6 +414,7 @@ export default function BarangayMap({ height = '320px', privacy = 'initial' }) {
 
           <ManoloFortichBoundary />
           <ZoomTracker onZoom={handleZoom} />
+          <MapFocus focus={focus} markerRefs={markerRefs} />
 
           {showRecipients && BARANGAY_POSITIONS.map((b, index) => {
             const s = statsByBarangay[b.name.toLowerCase()]
@@ -391,6 +453,9 @@ export default function BarangayMap({ height = '320px', privacy = 'initial' }) {
                 position={[b.lat, b.lng]}
                 icon={makeCircleIcon(color)}
                 title={`Brgy. ${b.name} — ${statusLabel}`}
+                ref={(marker) => {
+                  if (marker) markerRefs.current[b.name] = marker
+                }}
               >
                 <Popup className="map-info-popup" autoPanPadding={[12, 12]} maxHeight={150}>
                   <div style={{ fontSize: '12px' }}>

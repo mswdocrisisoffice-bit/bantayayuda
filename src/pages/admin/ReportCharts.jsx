@@ -5,12 +5,12 @@ import { BARANGAY_POSITIONS } from '../../components/ui/BarangayMap.jsx'
 const norm = (s) => String(s || '').trim().toLowerCase()
 
 const CATEGORY_ACCENT = {
-  'Food & Nutrition': '#D97706',
-  'Hygiene & Personal Care': '#2563A8',
-  'Medical & Health Supplies': '#C0392B',
-  'Clothing & Linens': '#7C3AED',
-  'Shelter & Survival Gear': '#2F855A',
-  'Education & Child Development': '#0F8B8D',
+  'Food & Nutrition': 'var(--cat-food)',
+  'Hygiene & Personal Care': 'var(--cat-hygiene)',
+  'Medical & Health Supplies': 'var(--cat-medical)',
+  'Clothing & Linens': 'var(--cat-clothing)',
+  'Shelter & Survival Gear': 'var(--cat-shelter)',
+  'Education & Child Development': 'var(--cat-education)',
 }
 
 const fmtDate = (v) =>
@@ -36,13 +36,13 @@ function Donut({ served, total, view, onPick }) {
       <svg viewBox="0 0 140 140" className="h-full w-full -rotate-90">
         <circle
           cx="70" cy="70" r={r} fill="none" strokeWidth="18"
-          stroke={view === 'notYet' ? '#B9B9AE' : '#D9D9D2'}
+          stroke={view === 'notYet' ? 'var(--tone-gray)' : 'var(--tone-gray-soft)'}
           className="cursor-pointer transition-all"
           onClick={() => onPick('notYet')}
         />
         <circle
           cx="70" cy="70" r={r} fill="none" strokeWidth={view === 'served' ? 22 : 18}
-          stroke="#4A7A2E"
+          stroke="var(--tone-green)"
           strokeDasharray={`${c * pct} ${c}`}
           className="cursor-pointer transition-all"
           onClick={() => onPick('served')}
@@ -169,11 +169,11 @@ export default function ReportCharts({ donations, distributions, inventory }) {
           <div className="min-w-[260px] flex-1">
             <div className="no-print mb-3 flex flex-wrap gap-2">
               <button onClick={() => { setView('served'); setPickedBrgy(null) }} className={segBtn(view === 'served')}>
-                <span className="h-2.5 w-2.5 rounded-full bg-[#4A7A2E] ring-2 ring-white" />
+                <span className="h-2.5 w-2.5 rounded-full ring-2 ring-white/60" style={{ background: 'var(--tone-green)' }} />
                 Given aid ({coverage.served.length})
               </button>
               <button onClick={() => { setView('notYet'); setPickedBrgy(null) }} className={segBtn(view === 'notYet')}>
-                <span className="h-2.5 w-2.5 rounded-full bg-[#B9B9AE] ring-2 ring-white" />
+                <span className="h-2.5 w-2.5 rounded-full ring-2 ring-white/60" style={{ background: 'var(--tone-gray)' }} />
                 Not yet served ({coverage.notYet.length})
               </button>
             </div>
@@ -259,7 +259,7 @@ export default function ReportCharts({ donations, distributions, inventory }) {
           ) : (
             <div className="space-y-2">
               {topStock.map((i) => {
-                const accent = CATEGORY_ACCENT[i.category] || '#4A5568'
+                const accent = CATEGORY_ACCENT[i.category] || 'var(--cat-neutral)'
                 const on = pickedItem?.id === i.id
                 return (
                   <div key={i.id}>
@@ -349,7 +349,7 @@ export default function ReportCharts({ donations, distributions, inventory }) {
                     className="w-full rounded-t-md transition-all"
                     style={{
                       height: `${Math.max(4, (m.count / monthly.max) * 80)}px`,
-                      background: on ? '#A32D2D' : '#D9B8B8',
+                      background: on ? 'var(--tone-red)' : 'var(--chart-bar-off)',
                     }}
                   />
                   <span className={`text-[10px] ${on ? 'font-bold text-ink' : 'text-faint'}`}>{m.label}</span>

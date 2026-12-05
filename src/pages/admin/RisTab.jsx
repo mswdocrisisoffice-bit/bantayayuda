@@ -15,9 +15,9 @@ const fmtDate = (iso) =>
     : ''
 
 const STATUS_STYLE = {
-  draft: { label: 'Draft', bg: '#EEF1F4', color: '#4A5568' },
-  issued: { label: 'Issued', bg: '#E9F6EC', color: '#2F855A' },
-  cancelled: { label: 'Cancelled', bg: '#FDECEC', color: '#B03A3A' },
+  draft: { label: 'Draft', bg: 'var(--tone-gray-soft)', color: 'var(--tone-gray)' },
+  issued: { label: 'Issued', bg: 'var(--tone-green-soft)', color: 'var(--tone-green)' },
+  cancelled: { label: 'Cancelled', bg: 'var(--tone-red-soft)', color: 'var(--tone-red)' },
 }
 
 const blankLine = () => ({
@@ -623,9 +623,9 @@ export default function RisTab() {
                         {avail === null ? (
                           <span className="text-[11px] text-faint">Not checked</span>
                         ) : avail ? (
-                          <span className="rounded-full bg-[#E9F6EC] px-2.5 py-1 text-[11px] font-bold text-[#2F855A]">Yes · {inv.quantity_on_hand} left</span>
+                          <span className="rounded-full px-2.5 py-1 text-[11px] font-bold" style={{ background: 'var(--tone-green-soft)', color: 'var(--tone-green)' }}>Yes · {inv.quantity_on_hand} left</span>
                         ) : (
-                          <span className="rounded-full bg-[#FDECEC] px-2.5 py-1 text-[11px] font-bold text-[#B03A3A]">No · only {inv.quantity_on_hand}</span>
+                          <span className="rounded-full px-2.5 py-1 text-[11px] font-bold" style={{ background: 'var(--tone-red-soft)', color: 'var(--tone-red)' }}>No · only {inv.quantity_on_hand}</span>
                         )}
                       </div>
                     </div>

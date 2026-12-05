@@ -24,6 +24,9 @@ const TYPE_STYLES = {
   batch_assigned: { bg: '#FDF2E7', color: '#b7791f', label: 'Batch' },
   household_verified: { bg: '#E9F6EC', color: '#2f855a', label: 'Verified' },
   donation_distributed: { bg: '#E9F6EC', color: '#2f855a', label: 'Delivered' },
+  admin_message: { bg: '#E6F1FB', color: '#1d5fa8', label: 'MSWDO' },
+  admin_reply: { bg: '#E9F6EC', color: '#2f855a', label: 'Reply' },
+  new_comment: { bg: '#FDF2E7', color: '#b7791f', label: 'Comment' },
 }
 
 function TypeIcon({ type }) {
@@ -51,6 +54,13 @@ function TypeIcon({ type }) {
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
         <rect x="3" y="4" width="18" height="18" rx="2" />
         <path d="M16 2v4M8 2v4M3 10h18" />
+      </svg>
+    )
+  }
+  if (type === 'admin_message' || type === 'admin_reply') {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
+        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
       </svg>
     )
   }
