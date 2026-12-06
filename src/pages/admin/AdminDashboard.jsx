@@ -57,7 +57,7 @@ const GROUPS = [
   { title: 'Aid', items: [navGroup('aid')] },
   { title: 'Donations & stock', items: [navTo('/admin/donations'), navTo('/admin/inventory')] },
   { title: 'Reports', items: [navTo('/admin/reports'), navTo('/admin/report-generator'), navTo('/admin/ris')] },
-  { title: 'Account', items: [navTo('/admin/archive'), navTo('/admin/staff-profile')] },
+  { title: 'Account', items: [navTo('/admin/archive'), navTo('/admin/news'), navTo('/admin/staff-profile')] },
   { title: null, items: [navTo('/admin/messages')] },
 ]
 
