@@ -365,9 +365,10 @@ export default function DonorDashboard() {
           .order('category')
           .order('item'),
         // Published community news. Ignored when the news table is not set up yet.
+        // select('*') keeps this working before the multi-photo column exists.
         supabase
           .from('news')
-          .select('id, title, body, image_url, created_at')
+          .select('*')
           .eq('published', true)
           .order('created_at', { ascending: false })
           .limit(10),

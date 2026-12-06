@@ -27,8 +27,8 @@ export default function NewsTab() {
   const [loading, setLoading] = useState(true)
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
-  const [file, setFile] = useState(null)
-  const [preview, setPreview] = useState('')
+  const [files, setFiles] = useState([])
+  const [previews, setPreviews] = useState([])
   const [published, setPublished] = useState(true)
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState('')
@@ -58,10 +58,10 @@ export default function NewsTab() {
     load()
   }, [])
 
-  function pickFile(e) {
-    const picked = e.target.files?.[0] || null
-    setFile(picked)
-    setPreview(picked ? URL.createObjectURL(picked) : '')
+  function pickFiles(e) {
+    const picked = Array.from(e.target.files || [])
+    setFiles(picked)
+    setPreviews(picked.map((f) => URL.createObjectURL(f)))
   }
 
   async function handleSubmit(e) {
@@ -75,29 +75,37 @@ export default function NewsTab() {
     setError('')
     setNotice('')
 
-    let imageUrl = null
-    if (file) {
+    let imageUrls = []
+    for (let i = 0; i < files.length; i += 1) {
+      const file = files[i]
       const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_')
-      const path = `${Date.now()}-${safeName}`
+      const path = `${Date.now()}-${i}-${safeName}`
       const { error: uploadError } = await supabase.storage
         .from('news')
         .upload(path, file, { upsert: false, contentType: file.type })
       if (uploadError) {
         setSaving(false)
-        setError(`Could not upload the photo: ${uploadError.message}`)
+        setError(`Could not upload photo ${i + 1}: ${uploadError.message}`)
         return
       }
-      imageUrl = supabase.storage.from('news').getPublicUrl(path).data.publicUrl
+      imageUrls.push(supabase.storage.from('news').getPublicUrl(path).data.publicUrl)
     }
 
     const { data: userData } = await supabase.auth.getUser()
-    const { error: insertError } = await supabase.from('news').insert({
+    const payload = {
       title: cleanTitle,
       body: body.trim() || null,
-      image_url: imageUrl,
+      image_url: imageUrls[0] || null,
+      image_urls: imageUrls.length ? imageUrls : null,
       published,
       created_by: userData?.user?.id || null,
-    })
+    }
+    let { error: insertError } = await supabase.from('news').insert(payload)
+    if (insertError && /image_urls|column/i.test(insertError.message || '')) {
+      // The multi-photo migration has not been run yet; keep the first photo.
+      const { image_urls, ...legacy } = payload
+      ;({ error: insertError } = await supabase.from('news').insert(legacy))
+    }
     setSaving(false)
 
     if (insertError) {
@@ -107,8 +115,8 @@ export default function NewsTab() {
 
     setTitle('')
     setBody('')
-    setFile(null)
-    setPreview('')
+    setFiles([])
+    setPreviews([])
     setPublished(true)
     if (fileRef.current) fileRef.current.value = ''
     setNotice('News posted.')
@@ -141,15 +149,18 @@ export default function NewsTab() {
       return
     }
 
-    // Best effort: also remove the uploaded photo.
-    if (row.image_url) {
-      const marker = '/object/public/news/'
-      const idx = row.image_url.indexOf(marker)
-      if (idx !== -1) {
-        const path = decodeURIComponent(row.image_url.slice(idx + marker.length))
-        await supabase.storage.from('news').remove([path])
-      }
-    }
+    // Best effort: also remove the uploaded photos.
+    const photos = Array.isArray(row.image_urls) && row.image_urls.length
+      ? row.image_urls
+      : row.image_url ? [row.image_url] : []
+    const marker = '/object/public/news/'
+    const paths = photos
+      .map((url) => {
+        const idx = String(url).indexOf(marker)
+        return idx === -1 ? null : decodeURIComponent(String(url).slice(idx + marker.length))
+      })
+      .filter(Boolean)
+    if (paths.length) await supabase.storage.from('news').remove(paths)
 
     setRows((prev) => prev.filter((r) => r.id !== row.id))
     setNotice('News deleted.')
@@ -203,17 +214,26 @@ export default function NewsTab() {
           </label>
 
           <div>
-            <span className="mb-1 block text-xs font-bold text-ink">Photo (optional)</span>
-            <input ref={fileRef} type="file" accept="image/*" onChange={pickFile} className="hidden" />
+            <span className="mb-1 block text-xs font-bold text-ink">Photos (optional)</span>
+            <input ref={fileRef} type="file" accept="image/*" multiple onChange={pickFiles} className="hidden" />
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
               className="rounded-lg border-2 border-line bg-white px-4 py-2 text-xs font-bold text-ink transition hover:border-admin hover:bg-admin-light hover:text-admin-dark"
             >
-              {file ? 'Change photo' : 'Choose photo'}
+              {files.length ? 'Change photos' : 'Choose photos'}
             </button>
-            {preview && (
-              <img src={preview} alt="Preview" className="mt-2 h-24 w-full max-w-[220px] rounded-lg object-cover" />
+            {previews.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-2">
+                {previews.map((src, i) => (
+                  <img key={src} src={src} alt={`Preview ${i + 1}`} className="h-20 w-20 rounded-lg object-cover" />
+                ))}
+              </div>
+            )}
+            {files.length > 1 && (
+              <p className="mt-1 text-[11px] text-faint">
+                {files.length} photos - automatic nga mag-next2 ni sa donor dashboard.
+              </p>
             )}
           </div>
 
@@ -244,13 +264,28 @@ export default function NewsTab() {
           <div className="divide-y divide-line-soft">
             {rows.map((row) => (
               <div key={row.id} className="flex flex-wrap items-start gap-3 py-3">
-                {row.image_url ? (
-                  <img src={row.image_url} alt="" className="h-16 w-16 shrink-0 rounded-lg object-cover" />
-                ) : (
-                  <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg bg-black/5 text-faint">
-                    <Icon path={icons.news} className="h-5 w-5" />
-                  </span>
-                )}
+                {(() => {
+                  const photos = Array.isArray(row.image_urls) && row.image_urls.length
+                    ? row.image_urls
+                    : row.image_url ? [row.image_url] : []
+                  if (!photos.length) {
+                    return (
+                      <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg bg-black/5 text-faint">
+                        <Icon path={icons.news} className="h-5 w-5" />
+                      </span>
+                    )
+                  }
+                  return (
+                    <span className="relative h-16 w-16 shrink-0">
+                      <img src={photos[0]} alt="" className="h-16 w-16 rounded-lg object-cover" />
+                      {photos.length > 1 && (
+                        <span className="absolute bottom-1 right-1 rounded-full bg-black/60 px-1.5 py-0.5 text-[9px] font-bold text-white">
+                          +{photos.length - 1}
+                        </span>
+                      )}
+                    </span>
+                  )
+                })()}
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-bold text-ink">{row.title}</span>

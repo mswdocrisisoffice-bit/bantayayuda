@@ -1,36 +1,68 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 function fmtDate(iso) {
   if (!iso) return ''
   return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
+function imagesOf(item) {
+  if (Array.isArray(item.image_urls) && item.image_urls.length) return item.image_urls.filter(Boolean)
+  return item.image_url ? [item.image_url] : []
+}
+
 /**
- * Auto-advancing news slides for the donor dashboard. Each slide can show a
- * photo, a title and a short body. It advances on its own like a short video,
- * but the dots and arrows let the viewer jump around, and hovering pauses it.
+ * Auto-advancing news slides for the donor dashboard. Each post can have
+ * several photos, so the carousel steps through every photo of a post before
+ * moving to the next post - like a short video. Dots jump between posts; the
+ * arrows step one frame; hovering pauses it.
  */
-export default function NewsCarousel({ items = [], intervalMs = 5000 }) {
-  const [index, setIndex] = useState(0)
+export default function NewsCarousel({ items = [], intervalMs = 4000 }) {
+  const [frame, setFrame] = useState(0)
   const [paused, setPaused] = useState(false)
 
-  // Keep the index valid when items are reloaded or removed.
+  // One frame per photo, so a post with 3 photos shows 3 frames in a row.
+  const frames = useMemo(() => {
+    const out = []
+    items.forEach((item, itemIndex) => {
+      const images = imagesOf(item)
+      if (!images.length) {
+        out.push({ key: `${item.id}-none`, item, itemIndex, image: null, photoIndex: 0, photoCount: 0 })
+        return
+      }
+      images.forEach((image, photoIndex) => {
+        out.push({ key: `${item.id}-${photoIndex}`, item, itemIndex, image, photoIndex, photoCount: images.length })
+      })
+    })
+    return out
+  }, [items])
+
+  // First frame of each post, for the dots.
+  const postStarts = useMemo(() => {
+    const starts = []
+    frames.forEach((f, i) => {
+      if (starts[f.itemIndex] == null) starts[f.itemIndex] = i
+    })
+    return starts
+  }, [frames])
+
+  // Keep the frame valid when posts are reloaded or removed.
   useEffect(() => {
-    if (index >= items.length) setIndex(0)
-  }, [items.length, index])
+    if (frame >= frames.length) setFrame(0)
+  }, [frames.length, frame])
 
   useEffect(() => {
-    if (items.length <= 1 || paused) return
+    if (frames.length <= 1 || paused) return
     const timer = setInterval(() => {
-      setIndex((i) => (i + 1) % items.length)
+      setFrame((f) => (f + 1) % frames.length)
     }, intervalMs)
     return () => clearInterval(timer)
-  }, [items.length, intervalMs, paused])
+  }, [frames.length, intervalMs, paused])
 
-  if (!items.length) return null
+  if (!frames.length) return null
 
-  const item = items[index]
-  const go = (delta) => setIndex((i) => (i + delta + items.length) % items.length)
+  const current = frames[frame]
+  const item = current.item
+  const go = (delta) => setFrame((f) => (f + delta + frames.length) % frames.length)
 
   return (
     <div
@@ -38,19 +70,25 @@ export default function NewsCarousel({ items = [], intervalMs = 5000 }) {
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
     >
-      {item.image_url && (
+      {current.image && (
         <img
-          src={item.image_url}
+          key={current.key}
+          src={current.image}
           alt=""
-          className="absolute inset-0 h-full w-full object-cover opacity-45"
+          className="news-slide absolute inset-0 h-full w-full object-cover opacity-45"
           loading="lazy"
         />
       )}
       <div className="absolute inset-0 bg-gradient-to-r from-black/70 via-black/40 to-black/10" />
 
-      <div key={item.id} className="news-slide relative flex min-h-[190px] flex-col justify-end p-4 sm:min-h-[220px] sm:p-6">
+      <div className="relative flex min-h-[190px] flex-col justify-end p-4 sm:min-h-[220px] sm:p-6">
         <span className="mb-1.5 inline-flex w-fit items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider">
           News · {fmtDate(item.created_at)}
+          {current.photoCount > 1 && (
+            <span className="rounded-full bg-white/20 px-1.5 py-0.5 normal-case tracking-normal">
+              {current.photoIndex + 1} / {current.photoCount}
+            </span>
+          )}
         </span>
         <h2 className="text-base font-extrabold leading-snug sm:text-lg">{item.title}</h2>
         {item.body && (
@@ -65,21 +103,21 @@ export default function NewsCarousel({ items = [], intervalMs = 5000 }) {
               <button
                 key={n.id}
                 type="button"
-                onClick={() => setIndex(i)}
+                onClick={() => setFrame(postStarts[i] ?? 0)}
                 aria-label={`Show news ${i + 1}`}
-                aria-pressed={i === index}
+                aria-pressed={i === current.itemIndex}
                 className={`h-1.5 rounded-full transition-all ${
-                  i === index ? 'w-5 bg-white' : 'w-1.5 bg-white/40 hover:bg-white/70'
+                  i === current.itemIndex ? 'w-5 bg-white' : 'w-1.5 bg-white/40 hover:bg-white/70'
                 }`}
               />
             ))}
           </div>
-          {items.length > 1 && (
+          {frames.length > 1 && (
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => go(-1)}
-                aria-label="Previous news"
+                aria-label="Previous photo"
                 className="flex h-7 w-7 items-center justify-center rounded-full bg-white/15 text-xs font-bold transition hover:bg-white/30"
               >
                 ‹
@@ -87,7 +125,7 @@ export default function NewsCarousel({ items = [], intervalMs = 5000 }) {
               <button
                 type="button"
                 onClick={() => go(1)}
-                aria-label="Next news"
+                aria-label="Next photo"
                 className="flex h-7 w-7 items-center justify-center rounded-full bg-white/15 text-xs font-bold transition hover:bg-white/30"
               >
                 ›
@@ -97,11 +135,11 @@ export default function NewsCarousel({ items = [], intervalMs = 5000 }) {
         </div>
       </div>
 
-      {/* Progress line for the current slide */}
-      {items.length > 1 && !paused && (
+      {/* Progress line for the current frame */}
+      {frames.length > 1 && !paused && (
         <div className="absolute inset-x-0 bottom-0 h-0.5 bg-white/20">
           <div
-            key={`${item.id}-progress`}
+            key={`${current.key}-progress`}
             className="h-full bg-white"
             style={{ animation: `news-progress ${intervalMs}ms linear forwards` }}
           />
