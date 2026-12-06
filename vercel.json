@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    { "source": "/donor/(.*)", "destination": "/index.html" },
+    { "source": "/beneficiary/(.*)", "destination": "/index.html" },
+    { "source": "/admin/(.*)", "destination": "/index.html" },
+    { "source": "/reset-password", "destination": "/index.html" }
+  ]
+}
