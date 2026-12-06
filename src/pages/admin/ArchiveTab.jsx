@@ -21,6 +21,7 @@ const icons = {
   truck: <><path d="M1 6h13v10H1z" /><path d="M14 9h4l3 3v4h-7" /><circle cx="6" cy="18" r="2" /><circle cx="17" cy="18" r="2" /></>,
   users: <><circle cx="9" cy="8" r="3.2" /><path d="M2.5 20c0-3.6 2.9-6.3 6.5-6.3S15.5 16.4 15.5 20" /><circle cx="17.5" cy="8.5" r="2.6" /><path d="M15.9 13.8c2.8.4 4.6 2.6 4.6 6.2" /></>,
   chat: <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />,
+  user: <><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8" /></>,
   search: <><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></>,
   restore: <><path d="M3 12a9 9 0 1 0 3-6.7" /><path d="M3 4v5h5" /></>,
   trash: <><path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="M6 6l1 14h10l1-14" /><path d="M10 11v5M14 11v5" /></>,
@@ -48,6 +49,11 @@ const TYPES = {
     restore: { status: 'open', archived_at: null },
     hint: 'Donor and beneficiary comments that were already addressed.',
   },
+  donor: {
+    label: 'Donor', table: 'profiles', accent: 'var(--tone-navy)', soft: 'var(--tone-navy-soft)', icon: 'user',
+    restore: { archived_at: null },
+    hint: 'Hidden from the Donor list and cannot sign in.',
+  },
 }
 
 const TABS = [
@@ -55,6 +61,7 @@ const TABS = [
   { key: 'donation', label: 'Donations', icon: 'gift' },
   { key: 'distribution', label: 'Distributions', icon: 'truck' },
   { key: 'household', label: 'Beneficiaries', icon: 'users' },
+  { key: 'donor', label: 'Donors', icon: 'user' },
   { key: 'comment', label: 'Comments', icon: 'chat' },
 ]
 
@@ -76,7 +83,9 @@ export default function ArchiveTab() {
   const [distributions, setDistributions] = useState([])
   const [households, setHouseholds] = useState([])
   const [flags, setFlags] = useState([])
+  const [donors, setDonors] = useState([])
   const [distUnavailable, setDistUnavailable] = useState(false)
+  const [donorsUnavailable, setDonorsUnavailable] = useState(false)
   const [loading, setLoading] = useState(true)
   const [busyKey, setBusyKey] = useState(null)
   const [confirmKey, setConfirmKey] = useState(null)
@@ -90,11 +99,12 @@ export default function ArchiveTab() {
 
   async function loadAll(showSpinner = false) {
     if (showSpinner) setLoading(true)
-    const [donationsRes, distributionsRes, householdsRes, flagsRes] = await Promise.all([
+    const [donationsRes, distributionsRes, householdsRes, flagsRes, donorsRes] = await Promise.all([
       supabase.from('donations').select('*').eq('status', 'archived').order('archived_at', { ascending: false }),
       supabase.from('distributions').select('*').not('archived_at', 'is', null).order('archived_at', { ascending: false }),
       supabase.from('beneficiaries').select('*').eq('status', 'archived').order('archived_at', { ascending: false }),
       supabase.from('donation_flags').select('*').eq('status', 'archived').order('archived_at', { ascending: false }),
+      supabase.from('profiles').select('*').not('archived_at', 'is', null).order('archived_at', { ascending: false }),
     ])
     setDonations(donationsRes.data || [])
     // If the archived_at column hasn't been added to `distributions` yet, this query errors.
@@ -102,6 +112,9 @@ export default function ArchiveTab() {
     setDistributions(distributionsRes.data || [])
     setHouseholds(householdsRes.data || [])
     setFlags(flagsRes.data || [])
+    // Same for profiles: the column is added by the donor-archive migration.
+    setDonorsUnavailable(!!donorsRes.error)
+    setDonors(donorsRes.data || [])
     setLoading(false)
   }
 
@@ -152,8 +165,16 @@ export default function ArchiveTab() {
         extra: '',
       })
     )
+    donors.forEach((p) =>
+      out.push({
+        key: `donor-${p.id}`, type: 'donor', id: p.id, archivedAt: p.archived_at,
+        title: p.full_name || p.email || 'Unnamed donor',
+        sub: [p.email, p.role && p.role !== 'donor' ? p.role : ''].filter(Boolean).join(' · '),
+        extra: '',
+      })
+    )
     return out
-  }, [donations, distributions, households, flags])
+  }, [donations, distributions, households, flags, donors])
 
   const counts = {
     all: items.length,
@@ -161,6 +182,7 @@ export default function ArchiveTab() {
     distribution: distributions.length,
     household: households.length,
     comment: flags.length,
+    donor: donors.length,
   }
 
   const visible = useMemo(() => {
@@ -302,6 +324,17 @@ export default function ArchiveTab() {
       return
     }
 
+    // A donor's login lives in auth.users; a plain table delete would leave an
+    // orphan login behind. Only the database helper can remove it safely.
+    if (item.type === 'donor') {
+      setBusyKey(null)
+      setConfirmKey(null)
+      setError(
+        'Permanent donor delete needs the database helper. Run supabase/migrations/20261210_donor_archive.sql in the Supabase SQL Editor, then try again.'
+      )
+      return
+    }
+
     const { data: deletedRows, error: err } = await supabase
       .from(t.table)
       .delete()
@@ -337,7 +370,7 @@ export default function ArchiveTab() {
       />
 
       {/* ── Tabs ── */}
-      <div role="tablist" className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+      <div role="tablist" className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
         {TABS.map((t) => {
           const active = tab === t.key
           const accent = t.key === 'all' ? null : TYPES[t.key].accent
@@ -426,6 +459,12 @@ export default function ArchiveTab() {
           <code className="rounded bg-white/70 px-1.5 py-0.5 font-mono text-[11px]">
             alter table public.distributions add column if not exists archived_at timestamptz;
           </code>
+        </div>
+      )}
+      {donorsUnavailable && (tab === 'all' || tab === 'donor') && (
+        <div className="mb-3 rounded-lg bg-warn-bg px-4 py-2.5 text-xs text-warn-text">
+          Archived donor accounts aren't available yet. Run supabase/migrations/20261210_donor_archive.sql in the
+          Supabase SQL Editor.
         </div>
       )}
 

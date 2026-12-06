@@ -52,7 +52,7 @@ export async function signInToPortal({ email, password, role }) {
   const userId = data?.user?.id
   const { data: profile, error: profileError } = await supabase
     .from('profiles')
-    .select('role')
+    .select('*')
     .eq('id', userId)
     .maybeSingle()
 
@@ -65,6 +65,15 @@ export async function signInToPortal({ email, password, role }) {
           ? 'Could not verify this account. Check your connection and try again.'
           : WRONG_PORTAL_MESSAGE[role] || 'This account cannot use this portal.'
       ),
+    }
+  }
+
+  // Archived accounts keep their history but cannot sign in.
+  if (profile.archived_at) {
+    await supabase.auth.signOut()
+    forgetRole()
+    return {
+      error: new Error('This account has been archived. Please contact the administrator.'),
     }
   }
 
@@ -84,13 +93,17 @@ export async function checkPortalRole(requiredRole) {
   if (typeof navigator === 'undefined' || navigator.onLine !== false) {
     const { data: profile, error: profileError } = await supabase
       .from('profiles')
-      .select('role')
+      .select('*')
       .eq('id', user.id)
       .maybeSingle()
 
     if (!profileError) {
       const role = profile?.role || null
       if (role) rememberRole(user.id, role)
+      // An archived account is signed out even if it still has a session.
+      if (profile?.archived_at) {
+        return { ok: false, user, role, reason: 'archived' }
+      }
       return role === requiredRole
         ? { ok: true, user, role }
         : { ok: false, user, role, reason: 'wrong-role' }

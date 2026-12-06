@@ -10,7 +10,8 @@ create table profiles (
   full_name text,
   username text,
   role text not null check (role in ('donor', 'admin', 'beneficiary')),
-  created_at timestamptz default now()
+  created_at timestamptz default now(),
+  archived_at timestamptz
 );
 
 -- Auto-create a profile row whenever a new auth user signs up
@@ -57,7 +58,7 @@ create table beneficiaries (
 -- ─────────────────────────────────────────────
 create table donations (
   id uuid primary key default gen_random_uuid(),
-  donor_id uuid references profiles(id),
+  donor_id uuid references profiles(id) on delete set null,
   donor_name text,
   item text not null,
   quantity text,
@@ -93,7 +94,7 @@ create table distributions (
 create table donation_flags (
   id uuid primary key default gen_random_uuid(),
   donation_id uuid references donations(id) on delete cascade,
-  donor_id uuid references profiles(id),
+  donor_id uuid references profiles(id) on delete set null,
   beneficiary_id uuid references profiles(id) on delete cascade,
   kind text not null default 'donor' check (kind in ('donor', 'beneficiary')),
   message text not null,
@@ -124,6 +125,8 @@ $$ language sql security definer;
 -- Profiles: users can read their own profile; admins can read all
 create policy "read own profile" on profiles
   for select using (auth.uid() = id or public.is_admin());
+create policy "admin updates profiles" on profiles
+  for update using (public.is_admin()) with check (public.is_admin());
 
 -- Beneficiaries: household can read/update their own row; admins full access
 create policy "beneficiary reads own household" on beneficiaries

@@ -1259,6 +1259,7 @@ export default function ReportsTab() {
 
   const donorSummaries = useMemo(() => {
     return donors
+      .filter((donor) => !donor.archived_at)
       .map((donor) => ({
         donor,
         donations: donations.filter((d) => d.donor_id === donor.id && d.status !== 'archived'),
@@ -1617,7 +1618,7 @@ export default function ReportsTab() {
               { key: 'beneficiaries', label: 'Beneficiaries', icon: 'users', badge: beneficiariesRegisteredCount },
               { key: 'barangays', label: 'Barangay summary', icon: 'map' },
               { key: 'donors', label: 'Donors', icon: 'gift', badge: donorSummaries.length },
-              { key: 'registry', label: 'Donor registry', icon: 'idcard', badge: donors.length },
+              { key: 'registry', label: 'Donor registry', icon: 'idcard', badge: donors.filter((d) => !d.archived_at).length },
             ].map((tab) => {
               const active = activeTab === tab.key
               return (

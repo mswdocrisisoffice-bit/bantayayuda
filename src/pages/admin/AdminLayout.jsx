@@ -92,7 +92,9 @@ export default function AdminLayout() {
       </div>
 
       {/* ── Phone bottom navigation ── */}
-      <nav className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white/95 shadow-[0_-2px_10px_rgba(0,0,0,0.06)] backdrop-blur lg:hidden">
+      {/* z-[38] keeps it above the map (z-[35]) so its buttons stay tappable,
+          but below the PIN controls (z-40) and the drawer (z-50). */}
+      <nav className="no-print fixed inset-x-0 bottom-0 z-[38] border-t border-line bg-white/95 shadow-[0_-2px_10px_rgba(0,0,0,0.06)] backdrop-blur lg:hidden">
         <div
           className="mx-auto flex max-w-lg items-stretch"
           style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}

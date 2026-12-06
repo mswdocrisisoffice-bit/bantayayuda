@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import Card from '../../components/ui/Card.jsx'
 import Avatar from '../../components/ui/Avatar.jsx'
+import { supabase } from '../../lib/supabase.js'
 
 function fmtDate(iso) {
   if (!iso) return '—'
@@ -76,6 +77,17 @@ export default function DonorRegistry({ donors = [], donations = [] }) {
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('all')
   const [openId, setOpenId] = useState(null) // which donor row is expanded
+  // Archived donors are hidden right away, without reloading the whole page.
+  const [archivedIds, setArchivedIds] = useState(() => new Set())
+  const [confirmArchive, setConfirmArchive] = useState(null)
+  const [archivingId, setArchivingId] = useState(null)
+  const [notice, setNotice] = useState('')
+  const [archiveError, setArchiveError] = useState('')
+
+  const activeDonors = useMemo(
+    () => donors.filter((d) => !d.archived_at && !archivedIds.has(d.id)),
+    [donors, archivedIds]
+  )
 
   const rows = useMemo(() => {
     const byDonor = {}
@@ -98,14 +110,24 @@ export default function DonorRegistry({ donors = [], donations = [] }) {
       if (!e.last || new Date(d.created_at) > new Date(e.last)) e.last = d.created_at
     })
 
+    // A registered donor can also have guest donations recorded under the same
+    // name (no donor_id). Both would become their own row and the name appears
+    // twice, so keep the account row only - it already shows the unlinked
+    // donations in its warning.
+    const accountNameKeys = new Set(
+      activeDonors
+        .map((d) => nameKey(d.full_name || (d.email ? d.email.split('@')[0] : '')))
+        .filter(Boolean)
+    )
+
     const nameCounts = {}
-    donors.forEach((d) => {
+    activeDonors.forEach((d) => {
       const nm = d.full_name || (d.email ? d.email.split('@')[0] : '')
       const k = nameKey(nm)
       if (k) nameCounts[k] = (nameCounts[k] || 0) + 1
     })
     Object.keys(unlinkedByName).forEach((k) => {
-      if (k !== 'anonymous') nameCounts[k] = (nameCounts[k] || 0) + 1
+      if (k !== 'anonymous' && !accountNameKeys.has(k)) nameCounts[k] = (nameCounts[k] || 0) + 1
     })
 
     const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000
@@ -115,7 +137,7 @@ export default function DonorRegistry({ donors = [], donations = [] }) {
       return tb - ta || a.name.localeCompare(b.name)
     }
 
-    const accountRows = donors.map((d) => {
+    const accountRows = activeDonors.map((d) => {
       const info = byDonor[d.id] || { count: 0, last: null, list: [] }
       const name = d.full_name || (d.email ? d.email.split('@')[0] : 'Unnamed donor')
       return {
@@ -135,28 +157,30 @@ export default function DonorRegistry({ donors = [], donations = [] }) {
       }
     })
 
-    const noAccountRows = Object.entries(unlinkedByName).map(([k, info]) => {
-      const named = info.list.find((d) => String(d.donor_name || '').trim())
-      const name = named?.donor_name || 'Anonymous donor'
-      return {
-        id: `noacct:${k}`,
-        name,
-        email: '',
-        registered: null,
-        type: info.list[0]?.donor_type || '',
-        barangay: info.list[0]?.barangay || '',
-        donations: info.count,
-        last: info.last,
-        list: [...info.list].sort((a, b) => new Date(b.created_at) - new Date(a.created_at)),
-        unlinked: 0,
-        isNew: info.list.some((d) => new Date(d.created_at).getTime() >= weekAgo),
-        sameName: k !== 'anonymous' && nameCounts[k] > 1,
-        noAccount: true,
-      }
-    })
+    const noAccountRows = Object.entries(unlinkedByName)
+      .filter(([k]) => !accountNameKeys.has(k))
+      .map(([k, info]) => {
+        const named = info.list.find((d) => String(d.donor_name || '').trim())
+        const name = named?.donor_name || 'Anonymous donor'
+        return {
+          id: `noacct:${k}`,
+          name,
+          email: '',
+          registered: null,
+          type: info.list[0]?.donor_type || '',
+          barangay: info.list[0]?.barangay || '',
+          donations: info.count,
+          last: info.last,
+          list: [...info.list].sort((a, b) => new Date(b.created_at) - new Date(a.created_at)),
+          unlinked: 0,
+          isNew: info.list.some((d) => new Date(d.created_at).getTime() >= weekAgo),
+          sameName: k !== 'anonymous' && nameCounts[k] > 1,
+          noAccount: true,
+        }
+      })
 
     return [...accountRows, ...noAccountRows].sort(sortByNewest)
-  }, [donors, donations])
+  }, [activeDonors, donations])
 
   const stats = useMemo(
     () => ({
@@ -201,6 +225,32 @@ export default function DonorRegistry({ donors = [], donations = [] }) {
     downloadCsv('donor_registry.csv', csv)
   }
 
+  async function archiveDonor(row) {
+    setArchivingId(row.id)
+    setArchiveError('')
+    const { data, error } = await supabase
+      .from('profiles')
+      .update({ archived_at: new Date().toISOString() })
+      .eq('id', row.id)
+      .select('id')
+    setArchivingId(null)
+    setConfirmArchive(null)
+
+    if (error || !data || data.length === 0) {
+      setArchiveError(
+        error
+          ? /archived_at|column/i.test(error.message || '')
+            ? 'Archiving is not set up in the database yet. Run supabase/migrations/20261210_donor_archive.sql in the Supabase SQL Editor.'
+            : `Could not archive: ${error.message}`
+          : 'Nothing was archived. Check that your account still has admin access.'
+      )
+      return
+    }
+
+    setArchivedIds((prev) => new Set(prev).add(row.id))
+    setNotice(`${row.name} archived. Restore it from the Archive tab.`)
+  }
+
   const tiles = [
     { label: 'Donors in list', value: stats.total, accent: 'var(--tone-blue)' },
     { label: 'Has donated', value: stats.with, accent: 'var(--tone-green)' },
@@ -219,6 +269,15 @@ export default function DonorRegistry({ donors = [], donations = [] }) {
       <p className="mb-4 text-[11px] text-faint">
         Registered donor accounts and guests who donated without an account, newest first. Tap a donor to see the items they donated and when. Not affected by the date filter above.
       </p>
+
+      {notice && (
+        <div className="mb-3 rounded-lg bg-beneficiary-light px-3 py-2 text-[11px] font-semibold text-beneficiary-dark">
+          ✓ {notice}
+        </div>
+      )}
+      {archiveError && (
+        <div className="mb-3 rounded-lg bg-warn-bg px-3 py-2 text-[11px] font-semibold text-warn-text">{archiveError}</div>
+      )}
 
       <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
         {tiles.map((t) => (
@@ -318,6 +377,35 @@ export default function DonorRegistry({ donors = [], donations = [] }) {
                   </div>
 
                   <div className="flex items-center gap-3">
+                    {!r.noAccount &&
+                      (confirmArchive === r.id ? (
+                        <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                          <span className="text-[10px] font-bold text-admin-dark">Archive?</span>
+                          <button
+                            onClick={() => archiveDonor(r)}
+                            disabled={archivingId === r.id}
+                            className="rounded-lg bg-admin px-2.5 py-1 text-[10px] font-bold text-white hover:bg-admin-dark disabled:opacity-50"
+                          >
+                            {archivingId === r.id ? 'Archiving…' : 'Yes'}
+                          </button>
+                          <button
+                            onClick={() => setConfirmArchive(null)}
+                            className="rounded-lg px-2 py-1 text-[10px] font-semibold text-faint hover:text-ink"
+                          >
+                            No
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            setConfirmArchive(r.id)
+                          }}
+                          className="no-print rounded-lg border border-line-soft px-2.5 py-1 text-[10px] font-bold text-muted hover:border-admin hover:text-admin-dark"
+                        >
+                          Archive
+                        </button>
+                      ))}
                     <div className="text-right">
                       <span
                         className={`inline-block rounded-lg px-3 py-1.5 text-center ${

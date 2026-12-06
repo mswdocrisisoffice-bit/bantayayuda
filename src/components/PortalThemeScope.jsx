@@ -4,13 +4,13 @@ import { THEME_EVENT, applyThemeTo, clearThemeFrom, getTheme } from '../lib/them
 import { getLocalUser } from '../lib/offlineQueue.js'
 
 /**
- * Keeps the per-account dark-mode choice applied across every signed-in
- * beneficiary page (dashboard, aid history, …). It lives on a layout route, so
- * moving between those pages does not remove `.dark` and flash back to light.
- * `.dark` is toggled on <html> while mounted and removed on unmount, so the
- * donor, admin, and public pages are never affected.
+ * Keeps the per-account dark-mode choice applied across every signed-in portal
+ * page (beneficiary dashboard, aid history, donor dashboard, …). It lives on a
+ * layout route, so moving between those pages does not remove `.dark` and
+ * flash back to light. `.dark` is toggled on <html> while mounted and removed
+ * on unmount, so the public pages are never affected.
  */
-export default function BeneficiaryThemeScope() {
+export default function PortalThemeScope({ children }) {
   const [userId, setUserId] = useState(null)
   const [theme, setThemeState] = useState('light')
 
@@ -32,7 +32,7 @@ export default function BeneficiaryThemeScope() {
   }, [])
 
   // Re-read this account's own saved choice when the signed-in user changes
-  // (e.g. a different beneficiary signs in on a shared device).
+  // (e.g. a different person signs in on a shared device).
   useEffect(() => {
     setThemeState(getTheme(userId))
   }, [userId])
@@ -46,5 +46,5 @@ export default function BeneficiaryThemeScope() {
     return () => clearThemeFrom(root)
   }, [effectiveTheme])
 
-  return <Outlet />
+  return children ?? <Outlet />
 }

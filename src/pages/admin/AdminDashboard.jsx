@@ -606,7 +606,7 @@ export default function AdminDashboard() {
         </div>
         <BarangayMap key={mapKey} height="280px" privacy="full" />
         <div className="mt-3 rounded-lg border border-beneficiary-border bg-beneficiary-light/70 px-3 py-2 text-[11px] font-semibold text-beneficiary-dark">
-          Tap a pin for households, donations, and aid. Tap Served or Unserved above the map to jump to a barangay.
+          Tap a pin for households, donations, and aid. Tap Served or Underserved above the map to jump to a barangay.
         </div>
       </Card>
     </>

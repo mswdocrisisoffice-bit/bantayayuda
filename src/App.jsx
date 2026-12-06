@@ -3,7 +3,7 @@ import { Navigate, Routes, Route, useLocation } from 'react-router-dom'
 
 import LandingPage from './pages/LandingPage.jsx'
 import PortalGuard from './components/PortalGuard.jsx'
-import BeneficiaryThemeScope from './components/BeneficiaryThemeScope.jsx'
+import PortalThemeScope from './components/PortalThemeScope.jsx'
 import ResetPassword from './pages/auth/ResetPassword.jsx'
 
 import DonorLogin from './pages/donor/DonorLogin.jsx'
@@ -62,7 +62,9 @@ export default function App() {
           path="/donor/dashboard"
           element={
             <PortalGuard role="donor" login="/donor/login">
-              <DonorDashboard />
+              <PortalThemeScope>
+                <DonorDashboard />
+              </PortalThemeScope>
             </PortalGuard>
           }
         />
@@ -110,7 +112,7 @@ export default function App() {
         <Route
           element={
             <PortalGuard role="beneficiary" login="/beneficiary/login">
-              <BeneficiaryThemeScope />
+              <PortalThemeScope />
             </PortalGuard>
           }
         >

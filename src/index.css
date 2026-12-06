@@ -241,9 +241,9 @@ canvas {
 
 /* ── Light / dark theme ──
    The ThemeToggle adds `.dark` to <html>. These unlayered rules remap the
-   app's surface, text, border, and form utilities so the beneficiary and
-   admin workspaces stay readable without needing a `dark:` class on every
-   element. Donor and public pages never mount a dark scope. */
+   app's surface, text, border, and form utilities so the beneficiary, donor,
+   and admin workspaces stay readable without needing a `dark:` class on every
+   element. Public pages never mount a dark scope. */
 :root {
   --donor-soft: #ecf3df;
   --donor-dark: #3f6212;

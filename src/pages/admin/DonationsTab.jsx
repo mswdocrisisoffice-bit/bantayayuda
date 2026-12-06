@@ -1039,7 +1039,8 @@ export default function DonationsTab() {
         .eq('role', 'donor')
         .order('full_name', { ascending: true })
     )
-    setDonors(data || [])
+    // Archived donor accounts keep their history but must not be picked again.
+    setDonors((data || []).filter((d) => !d.archived_at))
   }
 
   /* Only pre-provisioned admin accounts are allowed as "Recorded by" values. */
@@ -1342,10 +1343,10 @@ export default function DonationsTab() {
     if (!donorId && form.donorEmail.trim()) {
       const { data: donor } = await supabase
         .from('profiles')
-        .select('id')
+        .select('id, archived_at')
         .eq('email', form.donorEmail.trim())
         .single()
-      donorId = donor?.id ?? null
+      donorId = donor && !donor.archived_at ? donor.id : null
     }
 
     const finalItem = (form.item === OTHER ? form.customItem : form.item).trim()

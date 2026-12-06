@@ -8,6 +8,7 @@ import Faq from '../../components/ui/Faq.jsx'
 import PasswordSecurityCard from '../../components/PasswordSecurityCard.jsx'
 import NotificationBell from '../../components/ui/NotificationBell.jsx'
 import PortalInboxBell from '../../components/ui/PortalInboxBell.jsx'
+import ThemeToggle from '../../components/ui/ThemeToggle.jsx'
 import { AVATAR_PRESETS, PresetAvatarIcon } from '../../components/ui/AvatarPresets.jsx'
 import { supabase } from '../../lib/supabase.js'
 import { firstNameOnly } from '../../lib/donorDisplay.js'
@@ -39,7 +40,6 @@ const icons = {
   award: <><circle cx="12" cy="8" r="5" /><path d="M8.5 12.5 7 22l5-3 5 3-1.5-9.5" /></>,
   trophy: <><path d="M8 21h8" /><path d="M12 17v4" /><path d="M7 4h10v4a5 5 0 0 1-10 0z" /><path d="M7 6H4a3 3 0 0 0 3 3" /><path d="M17 6h3a3 3 0 0 1-3 3" /></>,
   sparkles: <><path d="m12 3 1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8z" /><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z" /><path d="M5 15l.7 1.6L7.3 17l-1.6.7L5 19.3l-.7-1.6L2.7 17l1.6-.4z" /></>,
-  share: <><circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" /><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4" /></>,
   download: <><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="M7 10l5 5 5-5" /><path d="M12 15V3" /></>,
   camera: <><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></>,
   mail: <><rect x="2" y="4" width="20" height="16" rx="2" /><path d="m22 6-10 7L2 6" /></>,
@@ -47,7 +47,6 @@ const icons = {
   info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v5" /><path d="M12 8h.01" /></>,
   chevronRight: <path d="m9 6 6 6-6 6" />,
   chevronLeft: <path d="m15 6-6 6 6 6" />,
-  menu: <><path d="M4 6h16" /><path d="M4 12h16" /><path d="M4 18h16" /></>,
 }
 
 // Recipient names are first-name-only everywhere in the donor portal. The
@@ -309,7 +308,7 @@ export default function DonorDashboard() {
   const navigate = useNavigate()
   const [tab, setTab] = useState('overview')
   const [collapsed, setCollapsed] = useState(false)
-  const [mobileOpen, setMobileOpen] = useState(false)
+  const [logoutConfirm, setLogoutConfirm] = useState(false)
   const [user, setUser] = useState(null)
   const [profile, setProfile] = useState(null)
   const [email, setEmail] = useState('')
@@ -408,10 +407,10 @@ export default function DonorDashboard() {
 
   function goToTab(key) {
     setTab(key)
-    setMobileOpen(false)
   }
 
   async function handleLogout() {
+    setLogoutConfirm(false)
     await supabase.auth.signOut()
     navigate('/donor/login')
   }
@@ -421,7 +420,7 @@ export default function DonorDashboard() {
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
   const dateLabel = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })
   const memberSince = profile?.created_at || user?.created_at
-  const showLabels = !collapsed || mobileOpen
+  const showLabels = !collapsed
 
   function distInfo(d) {
     if (!distReady) return null
@@ -665,23 +664,6 @@ export default function DonorDashboard() {
     notify('ok', 'Your donation record was downloaded.')
   }
 
-  async function handleShareImpact() {
-    const text =
-      `I have made ${stats.total} donation${stats.total === 1 ? '' : 's'} through BantayAyuda, ` +
-      `helping ${stats.barangayCount} barangay${stats.barangayCount === 1 ? '' : 's'} in Manolo Fortich. ` +
-      `${stats.households} household${stats.households === 1 ? '' : 's'} reached so far.`
-    try {
-      if (navigator.share) {
-        await navigator.share({ title: 'My BantayAyuda impact', text })
-      } else {
-        await navigator.clipboard.writeText(text)
-        notify('ok', 'Impact summary copied to your clipboard.')
-      }
-    } catch (err) {
-      if (err?.name !== 'AbortError') notify('err', 'Could not share your impact summary.')
-    }
-  }
-
   return (
     <div className="relative min-h-screen overflow-x-hidden bg-cream">
       {/* Toast */}
@@ -696,20 +678,55 @@ export default function DonorDashboard() {
         </div>
       )}
 
-      <div className="flex min-h-screen">
-        {/* Mobile drawer backdrop */}
-        {mobileOpen && (
+      {/* Log out confirmation */}
+      {logoutConfirm && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="logout-title"
+          onClick={() => setLogoutConfirm(false)}
+        >
           <div
-            className="fixed inset-0 z-40 bg-black/40 lg:hidden"
-            onClick={() => setMobileOpen(false)}
-          />
-        )}
+            className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-red-50 text-red-600">
+                <Icon path={icons.logout} className="h-5 w-5" />
+              </span>
+              <div>
+                <h2 id="logout-title" className="text-base font-bold text-ink">Log out?</h2>
+                <p className="mt-1 text-sm leading-relaxed text-muted">
+                  You will need to sign in again to view your donations and account.
+                </p>
+              </div>
+            </div>
+            <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                onClick={() => setLogoutConfirm(false)}
+                className="rounded-lg border border-line bg-white px-4 py-2 text-sm font-bold text-ink transition hover:bg-black/5"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="rounded-lg bg-red-600 px-4 py-2 text-sm font-bold text-white transition hover:bg-red-700"
+              >
+                Yes, log out
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
-        {/* ── Sidebar ── */}
+      <div className="flex min-h-screen">
+        {/* ── Sidebar (desktop only; phones use the bottom navigation) ── */}
         <aside
-          className={`no-print fixed inset-y-0 left-0 z-50 flex flex-col bg-navy text-white transition-all duration-200 lg:sticky lg:top-0 lg:h-screen
-            w-64 ${collapsed ? 'lg:w-[72px]' : 'lg:w-64'}
-            ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
+          className={`no-print sticky top-0 hidden h-screen flex-col bg-navy text-white transition-all duration-200 lg:flex
+            ${collapsed ? 'w-[72px]' : 'w-64'}`}
         >
           <button
             onClick={() => goToTab('overview')}
@@ -762,7 +779,7 @@ export default function DonorDashboard() {
               </span>
             )}
             <button
-              onClick={handleLogout}
+              onClick={() => setLogoutConfirm(true)}
               className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2.5 text-xs font-semibold text-white/70 transition-colors hover:bg-white/10 hover:text-white ${showLabels ? '' : 'justify-center'}`}
             >
               <Icon path={icons.logout} className="h-4 w-4 shrink-0" />
@@ -821,13 +838,7 @@ export default function DonorDashboard() {
                     Donor
                   </span>
                   <button
-                    onClick={handleShareImpact}
-                    className="rounded-lg bg-white keep-light px-3 py-2 text-xs font-bold text-[#2f5417] shadow-sm transition hover:bg-white/90"
-                  >
-                    Share impact
-                  </button>
-                  <button
-                    onClick={handleLogout}
+                    onClick={() => setLogoutConfirm(true)}
                     className="inline-flex items-center gap-1.5 rounded-lg border border-white/35 bg-white/10 px-3 py-2 text-xs font-bold text-white transition hover:bg-white/20"
                   >
                     <Icon path={icons.logout} className="h-3.5 w-3.5" /> Log out
@@ -1026,13 +1037,6 @@ export default function DonorDashboard() {
                         {stats.completion}% fully delivered.
                       </p>
                     </div>
-                    <button
-                      onClick={handleShareImpact}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-xs font-bold text-white transition hover:bg-white/20"
-                    >
-                      <Icon path={icons.share} className="h-4 w-4" />
-                      Share
-                    </button>
                   </div>
 
                   <div className="relative mt-5 grid grid-cols-3 gap-3">
@@ -1679,6 +1683,17 @@ export default function DonorDashboard() {
 
             {user && (
               <>
+                {/* Appearance */}
+                <Card className="p-4 sm:p-6">
+                  <h2 className="mb-1 text-sm font-bold text-ink">Appearance</h2>
+                  <p className="mb-4 text-xs text-faint">Choose how your dashboard looks. The setting is saved to your account only.</p>
+                  <ThemeToggle accent={GREEN} userId={user.id} />
+                  <p className="mt-2 text-[11px] leading-relaxed text-faint">
+                    Your light/dark choice is saved to your account on this browser and applies to your donor
+                    dashboard only.
+                  </p>
+                </Card>
+
                 {/* Profile photo */}
                 <Card className="p-4 sm:p-6">
                   <h2 className="text-sm font-bold text-ink">Profile photo</h2>
@@ -1831,7 +1846,7 @@ export default function DonorDashboard() {
                   <p className="mb-4 text-xs text-faint">Signed in as {email}.</p>
                   <button
                     type="button"
-                    onClick={handleLogout}
+                    onClick={() => setLogoutConfirm(true)}
                     className="inline-flex items-center gap-2 rounded-lg border border-line bg-white px-4 py-2.5 text-sm font-bold text-ink transition hover:border-[#4d7c0f] hover:bg-[#ECF3DF]"
                   >
                     <Icon path={icons.logout} className="h-4 w-4" />
@@ -1847,9 +1862,10 @@ export default function DonorDashboard() {
       </div>
 
       {/* ── Phone bottom navigation ── */}
-      <nav className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white/95 shadow-[0_-2px_10px_rgba(0,0,0,0.06)] backdrop-blur lg:hidden">
+      {/* z-[38] keeps it above the map (z-[35]) so its buttons stay tappable. */}
+      <nav className="no-print fixed inset-x-0 bottom-0 z-[38] border-t border-line bg-white/95 shadow-[0_-2px_10px_rgba(0,0,0,0.06)] backdrop-blur lg:hidden">
         <div className="mx-auto flex max-w-lg items-stretch" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
-          {TABS.slice(0, 4).map((t) => {
+          {TABS.map((t) => {
             const active = tab === t.key
             return (
               <button
@@ -1870,15 +1886,6 @@ export default function DonorDashboard() {
               </button>
             )
           })}
-          <button
-            onClick={() => setMobileOpen(true)}
-            className="flex flex-1 flex-col items-center gap-0.5 px-1 pb-1.5 pt-2 text-[10px] font-bold text-faint transition-colors"
-          >
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl">
-              <Icon path={icons.menu} className="h-5 w-5" />
-            </span>
-            <span>Menu</span>
-          </button>
         </div>
       </nav>
     </div>

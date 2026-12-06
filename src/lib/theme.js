@@ -3,10 +3,9 @@
 // The choice is saved PER ACCOUNT on this device (`bantayayuda-theme:<userId>`):
 // only a signed-in user who picks dark mode gets dark mode, and one user's
 // choice never changes another person's screen on a shared device. The
-// beneficiary dashboard and the admin workspace each apply `.dark` to their
-// own scope while mounted, so the public, donor, and other systems keep their
-// own look. Without a signed-in account there is no dark mode and nothing is
-// saved.
+// beneficiary and donor dashboards and the admin workspace each apply `.dark`
+// to their own scope while mounted, so the public pages keep their own look.
+// Without a signed-in account there is no dark mode and nothing is saved.
 const STORAGE_KEY = 'bantayayuda-theme'
 const THEME_EVENT = 'bantayayuda:theme'
 

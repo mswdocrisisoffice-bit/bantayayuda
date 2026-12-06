@@ -118,7 +118,7 @@ function ZoomTracker({ onZoom }) {
   return null
 }
 
-// Tapping a Served / Unserved chip moves the map to the next barangay in that
+// Tapping a Served / Underserved chip moves the map to the next barangay in that
 // group and opens its pin, so the totals above the map are a shortcut rather
 // than just a label.
 function MapFocus({ focus, markerRefs }) {
@@ -283,7 +283,7 @@ export default function BarangayMap({ height = '320px', privacy = 'initial' }) {
   }, [privacy])
 
   /* Count how many of the 22 barangays have actually received aid, so every
-     map shows a clear Served / Unserved total even before tapping a pin. */
+     map shows a clear Served / Underserved total even before tapping a pin. */
   const statusCounts = BARANGAY_POSITIONS.reduce(
     (acc, b) => {
       const s = statsByBarangay[b.name.toLowerCase()]
@@ -328,8 +328,9 @@ export default function BarangayMap({ height = '320px', privacy = 'initial' }) {
 
   return (
     // `isolate` keeps Leaflet's internal z-indexes (panes 400, controls 1000) inside this box,
-    // so the map can never paint on top of the PIN lock screen. z-35 lifts popups above the
-    // phone's bottom nav (z-30) while staying below the PIN buttons (z-40) and overlays.
+    // so the map can never paint on top of the PIN lock screen. z-[35] keeps popups above the
+    // page content while the phone bottom navigation (z-[38]) stays tappable on top of the map,
+    // and the PIN buttons (z-40) stay above both.
     <div className="relative z-[35] isolate">
       <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[10px] font-semibold text-muted sm:text-[11px]">
         <label className="flex items-center gap-1.5">
@@ -351,7 +352,7 @@ export default function BarangayMap({ height = '320px', privacy = 'initial' }) {
         )}
       </div>
 
-      {/* Always-visible served / unserved totals. Tap one to jump to the next
+      {/* Always-visible Served / Underserved totals. Tap one to jump to the next
           barangay in that group; tap again to cycle through the rest. */}
       <div className="mb-2 flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
         <button
@@ -369,11 +370,11 @@ export default function BarangayMap({ height = '320px', privacy = 'initial' }) {
           type="button"
           onClick={() => jumpTo('unserved')}
           disabled={barangayGroups.unserved.length === 0}
-          title="Show an unserved barangay on the map"
+          title="Show an underserved barangay on the map"
           className="inline-flex items-center gap-1.5 rounded-full bg-[#A32D2D]/10 px-2.5 py-1 text-[#8a2626] transition hover:bg-[#A32D2D]/20 disabled:cursor-default disabled:opacity-60"
         >
           <StatusDot color={STATUS_COLORS.unserved} />
-          Unserved: {statusCounts.unserved} / {BARANGAY_POSITIONS.length}
+          Underserved: {statusCounts.unserved} / {BARANGAY_POSITIONS.length}
           <span aria-hidden="true" className="text-[10px] opacity-70">›</span>
         </button>
         {statusCounts.partial > 0 && (
@@ -384,13 +385,13 @@ export default function BarangayMap({ height = '320px', privacy = 'initial' }) {
         )}
       </div>
       <p className="mb-2 text-[10px] font-semibold text-faint">
-        Tap Served or Unserved to jump to a barangay.
+        Tap Served or Underserved to jump to a barangay.
       </p>
 
       <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-faint">
         <span className="flex items-center gap-1"><StatusDot color={STATUS_COLORS.served} /> Served</span>
         <span className="flex items-center gap-1"><StatusDot color={STATUS_COLORS.partial} /> Partially served</span>
-        <span className="flex items-center gap-1"><StatusDot color={STATUS_COLORS.unserved} /> Unserved</span>
+        <span className="flex items-center gap-1"><StatusDot color={STATUS_COLORS.unserved} /> Underserved</span>
         <span className="flex items-center gap-1"><StatusDot color={DONOR_COLOR} shape="diamond" /> Donor location</span>
       </div>
 
@@ -423,7 +424,7 @@ export default function BarangayMap({ height = '320px', privacy = 'initial' }) {
             const distributedCount = s?.distributedCount || 0
             const hasDonations = (s?.donationCount || 0) > 0
             // "Served" means aid actually reached this barangay, not just that
-            // donations came from it. Unserved stays red until aid is recorded.
+            // donations came from it. Underserved stays red until aid is recorded.
             const isServed = householdsServed > 0 || distributedCount > 0
             const fullyServed = households > 0 && householdsServed >= households
             const partiallyServed = isServed && !fullyServed
@@ -432,7 +433,7 @@ export default function BarangayMap({ height = '320px', privacy = 'initial' }) {
             if (fullyServed) color = STATUS_COLORS.served
             else if (partiallyServed) color = STATUS_COLORS.partial
 
-            const statusLabel = fullyServed ? 'Served' : partiallyServed ? 'Partially served' : 'Unserved'
+            const statusLabel = fullyServed ? 'Served' : partiallyServed ? 'Partially served' : 'Underserved'
             const statusColor = fullyServed
               ? STATUS_COLORS.served
               : partiallyServed
