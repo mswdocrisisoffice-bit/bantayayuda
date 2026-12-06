@@ -9,6 +9,7 @@ import PasswordSecurityCard from '../../components/PasswordSecurityCard.jsx'
 import NotificationBell from '../../components/ui/NotificationBell.jsx'
 import PortalInboxBell from '../../components/ui/PortalInboxBell.jsx'
 import ThemeToggle from '../../components/ui/ThemeToggle.jsx'
+import NewsCarousel from '../../components/ui/NewsCarousel.jsx'
 import { AVATAR_PRESETS, PresetAvatarIcon } from '../../components/ui/AvatarPresets.jsx'
 import { supabase } from '../../lib/supabase.js'
 import { firstNameOnly } from '../../lib/donorDisplay.js'
@@ -309,6 +310,7 @@ export default function DonorDashboard() {
   const [tab, setTab] = useState('overview')
   const [collapsed, setCollapsed] = useState(false)
   const [logoutConfirm, setLogoutConfirm] = useState(false)
+  const [news, setNews] = useState([])
   const [user, setUser] = useState(null)
   const [profile, setProfile] = useState(null)
   const [email, setEmail] = useState('')
@@ -342,7 +344,7 @@ export default function DonorDashboard() {
       setEmail(currentUser.email || '')
 
       const meta = currentUser.user_metadata || {}
-      const [{ data: profileRow }, { data: rows }, { data: flagRows }, { data: stockRows }] = await Promise.all([
+      const [{ data: profileRow }, { data: rows }, { data: flagRows }, { data: stockRows }, { data: newsRows }] = await Promise.all([
         supabase.from('profiles').select('*').eq('id', currentUser.id).maybeSingle(),
         supabase
           .from('donations')
@@ -362,6 +364,13 @@ export default function DonorDashboard() {
           .select('id, category, item, unit, quantity_on_hand, expiration_date')
           .order('category')
           .order('item'),
+        // Published community news. Ignored when the news table is not set up yet.
+        supabase
+          .from('news')
+          .select('id, title, body, image_url, created_at')
+          .eq('published', true)
+          .order('created_at', { ascending: false })
+          .limit(10),
       ])
 
       const prof = profileRow || null
@@ -373,6 +382,7 @@ export default function DonorDashboard() {
       setDonations(rows || [])
       setFlags(flagRows || [])
       setInventory(stockRows || [])
+      setNews(newsRows || [])
 
       // Who received each donation (database returns first names only)
       const { data: dRows, error: dErr } = await supabase.rpc('donor_donation_distribution')
@@ -847,45 +857,51 @@ export default function DonorDashboard() {
               </div>
             </div>
 
-            {/* Stat cards */}
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4">
-              {statCards.map((s) => (
-                <button
-                  key={s.label}
-                  type="button"
-                  onClick={() => goToTab(s.tab)}
-                  aria-label={`${s.label}: ${s.value}. Open ${s.hint}.`}
-                  title={`Open ${s.hint}`}
-                  className="group relative h-full overflow-hidden rounded-card bg-white p-3 pt-4 text-left shadow-[0_2px_8px_rgba(0,0,0,0.1)] transition hover:-translate-y-0.5 hover:shadow-[0_6px_16px_rgba(0,0,0,0.14)] focus:outline-none focus-visible:ring-2 focus-visible:ring-donor/50 sm:p-4 sm:pt-5"
-                >
-                  <div className="absolute inset-x-0 top-0 h-1.5" style={{ background: s.accent }} />
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="text-[10px] font-semibold leading-tight text-faint sm:text-xs">{s.label}</div>
-                      <div className={`mt-1 truncate font-bold text-ink ${s.small ? 'text-base sm:text-lg' : 'text-xl sm:text-2xl'}`}>
-                        {loading ? '…' : s.value}
+            {/* Stat cards - compact, and only on Overview so tapping one always
+                moves to another screen instead of looping back to History. */}
+            {tab === 'overview' && (
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
+                {statCards.map((s) => (
+                  <button
+                    key={s.label}
+                    type="button"
+                    onClick={() => goToTab(s.tab)}
+                    aria-label={`${s.label}: ${s.value}. Open ${s.hint}.`}
+                    title={`Open ${s.hint}`}
+                    className="group relative h-full overflow-hidden rounded-card bg-white p-2.5 pt-3 text-left shadow-[0_2px_8px_rgba(0,0,0,0.1)] transition hover:-translate-y-0.5 hover:shadow-[0_6px_16px_rgba(0,0,0,0.14)] focus:outline-none focus-visible:ring-2 focus-visible:ring-donor/50 sm:p-3 sm:pt-3.5"
+                  >
+                    <div className="absolute inset-x-0 top-0 h-1" style={{ background: s.accent }} />
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-[9px] font-semibold leading-tight text-faint sm:text-[10px]">{s.label}</div>
+                        <div className={`mt-0.5 truncate font-bold text-ink ${s.small ? 'text-sm sm:text-base' : 'text-lg sm:text-xl'}`}>
+                          {loading ? '…' : s.value}
+                        </div>
+                      </div>
+                      <div
+                        className="hidden h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-black/5 transition group-hover:bg-black/10 sm:flex"
+                        style={{ color: s.accent }}
+                      >
+                        <Icon path={icons[s.icon]} className="h-3.5 w-3.5" />
                       </div>
                     </div>
                     <div
-                      className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-black/5 transition group-hover:bg-black/10 sm:flex"
+                      className="mt-1 text-[9px] font-bold opacity-70 transition group-hover:opacity-100"
                       style={{ color: s.accent }}
                     >
-                      <Icon path={icons[s.icon]} className="h-4 w-4" />
+                      Open {s.hint} →
                     </div>
-                  </div>
-                  <div
-                    className="mt-1.5 text-[10px] font-bold opacity-70 transition group-hover:opacity-100"
-                    style={{ color: s.accent }}
-                  >
-                    Open {s.hint} →
-                  </div>
-                </button>
-              ))}
-            </div>
+                  </button>
+                ))}
+              </div>
+            )}
 
         {/* ───────── Overview ───────── */}
         {tab === 'overview' && (
           <div className="mt-5 space-y-5">
+            {/* Community news - auto-advancing slides posted by the admin */}
+            <NewsCarousel items={news} />
+
             {/* Priority needs — what the MSWDO is running short of right now */}
             <Card className="p-4 sm:p-5">
               <div className="mb-3 flex flex-wrap items-start justify-between gap-2">

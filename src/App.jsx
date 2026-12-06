@@ -27,6 +27,7 @@ import ReportsTab from './pages/admin/ReportsTab.jsx'
 import RisTab from './pages/admin/RisTab.jsx'
 import ReportGenerator from './pages/admin/ReportGenerator.jsx'
 import ArchiveTab from './pages/admin/ArchiveTab.jsx'
+import NewsTab from './pages/admin/NewsTab.jsx'
 import StaffProfileTab from './pages/admin/StaffProfileTab.jsx'
 
 import BeneficiaryLogin from './pages/beneficiary/BeneficiaryLogin.jsx'
@@ -102,6 +103,7 @@ export default function App() {
           <Route path="/admin/report-generator" element={<ReportGenerator />} />
           <Route path="/admin/ris" element={<RisTab />} />
           <Route path="/admin/archive" element={<ArchiveTab />} />
+          <Route path="/admin/news" element={<NewsTab />} />
           <Route path="/admin/staff-profile" element={<StaffProfileTab />} />
           <Route path="/admin/manual" element={<AdminManual />} />
         </Route>

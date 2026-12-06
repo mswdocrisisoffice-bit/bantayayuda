@@ -580,3 +580,13 @@ canvas {
     page-break-after: avoid;
   }
 }
+/* Donor news carousel */
+@keyframes newsFadeIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes news-progress {
+  from { width: 0; }
+  to { width: 100%; }
+}
+.news-slide { animation: newsFadeIn 380ms ease-out; }

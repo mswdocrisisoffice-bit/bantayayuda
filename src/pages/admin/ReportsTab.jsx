@@ -1610,8 +1610,9 @@ export default function ReportsTab() {
           </div>
 
           {/* ── Tabs: only one section shows at a time.
-              On a phone the tabs scroll sideways instead of stacking into 3 messy rows. ── */}
-          <div ref={tabsRef} className="no-print mb-3 flex scroll-mt-4 gap-2 overflow-x-auto rounded-2xl border border-line bg-white p-2 shadow-[0_2px_8px_rgba(0,0,0,0.10)] sm:flex-wrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              On a phone they wrap into a two-column grid so every tab is visible
+              without sideways scrolling. ── */}
+          <div ref={tabsRef} className="no-print mb-3 grid scroll-mt-4 grid-cols-2 gap-2 rounded-2xl border border-line bg-white p-2 shadow-[0_2px_8px_rgba(0,0,0,0.10)] sm:flex sm:flex-wrap">
             {[
               { key: 'charts', label: 'Charts & insights', icon: 'chart' },
               { key: 'stock', label: 'Stock status', icon: 'box', badge: needsAttentionCount > 0 ? needsAttentionCount : null, warn: true },
@@ -1625,17 +1626,17 @@ export default function ReportsTab() {
                 <button
                   key={tab.key}
                   onClick={() => openTab(tab.key, { resetItemFilter: tab.key === 'beneficiaries' })}
-                  className={`flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border-2 px-3.5 py-2.5 text-xs font-extrabold transition-all duration-200 ${
+                  className={`flex w-full min-w-0 items-center gap-2 rounded-xl border-2 px-3 py-2.5 text-left text-xs font-extrabold transition-all duration-200 sm:w-auto sm:shrink-0 sm:whitespace-nowrap ${
                     active
                       ? 'border-admin bg-admin text-white shadow-md'
                       : 'border-line bg-cream/60 text-ink hover:border-admin hover:bg-admin-light hover:text-admin-dark'
                   }`}
                 >
-                  <Icon path={icons[tab.icon]} className="h-4 w-4" />
-                  {tab.label}
+                  <Icon path={icons[tab.icon]} className="h-4 w-4 shrink-0" />
+                  <span className="min-w-0 truncate">{tab.label}</span>
                   {tab.badge != null && tab.badge !== '' && (
                     <span
-                      className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ${
+                      className={`ml-auto shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none sm:ml-0 ${
                         active
                           ? 'bg-white/25 text-white'
                           : tab.warn

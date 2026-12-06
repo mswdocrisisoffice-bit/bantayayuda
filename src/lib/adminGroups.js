@@ -26,6 +26,7 @@ export const ADMIN_NAV = [
   { label: 'Report generator', to: '/admin/report-generator', icon: 'generator', hint: 'Printable accomplishment report' },
   { label: 'Requisition (RIS)', to: '/admin/ris', icon: 'doc', hint: 'Create and track requisitions' },
   { label: 'Archive', to: '/admin/archive', icon: 'archive', hint: 'Restore or delete forever' },
+  { label: 'News', to: '/admin/news', icon: 'news', hint: 'Photos and updates for donors' },
   { label: 'Staff profile', to: '/admin/staff-profile', icon: 'staff', hint: 'Your name, appearance, and guide' },
   { label: 'Messages', to: '/admin/messages', icon: 'chat', hint: 'Comments from donors and households' },
 ]
