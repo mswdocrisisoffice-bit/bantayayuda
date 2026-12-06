@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import Card from '../../components/ui/Card.jsx'
 import BarangayMap, { BARANGAY_POSITIONS } from '../../components/ui/BarangayMap.jsx'
+import NewsCarousel from '../../components/ui/NewsCarousel.jsx'
 import AdminInboxBell from '../../components/admin/AdminInboxBell.jsx'
 import { ADMIN_NAV, groupLanding, groupMatches } from '../../lib/adminGroups.js'
 import { supabase } from '../../lib/supabase.js'
@@ -279,21 +280,25 @@ export default function AdminDashboard() {
   const [beneficiaries, setBeneficiaries] = useState([])
   const [distributions, setDistributions] = useState([])
   const [inventory, setInventory] = useState([])
+  const [news, setNews] = useState([])
   const [loading, setLoading] = useState(true)
   const [lastUpdated, setLastUpdated] = useState(null)
   const [mapKey, setMapKey] = useState(0) // bump to reload the map's own data
 
   const loadStats = useCallback(async () => {
-    const [donationsRes, beneficiariesRes, distributionsRes, inventoryRes] = await Promise.all([
+    const [donationsRes, beneficiariesRes, distributionsRes, inventoryRes, newsRes] = await Promise.all([
       supabase.from('donations').select('*').neq('status', 'archived').order('created_at', { ascending: false }),
       supabase.from('beneficiaries').select('*').order('created_at', { ascending: false }),
       supabase.from('distributions').select('*').is('archived_at', null).order('created_at', { ascending: false }),
       supabase.from('inventory').select('id, category, item, unit, quantity_on_hand, expiration_date').order('category').order('item'),
+      // Latest published news. Ignored when the news table is not set up yet.
+      supabase.from('news').select('*').eq('published', true).order('created_at', { ascending: false }).limit(6),
     ])
     setDonations(donationsRes.data || [])
     setBeneficiaries(beneficiariesRes.data || [])
     setDistributions(distributionsRes.data || [])
     setInventory(inventoryRes.data || [])
+    setNews(newsRes.data || [])
     setLastUpdated(new Date())
     setLoading(false)
   }, [])
@@ -434,32 +439,32 @@ export default function AdminDashboard() {
         {statCards.map((s) => {
           const card = (
             <div
-              className="relative h-full overflow-hidden rounded-card border border-line bg-white p-3 pt-4 shadow-[0_2px_8px_rgba(0,0,0,0.1)] transition group-hover:-translate-y-0.5 group-hover:shadow-[0_8px_20px_rgba(0,0,0,0.16)] sm:p-5 sm:pt-6"
+              className="relative h-full overflow-hidden rounded-card border border-line bg-white p-2.5 pt-3 shadow-[0_2px_8px_rgba(0,0,0,0.1)] transition group-hover:-translate-y-0.5 group-hover:shadow-[0_8px_20px_rgba(0,0,0,0.16)] sm:p-4 sm:pt-4"
             >
-              <div className="absolute inset-x-0 top-0 h-1.5" style={{ background: s.accent }} />
+              <div className="absolute inset-x-0 top-0 h-1" style={{ background: s.accent }} />
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="text-[11px] font-semibold leading-tight text-muted sm:text-xs">
+                  <div className="text-[10px] font-semibold leading-tight text-muted sm:text-[11px]">
                     <span className="sm:hidden">{s.short}</span>
                     <span className="hidden sm:inline">{s.label}</span>
                   </div>
-                  <div className="mt-1 text-2xl font-bold leading-none text-ink sm:text-3xl">{loading ? '…' : s.value}</div>
-                  <div className="mt-1.5 hidden text-[11px] font-semibold sm:block" style={{ color: s.accent }}>
+                  <div className="mt-0.5 text-xl font-bold leading-none text-ink sm:mt-1 sm:text-2xl">{loading ? '…' : s.value}</div>
+                  <div className="mt-1 hidden text-[10px] font-semibold sm:block" style={{ color: s.accent }}>
                     {loading ? '' : s.sub}
                   </div>
                 </div>
-                <div className={`hidden h-11 w-11 shrink-0 items-center justify-center rounded-2xl sm:flex ${s.tone}`}>
-                  <Icon path={icons[s.icon]} className="h-5 w-5" />
+                <div className={`hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl sm:flex ${s.tone}`}>
+                  <Icon path={icons[s.icon]} className="h-4 w-4" />
                 </div>
               </div>
 
               {s.progress != null && (
-                <div className="mt-3 hidden h-1.5 overflow-hidden rounded-full bg-line-soft sm:block">
+                <div className="mt-2 hidden h-1 overflow-hidden rounded-full bg-line-soft sm:block">
                   <div className="h-full rounded-full transition-all" style={{ width: `${s.progress}%`, background: s.accent }} />
                 </div>
               )}
 
-              <div className="mt-2 flex items-center justify-between text-[10px] font-bold text-admin-dark sm:mt-3">
+              <div className="mt-1.5 flex items-center justify-between text-[9px] font-bold text-admin-dark sm:mt-2 sm:text-[10px]">
                 <span className="sm:hidden" style={{ color: s.accent }}>
                   {loading ? '' : s.sub.replace(' of Manolo Fortich', '').replace(' given aid', ' aided')}
                 </span>
@@ -480,6 +485,27 @@ export default function AdminDashboard() {
       </div>
       <div className="mx-auto mt-2 w-fit rounded-lg border border-line bg-white/85 px-3 py-1 text-center text-[11px] font-semibold text-muted sm:hidden">
         Tap cards to open pages.
+      </div>
+
+      {/* ── News: the same slides donors see ── */}
+      <div className="mt-4">
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <h2 className="text-sm font-bold text-ink">News</h2>
+          <Link to="/admin/news" className="text-[11px] font-bold text-admin-dark hover:underline">
+            Manage news →
+          </Link>
+        </div>
+        {news.length > 0 ? (
+          <NewsCarousel items={news} />
+        ) : (
+          <Card className="p-4 text-xs text-muted">
+            No news posted yet.{' '}
+            <Link to="/admin/news" className="font-bold text-admin-dark hover:underline">
+              Post the first update
+            </Link>{' '}
+            to show it on the donor dashboard.
+          </Card>
+        )}
       </div>
 
       {/* ── Stock alerts: same ≤10 cutoff as the Inventory and Reports pages ── */}
