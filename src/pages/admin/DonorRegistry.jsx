@@ -15,25 +15,6 @@ function fmtDateTime(iso) {
 }
 const norm = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ')
 
-function toCsv(rows, columns) {
-  const header = columns.map((c) => `"${c.label}"`).join(',')
-  const body = rows
-    .map((row) => columns.map((c) => `"${String(row[c.key] ?? '').replace(/"/g, '""')}"`).join(','))
-    .join('\n')
-  return `${header}\n${body}`
-}
-function downloadCsv(filename, content) {
-  const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  document.body.appendChild(a)
-  a.click()
-  document.body.removeChild(a)
-  URL.revokeObjectURL(url)
-}
-
 const CAT_COLORS = {
   'Food & Nutrition':              { bg: 'var(--cat-food-bg)', accent: 'var(--cat-food)' },
   'Hygiene & Personal Care':       { bg: 'var(--cat-hygiene-bg)', accent: 'var(--cat-hygiene)' },
@@ -205,26 +186,6 @@ export default function DonorRegistry({ donors = [], donations = [] }) {
     })
   }, [rows, search, filter])
 
-  function exportCsv() {
-    const csv = toCsv(
-      visible.map((r) => ({
-        ...r,
-        account: r.noAccount ? 'No account' : 'Registered',
-        registered: r.registered ? fmtDateTime(r.registered) : '',
-        last: r.last ? fmtDateTime(r.last) : '',
-      })),
-      [
-        { key: 'name', label: 'Name' },
-        { key: 'account', label: 'Account' },
-        { key: 'email', label: 'Email' },
-        { key: 'registered', label: 'Registered' },
-        { key: 'donations', label: 'Donations' },
-        { key: 'last', label: 'Last donation' },
-      ]
-    )
-    downloadCsv('donor_registry.csv', csv)
-  }
-
   async function archiveDonor(row) {
     setArchivingId(row.id)
     setArchiveError('')
@@ -262,9 +223,6 @@ export default function DonorRegistry({ donors = [], donations = [] }) {
     <Card className="mb-4 p-5">
       <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-sm font-bold text-ink">Donor list</h2>
-        <button onClick={exportCsv} className="no-print text-xs font-semibold text-admin-dark">
-          Export CSV ↓
-        </button>
       </div>
       <p className="mb-4 text-[11px] text-faint">
         Registered donor accounts and guests who donated without an account, newest first. Tap a donor to see the items they donated and when. Not affected by the date filter above.

@@ -7,7 +7,6 @@ import Faq from '../../components/ui/Faq.jsx'
 import PasswordSecurityCard from '../../components/PasswordSecurityCard.jsx'
 import ClaimQr from '../../components/ClaimQr.jsx'
 import NotificationBell from '../../components/ui/NotificationBell.jsx'
-import PortalInboxBell from '../../components/ui/PortalInboxBell.jsx'
 import ThemeToggle from '../../components/ui/ThemeToggle.jsx'
 import ColorPicker from '../../components/ui/ColorPicker.jsx'
 import BeneficiaryClaimForm from './BeneficiaryClaimForm.jsx'
@@ -557,12 +556,6 @@ export default function BeneficiaryDashboard() {
               {/* Bell + log out live inside the header: pinned top-right on
                   phones so they stay visible without a separate bar. */}
               <div className="absolute right-3 top-3 z-20 flex items-center gap-1.5 sm:hidden">
-                <PortalInboxBell
-                  userId={userId}
-                  role="beneficiary"
-                  tone="dark"
-                  accent="var(--beneficiary)"
-                />
                 <NotificationBell
                   userId={userId}
                   tone="dark"
@@ -592,14 +585,6 @@ export default function BeneficiaryDashboard() {
                 </div>
                 <div className="flex w-full flex-col items-end gap-2 text-right sm:w-auto">
                   <div className="flex items-center gap-2">
-                    <div className="hidden sm:block">
-                      <PortalInboxBell
-                        userId={userId}
-                        role="beneficiary"
-                        tone="dark"
-                        accent="var(--beneficiary)"
-                      />
-                    </div>
                     <div className="hidden sm:block">
                       <NotificationBell
                         userId={userId}

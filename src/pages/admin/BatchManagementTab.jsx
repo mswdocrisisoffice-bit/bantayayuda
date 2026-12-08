@@ -152,6 +152,7 @@ export default function BatchManagementTab({ embedded = false }) {
             </svg>
           }
           className="mb-4"
+          showBell={false}
         />
       )}
 

@@ -7,7 +7,6 @@ import BarangayMap from '../../components/ui/BarangayMap.jsx'
 import Faq from '../../components/ui/Faq.jsx'
 import PasswordSecurityCard from '../../components/PasswordSecurityCard.jsx'
 import NotificationBell from '../../components/ui/NotificationBell.jsx'
-import PortalInboxBell from '../../components/ui/PortalInboxBell.jsx'
 import ThemeToggle from '../../components/ui/ThemeToggle.jsx'
 import NewsCarousel from '../../components/ui/NewsCarousel.jsx'
 import { AVATAR_PRESETS, PresetAvatarIcon } from '../../components/ui/AvatarPresets.jsx'
@@ -207,23 +206,7 @@ const FAQ_HELP = [
     q: 'Is my personal information public?',
     a: 'No. Public pages show totals only.',
   },
-  {
-    q: 'Can I download a copy of my donations?',
-    a: 'Open Settings → Data & privacy → Download my record.',
-  },
 ]
-
-function downloadCsv(filename, content) {
-  const blob = new Blob([content], { type: 'text/csv;charset=utf-8' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  document.body.appendChild(a)
-  a.click()
-  document.body.removeChild(a)
-  URL.revokeObjectURL(url)
-}
 
 const donorInput =
   'w-full rounded-lg border border-line bg-white px-3 py-2 text-sm outline-none transition focus:border-[#4d7c0f] focus:ring-2 focus:ring-[#4d7c0f]/20 disabled:bg-slate-50 disabled:text-faint'
@@ -651,30 +634,6 @@ export default function DonorDashboard() {
     notify('ok', 'Avatar updated.')
   }
 
-  function handleDownloadCsv() {
-    const header = ['Item', 'Category', 'Quantity', 'Unit', 'Barangay', 'Status', 'Payment method', 'Reference', 'Recorded on', 'Delivery status']
-    const rows = donations.map((d) => {
-      const info = distInfo(d)
-      return [
-        d.item,
-        d.category,
-        d.quantity,
-        d.unit,
-        d.barangay,
-        d.status,
-        d.payment_method,
-        d.payment_reference,
-        fmtDateTime(d.created_at),
-        info ? DIST_STYLES[info.status].label : '',
-      ]
-    })
-    const csv = [header, ...rows]
-      .map((row) => row.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','))
-      .join('\n')
-    downloadCsv(`bantayayuda-donations-${new Date().toISOString().slice(0, 10)}.csv`, csv)
-    notify('ok', 'Your donation record was downloaded.')
-  }
-
   return (
     <div className="relative min-h-screen overflow-x-hidden bg-cream">
       {/* Toast */}
@@ -832,12 +791,6 @@ export default function DonorDashboard() {
                   </div>
                 </div>
                 <div className="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">
-                  <PortalInboxBell
-                    userId={user?.id}
-                    role="donor"
-                    tone="dark"
-                    accent="#4d7c0f"
-                  />
                   <NotificationBell
                     userId={user?.id}
                     tone="dark"
@@ -1821,28 +1774,7 @@ export default function DonorDashboard() {
                 {/* Data & privacy */}
                 <Card className="p-4 sm:p-6">
                   <h2 className="mb-1 text-sm font-bold text-ink">Data &amp; privacy</h2>
-                  <p className="mb-4 text-xs text-faint">Download your record.</p>
-                  <div className="space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line-soft p-3">
-                      <div className="flex items-start gap-3">
-                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-black/5 text-muted">
-                          <Icon path={icons.download} className="h-4 w-4" />
-                        </span>
-                        <div>
-                          <div className="text-xs font-bold text-ink">Download my record</div>
-                          <div className="text-[11px] text-faint">Download donations as CSV.</div>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={handleDownloadCsv}
-                        disabled={donations.length === 0}
-                        className="rounded-lg border border-line bg-white px-3.5 py-2 text-xs font-bold text-ink transition hover:bg-black/5 disabled:opacity-50"
-                      >
-                        Download CSV
-                      </button>
-                    </div>
-
+                  <div className="mt-4 space-y-3">
                     <div className="flex items-start gap-3 rounded-xl border border-line-soft p-3">
                       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-black/5 text-muted">
                         <Icon path={icons.shield} className="h-4 w-4" />

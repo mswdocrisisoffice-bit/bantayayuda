@@ -41,30 +41,6 @@ function householdKey(row) {
   return row.household_id || `name:${String(row.household_head || '').trim().toLowerCase()}`
 }
 
-function toCsv(rows, columns) {
-  const header = columns.map((c) => `"${c.label}"`).join(',')
-  const body = rows
-    .map((row) =>
-      columns
-        .map((c) => `"${String(row[c.key] ?? '').replace(/"/g, '""')}"`)
-        .join(',')
-    )
-    .join('\n')
-  return `${header}\n${body}`
-}
-
-function downloadCsv(filename, content) {
-  const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = filename
-  document.body.appendChild(link)
-  link.click()
-  document.body.removeChild(link)
-  URL.revokeObjectURL(url)
-}
-
 function Detail({ label, value, mono }) {
   return (
     <div className="min-w-0">
@@ -232,38 +208,6 @@ export default function DistributionRecordTab() {
     setSearch('')
   }
 
-  function exportCsv() {
-    const csv = toCsv(
-      filtered.map((d) => ({
-        released_at: fmtDateTime(d.released_at),
-        serial_number: d.serial_number,
-        household_head: d.household_head,
-        barangay: d.barangay,
-        batch: d.batch_id ? batchLabel(d.batch_id) : 'Walk-in aid',
-        category: d.category,
-        item: d.item,
-        quantity: d.quantity,
-        unit: d.unit,
-        released_by: staffName(d.released_by),
-        recorded_at: fmtDateTime(d.created_at),
-      })),
-      [
-        { key: 'released_at', label: 'Date released' },
-        { key: 'serial_number', label: 'QR code' },
-        { key: 'household_head', label: 'Household' },
-        { key: 'barangay', label: 'Barangay' },
-        { key: 'batch', label: 'Batch' },
-        { key: 'category', label: 'Category' },
-        { key: 'item', label: 'Item' },
-        { key: 'quantity', label: 'Quantity' },
-        { key: 'unit', label: 'Unit' },
-        { key: 'released_by', label: 'Released by' },
-        { key: 'recorded_at', label: 'Aid recorded at' },
-      ]
-    )
-    downloadCsv(`distribution_record_${dateFrom || 'all'}_${dateTo || 'all'}.csv`, csv)
-  }
-
   const summaryCards = [
     { label: 'Released records', value: filtered.length, tone: 'text-admin-dark' },
     { label: 'Households served', value: householdsServed, tone: 'text-beneficiary-dark' },
@@ -285,14 +229,6 @@ export default function DistributionRecordTab() {
         >
           Release aid
         </Link>
-        <button
-          type="button"
-          onClick={exportCsv}
-          disabled={loading || filtered.length === 0}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 px-3 py-2.5 text-xs font-bold text-white transition hover:bg-white/25 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          <Icon path={icons.download} className="h-4 w-4" /> Export CSV
-        </button>
         <button
           type="button"
           onClick={() => printArea(rootRef.current)}

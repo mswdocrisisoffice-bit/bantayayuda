@@ -12,30 +12,6 @@ import { BARANGAY_POSITIONS } from '../../components/ui/BarangayMap.jsx'
 import { printArea, usePrintArea } from '../../lib/print.js'
 import { supabase } from '../../lib/supabase.js'
 
-function toCsv(rows, columns) {
-  const header = columns.map((c) => `"${c.label}"`).join(',')
-  const body = rows
-    .map((row) =>
-      columns
-        .map((c) => `"${String(row[c.key] ?? '').replace(/"/g, '""')}"`)
-        .join(',')
-    )
-    .join('\n')
-  return `${header}\n${body}`
-}
-
-function downloadCsv(filename, csvContent) {
-  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = filename
-  document.body.appendChild(link)
-  link.click()
-  document.body.removeChild(link)
-  URL.revokeObjectURL(url)
-}
-
 function formatDateTime(iso) {
   if (!iso) return '—'
   const d = new Date(iso)
@@ -1268,50 +1244,6 @@ export default function ReportsTab() {
       .sort((a, b) => new Date(b.donations[0]?.created_at || 0) - new Date(a.donations[0]?.created_at || 0))
   }, [donors, donations])
 
-  function exportDistributionsCsv() {
-    const rows = filteredDistributions.map((d) => ({
-      ...d,
-      claim_status: claimStatus(d),
-      released_at_label: d.released_at ? formatDateTime(d.released_at) : '',
-    }))
-    const csv = toCsv(rows, [
-      { key: 'created_at', label: 'Date & time' },
-      { key: 'serial_number', label: 'Serial number' },
-      { key: 'household_head', label: 'Household head' },
-      { key: 'barangay', label: 'Barangay' },
-      { key: 'category', label: 'Category' },
-      { key: 'item', label: 'Item' },
-      { key: 'quantity', label: 'Quantity' },
-      { key: 'unit', label: 'Unit' },
-      { key: 'claim_status', label: 'Claim status' },
-      { key: 'released_at_label', label: 'Released at' },
-      { key: 'status', label: 'Status' },
-    ])
-    downloadCsv(`distributions_report_${dateFrom || 'all'}_${dateTo || 'all'}.csv`, csv)
-  }
-
-  function exportBarangaySummaryCsv() {
-    const csv = toCsv(barangaySummary, [
-      { key: 'label', label: 'Barangay' },
-      { key: 'donations', label: 'Donations from barangay' },
-      { key: 'confirmed', label: 'Confirmed' },
-      { key: 'distributions', label: 'Distribution records' },
-      { key: 'households', label: 'Households given aid' },
-    ])
-    downloadCsv(`barangay_summary_${dateFrom || 'all'}_${dateTo || 'all'}.csv`, csv)
-  }
-
-  function exportStockStatusCsv() {
-    const csv = toCsv(stockStatus, [
-      { key: 'category', label: 'Category' },
-      { key: 'item', label: 'Item' },
-      { key: 'unit', label: 'Unit' },
-      { key: 'remaining', label: 'Stock remaining' },
-      { key: 'given_out', label: 'Given out (in range)' },
-    ])
-    downloadCsv(`stock_status_${dateFrom || 'all'}_${dateTo || 'all'}.csv`, csv)
-  }
-
   function toggleBeneficiary(key) {
     setOpenBeneficiaries((cur) => ({ ...cur, [key]: !cur[key] }))
   }
@@ -1673,12 +1605,6 @@ export default function ReportsTab() {
                   <span className="no-print"> Tap an item to see who received it.</span>
                 </p>
               </div>
-              <button
-                onClick={exportStockStatusCsv}
-                className="no-print inline-flex items-center rounded-lg border-2 border-admin bg-admin px-3 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-admin-dark"
-              >
-                Export CSV ↓
-              </button>
             </div>
 
             <div className="no-print mb-4 flex flex-wrap gap-2">
@@ -1841,12 +1767,6 @@ export default function ReportsTab() {
                 >
                   Collapse all
                 </button>
-                <button
-                  onClick={exportDistributionsCsv}
-                  className="no-print inline-flex items-center rounded-lg border-2 border-admin bg-admin px-3 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-admin-dark"
-                >
-                  Export CSV ↓
-                </button>
               </div>
             </div>
             </Card>
@@ -1884,12 +1804,6 @@ export default function ReportsTab() {
           <Card className="mb-4 p-5">
             <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-bold text-ink">Barangay summary</h2>
-              <button
-                onClick={exportBarangaySummaryCsv}
-                className="no-print inline-flex items-center rounded-lg border-2 border-admin bg-admin px-3 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-admin-dark"
-              >
-                Export CSV ↓
-              </button>
             </div>
             <p className="mb-3 text-[11px] text-faint">
               <span className="font-semibold text-donor-dark">Donations</span> = came from that barangay.{' '}

@@ -226,7 +226,7 @@ const SECTIONS = [
       'The What was distributed panel totals the quantity per item and unit for the current filter — this is the list of items actually given out.',
       'Use the search box to find an item, household, QR code, batch or staff member. Filter by release date, batch (or walk-in aid) and barangay; use Day, Weekly, Monthly or All for quick dates.',
       'Each record shows the item and quantity, household, barangay, batch, releasing staff and QR code. Records are newest first.',
-      'Tap Export CSV for a spreadsheet or Print for a paper copy of the filtered record.',
+      'Tap Print for a paper copy of the filtered record.',
     ],
     tips: [
       'Only QRs confirmed in Release aid appear here. Aid that is assigned but not yet released remains in Reports and Release aid.',
@@ -267,7 +267,7 @@ const SECTIONS = [
       'Switch between Charts & insights, Stock status, Beneficiaries, Barangay summary, Donors, and Donor registry.',
       'In the Beneficiaries tab, every registered household is listed — including those that have not been given aid yet, accounts still pending profile completion, and households marked deceased. They show a No aid yet, Pending profile, or Deceased badge; transfers and status notes appear as text. Tap one to see its details. Households that received aid show their serial and distribution records.',
       'Claimed means the QR was scanned in Release aid and the item was actually handed over. Unclaimed means the aid is assigned but still waiting for release. Reports shows both together: the summary cards show claimed and unclaimed counts and item totals, and each household card shows its own claimed/unclaimed badges.',
-      'Tap Export CSV to download the tab you are looking at, or Print report for a paper copy. The distribution CSV includes Claim status and Released at columns.',
+      'Tap Print report for a paper copy of the tab you are looking at.',
       'The Donors tab shows what each registered donor gave and when. Messages and replies are handled in the Messenger inbox, not here.',
       'In the Donor registry tab, the Donor list and Private donor list sit side by side. The Donor list includes guests who donated without an account and shows the items they gave. Use the Private donor list to Enable or Disable a private donor as an aid source. Enabled donors appear in the staff assignment list with only the first letter of the name.',
       'Distribution records can be corrected with Edit or removed with Archive.',

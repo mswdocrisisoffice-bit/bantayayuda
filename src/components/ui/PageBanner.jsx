@@ -9,7 +9,7 @@ import AdminInboxBell from '../admin/AdminInboxBell.jsx'
     description  one short line under the title
     icon         optional node shown in the tinted square
     children     optional buttons shown on the right (desktop) / below (phone)
-    showBell     show the messages bell at the top-right (default true)
+    showBell     show the messages bell at the top-right (default false)
     className    extra classes, e.g. "no-print mb-3"
 */
 export default function PageBanner({
@@ -17,7 +17,7 @@ export default function PageBanner({
   description,
   icon,
   children,
-  showBell = true,
+  showBell = false,
   className = 'mb-4 sm:mb-6',
 }) {
   return (

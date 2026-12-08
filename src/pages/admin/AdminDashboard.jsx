@@ -3,7 +3,6 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import Card from '../../components/ui/Card.jsx'
 import BarangayMap, { BARANGAY_POSITIONS } from '../../components/ui/BarangayMap.jsx'
 import NewsCarousel from '../../components/ui/NewsCarousel.jsx'
-import AdminInboxBell from '../../components/admin/AdminInboxBell.jsx'
 import { ADMIN_NAV, groupLanding, groupMatches } from '../../lib/adminGroups.js'
 import { supabase } from '../../lib/supabase.js'
 import { EXPIRY_WARNING_DAYS, expiryInfo } from '../../lib/expiry.js'
@@ -59,7 +58,6 @@ const GROUPS = [
   { title: 'Donations & stock', items: [navTo('/admin/donations'), navTo('/admin/inventory')] },
   { title: 'Reports', items: [navTo('/admin/reports'), navTo('/admin/report-generator'), navTo('/admin/ris')] },
   { title: 'Account', items: [navTo('/admin/archive'), navTo('/admin/news'), navTo('/admin/staff-profile')] },
-  { title: null, items: [navTo('/admin/messages')] },
 ]
 
 export function AdminTabs({ collapsed, setCollapsed, mobileOpen, setMobileOpen }) {
@@ -414,7 +412,6 @@ export default function AdminDashboard() {
             </div>
           </div>
           <div className="flex w-full flex-wrap items-center justify-between gap-2 sm:w-auto sm:justify-end">
-            <AdminInboxBell tone="dark" />
             <span className="flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[11px] font-semibold">
               <span className="h-2 w-2 animate-pulse rounded-full bg-green-300" />
               Live

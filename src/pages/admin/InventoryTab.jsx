@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Card from '../../components/ui/Card.jsx'
-import AdminInboxBell from '../../components/admin/AdminInboxBell.jsx'
 import { supabase } from '../../lib/supabase.js'
 import { EXPIRY_WARNING_DAYS, expiryInfo, formatExpiry } from '../../lib/expiry.js'
 import StockDetailsModal from './Stockdetailsmodal.jsx'
@@ -200,9 +199,6 @@ export default function InventoryTab() {
               </p>
               <p className="mt-0.5 text-[11px] text-white/75 sm:hidden">Tap an item to see its donors.</p>
             </div>
-          </div>
-          <div className="shrink-0">
-            <AdminInboxBell tone="dark" />
           </div>
         </div>
       </div>
