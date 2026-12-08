@@ -145,7 +145,7 @@ export default function BatchManagementTab({ embedded = false }) {
       {!embedded && (
         <PageBanner
           title="Batch Management"
-          description="Plan a distribution event: choose donations and eligible households, set the date and barangay, then track release."
+          description="Plan, track and complete aid distribution batches."
           icon={
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6">
               <path d="M3 7h18v4H3z" /><path d="M5 11v9h14v-9" /><path d="M12 11v9" /><path d="M12 7V4" /><path d="M9 7c0-2 1.5-3 3-3s3 1 3 3" />
@@ -158,7 +158,7 @@ export default function BatchManagementTab({ embedded = false }) {
 
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-faint">
-          Uses the Donations, Inventory and Individual aid records. A donation or household already in a Pending or Ongoing batch cannot be added to another batch until that batch is Completed.
+          A donation or household in a Pending or Ongoing batch can’t join another until that batch is Completed.
         </p>
         <button type="button" onClick={() => { setNotice(''); setShowForm(true) }}
           className="rounded-lg bg-admin px-4 py-2 text-xs font-bold text-white hover:bg-admin-dark">
@@ -204,7 +204,7 @@ export default function BatchManagementTab({ embedded = false }) {
       ) : shown.length === 0 ? (
         <Card className="p-8 text-center">
           <p className="text-sm font-bold text-ink">No batches yet</p>
-          <p className="mt-1 text-xs text-faint">Tap New batch to select donations and households for a distribution event.</p>
+          <p className="mt-1 text-xs text-faint">Tap New batch to start planning.</p>
         </Card>
       ) : (
         <div className="space-y-3">
@@ -334,9 +334,7 @@ export default function BatchManagementTab({ embedded = false }) {
       )}
 
       <p className="mt-4 text-[11px] text-faint">
-        Households planned: {served} — counted once even if the same household appears in more than one batch.{' '}
-        QRs released: {releasedCount} of {distributions.length}. Creating a batch does not reduce stock; stock changes only when a confirmed donation is recorded.
-        Scan each QR in Release aid to record the hand-over.
+        Households planned: {served} · QRs released: {releasedCount} of {distributions.length}. A batch doesn’t reduce stock; scan each QR in Release aid to record the hand-over.
       </p>
 
       {showForm && (

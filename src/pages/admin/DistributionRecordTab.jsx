@@ -219,7 +219,7 @@ export default function DistributionRecordTab() {
     <div ref={rootRef} className="print-root">
       <PageBanner
         title="Distribution record"
-        description="What was actually handed over: item, quantity, household, batch, date and releasing staff."
+        description="Released aid: item, household, batch, date and staff."
         icon={<Icon path={icons.record} className="h-6 w-6" />}
         className="no-print mb-4"
       >
@@ -376,7 +376,7 @@ export default function DistributionRecordTab() {
         <Card className="p-8 text-center">
           <p className="text-sm font-bold text-ink">No distribution records yet</p>
           <p className="mx-auto mt-1 max-w-md text-xs text-faint">
-            Records appear here after a QR is scanned in Release aid. Aid that is only assigned is still waiting to be given.
+            Records appear after a QR is scanned in Release aid.
           </p>
           <Link to="/admin/distribution" className="mt-3 inline-block text-xs font-bold text-admin-dark hover:underline">
             Open Release aid →
@@ -413,7 +413,7 @@ export default function DistributionRecordTab() {
       )}
 
       <p className="mt-3 text-[11px] text-faint">
-        Only confirmed hand-over records are listed. Archived records stay in the Archive tab. Showing the latest 1,000 released records.
+        Confirmed hand-overs only. Archived records are in Archive. Showing the latest 1,000.
       </p>
     </div>
   )

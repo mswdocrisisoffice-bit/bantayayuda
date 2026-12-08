@@ -829,7 +829,7 @@ export default function BeneficiaryRegistryTab({ embedded = false }) {
       {!embedded && (
         <PageBanner
           title="Individual aid"
-          description="Verify one household, assign its aid and QR, and spot possible duplicate registrations."
+          description="Verify a household, assign aid and QR, and spot duplicate registrations."
           icon={<Icon path={icons.users} className="h-6 w-6 sm:h-7 sm:w-7" />}
           className="mb-3"
         />
@@ -921,8 +921,8 @@ export default function BeneficiaryRegistryTab({ embedded = false }) {
       )}
 
       <p className="mb-3 text-[11px] text-faint">
-        Use <span className="font-bold text-admin-dark">Verify &amp; assign aid</span> on a household card for a single walk-in.
-        For the same aid to many households, open <span className="font-bold text-admin-dark">Aid distribution</span> in the blue Admin menu, then choose <span className="font-bold text-admin-dark">Batch distribution</span>.
+        Use <span className="font-bold text-admin-dark">Verify &amp; assign aid</span> for one walk-in.
+        For many households, open <span className="font-bold text-admin-dark">Aid distribution</span> → <span className="font-bold text-admin-dark">Batch distribution</span>.
       </p>
 
       {loading && <p className="text-xs text-faint">Loading…</p>}
@@ -1264,12 +1264,8 @@ export default function BeneficiaryRegistryTab({ embedded = false }) {
       </div>
 
       <p className="mt-4 text-[11px] text-faint">
-        Select several households to verify and give the same item to each one; each household gets its own QR.
-        You can also open one household and use Verify &amp; assign aid. Only verified households can receive aid.
-        The QR appears in the household’s beneficiary dashboard; staff scan it in Release aid to record the hand-over.
-        “Aid in last 30 days” marks households that received aid recently, so you can avoid giving duplicates.
-        Changing a barangay keeps the old one as a transfer note. Deceased households stay visible with a badge but cannot receive new aid.
-        Archived households appear in Archive and can be restored there.
+        Select several households to give the same item; each gets its own QR. Only verified households can receive aid.
+        “Aid in last 30 days” flags recent recipients. Deceased households can’t receive new aid; archived ones can be restored from Archive.
       </p>
 
       {archiveTarget && (

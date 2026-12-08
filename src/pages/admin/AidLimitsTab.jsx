@@ -253,7 +253,7 @@ export default function AidLimitsTab() {
     <>
       <PageBanner
         title="Aid limits"
-        description="Set how many times a beneficiary household can receive aid. The limit is checked when staff assign aid and again when a QR is released."
+        description="Set how many times a household can receive aid. Checked when assigning and when releasing."
         icon={<Icon path={icons.limit} className="h-6 w-6 sm:h-7 sm:w-7" />}
         className="mb-4"
       />
@@ -298,8 +298,7 @@ export default function AidLimitsTab() {
         <div className="mb-3 border-b border-line-soft pb-3">
           <h2 className="text-sm font-bold text-ink">Default limit for every household</h2>
           <p className="mt-1 text-[11px] leading-relaxed text-faint">
-            Leave the number blank for no limit. Each assigned QR reserves one slot; archived records
-            free the slot again. Released aid outside the selected period is not counted.
+            Blank means no limit. Each QR reserves one slot; archived records free it again.
           </p>
         </div>
 
@@ -344,8 +343,7 @@ export default function AidLimitsTab() {
           <div>
             <h2 className="text-sm font-bold text-ink">Household limits</h2>
             <p className="mt-1 text-[11px] text-faint">
-              Used counts assigned QRs plus released aid in the current period. A custom value replaces
-              the global limit for that household.
+              Used = assigned QRs + released aid this period. A custom value replaces the global limit.
             </p>
           </div>
           <div className="relative w-full sm:w-64">
@@ -465,9 +463,8 @@ export default function AidLimitsTab() {
       </Card>
 
       <p className="mt-4 text-[11px] text-faint">
-        Example: a limit of 1 per month lets a household receive one aid record this month. After it is
-        released, another QR cannot be assigned until the next month. If staff lower a limit below what
-        was already assigned, release is blocked until extra QRs are archived or the limit is raised.
+        Example: 1 per month allows one aid this month. Lowering a limit below assigned QRs blocks
+        release until extra QRs are archived or the limit is raised.
       </p>
     </>
   )

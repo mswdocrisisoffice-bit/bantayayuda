@@ -284,7 +284,7 @@ export default function ReviewDistributionsTab() {
     <>
       <PageBanner
         title="Release aid"
-        description="Scan the QR in the beneficiary’s dashboard to see the assigned item, then confirm the hand-over. Assign items in Aid distribution → Individual aid."
+        description="Scan the beneficiary’s QR, check the item, then confirm the hand-over."
         icon={<Icon path={icons.qr} className="h-6 w-6" />}
         className="mb-4"
       >
@@ -312,8 +312,8 @@ export default function ReviewDistributionsTab() {
 
       {/* Scan / type a QR */}
       <Card className="p-4 sm:p-6">
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="min-w-0 flex-1">
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
+          <div className="min-w-0 sm:flex-1">
             <label className="mb-1 block text-xs font-bold text-ink">Find an aid QR</label>
             <input
               value={search}
@@ -328,7 +328,7 @@ export default function ReviewDistributionsTab() {
               className={inputClass}
             />
             <p className="mt-1 text-[11px] text-faint">
-              Scan the QR — or type its code and press Enter — to load the record. You can also tap a record in the list below.
+              Scan the QR or type its code, then press Enter. You can also tap a record below.
             </p>
           </div>
           <div className="pb-0.5">
@@ -337,7 +337,7 @@ export default function ReviewDistributionsTab() {
           <button
             type="button"
             onClick={load}
-            className="mb-0.5 inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-2 text-xs font-bold text-admin-dark hover:bg-line-soft"
+            className="mb-0.5 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-line bg-white px-3 py-2 text-xs font-bold text-admin-dark hover:bg-line-soft sm:w-auto"
           >
             <Icon path={icons.refresh} className="h-3.5 w-3.5" /> Refresh
           </button>
@@ -349,7 +349,7 @@ export default function ReviewDistributionsTab() {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="text-[10px] font-bold uppercase tracking-wide text-beneficiary-dark">Aid to give</p>
-                <h3 className="mt-1 truncate text-lg font-extrabold text-ink">{scanned.item || 'Aid item'}</h3>
+                <h3 className="mt-1 break-words text-lg font-extrabold text-ink">{scanned.item || 'Aid item'}</h3>
                 <p className="text-sm font-bold text-beneficiary-dark">
                   {scanned.quantity ?? '—'} {scanned.unit || ''}
                 </p>
@@ -371,7 +371,7 @@ export default function ReviewDistributionsTab() {
               <Detail label="Contact" value={scanned.contact_primary || '—'} />
             </div>
 
-            <div className="mt-4 flex flex-col items-center gap-3 border-t border-beneficiary-border pt-4 sm:flex-row sm:justify-between">
+            <div className="mt-4 flex flex-col-reverse items-center gap-3 border-t border-beneficiary-border pt-4 sm:flex-row sm:justify-between">
               <div className="text-center">
                 <ClaimQr code={scanned.serial_number} size={112} compact />
                 <p className="mt-1 text-[10px] text-faint">Match this with the beneficiary's screen</p>
@@ -401,7 +401,7 @@ export default function ReviewDistributionsTab() {
                       Decline / cancel this aid
                     </button>
                     <p className="max-w-[15rem] text-[10px] leading-relaxed text-faint">
-                      Wrong beneficiary or item? Decline it instead of releasing. The QR moves to Archive and the aid slot is freed.
+                      Wrong beneficiary or item? Decline it. The QR moves to Archive and the slot is freed.
                     </p>
                   </div>
                 )}
@@ -459,8 +459,7 @@ export default function ReviewDistributionsTab() {
           <span className="font-bold text-ink">
             Showing: {STATUS_FILTERS.find((f) => f.value === statusFilter)?.label} · {PERIOD_OPTIONS.find((p) => p.value === period)?.label}.
           </span>{' '}
-          {STATUS_FILTERS.find((f) => f.value === statusFilter)?.hint}. Short periods use the hand-over date for
-          released aid and the assignment date for aid still waiting. Tap any record below to check its details.
+          {STATUS_FILTERS.find((f) => f.value === statusFilter)?.hint}. Tap a record for details.
         </div>
 
         {/* All assigned aid, so staff can also release by tapping a row */}
@@ -505,7 +504,7 @@ export default function ReviewDistributionsTab() {
                 }`}
               >
                 <div className="min-w-0">
-                  <div className="truncate text-sm font-bold text-ink">
+                  <div className="break-words text-sm font-bold text-ink">
                     {row.household_head || 'Unnamed household'}
                   </div>
                   <div className="text-[11px] text-faint">

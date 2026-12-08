@@ -15,7 +15,7 @@ export default function AdminGroupTabs({ group }) {
   return (
     <>
       <div
-        className="no-print mb-4 flex items-center gap-2 overflow-x-auto rounded-xl border border-line bg-white/85 p-1.5 shadow-[0_1px_4px_rgba(0,0,0,0.05)]"
+        className="no-print mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white/85 p-1.5 shadow-[0_1px_4px_rgba(0,0,0,0.05)]"
         aria-label={`${data.label} pages`}
       >
         <span className="hidden shrink-0 px-2 text-[10px] font-bold uppercase tracking-wide text-faint sm:inline">

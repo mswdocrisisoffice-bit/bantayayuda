@@ -356,7 +356,7 @@ export default function BatchFormModal({ onClose, onCreated }) {
       return
     }
     if (hasQuantityProblem) {
-      setError('Check the quantities — use whole numbers, keep the planned total within the donation and stock on hand, and make sure a split total is at least the number of households.')
+      setError('Check quantities: whole numbers, within donation and stock, and a split total of at least the household count.')
       return
     }
     if (limitProblems.length > 0) {
@@ -364,7 +364,7 @@ export default function BatchFormModal({ onClose, onCreated }) {
         .map((p) => `${displayName(p.household)} (${p.projected} of ${p.state.limit})`)
         .join(', ')
       setError(
-        `Aid limit would be exceeded for ${names}. Remove some items or households, archive an unreleased QR, or raise the limit in Aid limits.`
+        `Aid limit exceeded for ${names}. Remove items or households, or raise the limit in Aid limits.`
       )
       return
     }
@@ -528,7 +528,7 @@ export default function BatchFormModal({ onClose, onCreated }) {
         <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-line-soft bg-white px-4 py-3.5 sm:px-5">
           <div>
             <h2 className="text-base font-bold text-ink">New batch</h2>
-            <p className="text-xs text-faint">Plan one distribution event and create its QR records.</p>
+            <p className="text-xs text-faint">Plan one event and create its QR records.</p>
           </div>
           <button type="button" onClick={onClose} disabled={saving} aria-label="Close"
             className="shrink-0 rounded-lg px-2.5 py-1 text-sm font-semibold text-faint hover:bg-line-soft hover:text-ink disabled:opacity-50">
@@ -584,7 +584,7 @@ export default function BatchFormModal({ onClose, onCreated }) {
               <div>
                 <p className="text-xs font-bold text-ink">Select donations ({selectedDonations.size})</p>
                 <p className="text-[11px] text-faint">
-                  Only confirmed donations not already in an active batch. Choose <span className="font-bold text-admin-dark">Qty / household</span>, or <span className="font-bold text-admin-dark">Split total</span> to divide one amount equally (e.g. 5000 ÷ 5 = 1000 each).
+                  Confirmed donations not in an active batch. Use <span className="font-bold text-admin-dark">Qty / household</span> or <span className="font-bold text-admin-dark">Split total</span> (e.g. 5000 ÷ 5 = 1000 each).
                 </p>
               </div>
             </div>
@@ -662,7 +662,7 @@ export default function BatchFormModal({ onClose, onCreated }) {
               <div>
                 <p className="text-xs font-bold text-ink">Select eligible households ({selectedHouseholds.size})</p>
                 <p className="text-[11px] text-faint">
-                  All registered accounts in the chosen barangay are listed, including accounts not yet verified. Selecting an unverified account verifies it when the batch is created. An unreleased QR is reused instead of creating a duplicate. Accounts already in another Pending or Ongoing batch or at their aid limit cannot be selected.
+                  Includes unverified accounts (verified when the batch is created). Unreleased QRs are reused. Can’t select someone in another active batch or at their aid limit.
                 </p>
               </div>
               <button type="button" onClick={toggleAllShown} disabled={selectableShown.length === 0}
@@ -673,9 +673,8 @@ export default function BatchFormModal({ onClose, onCreated }) {
             </div>
             {limitSetupNeeded && (
               <p className="mb-2 rounded-lg border border-warn-text bg-warn-bg px-3 py-2 text-[11px] text-warn-text">
-                Aid limits are not set up yet. Run{' '}
-                <span className="font-mono font-semibold">{LIMIT_MIGRATION}</span> in the Supabase SQL
-                Editor so limits are shown and enforced.
+                Aid limits aren’t set up. Run{' '}
+                <span className="font-mono font-semibold">{LIMIT_MIGRATION}</span> in Supabase.
               </p>
             )}
             <div className="mb-2 grid gap-2 sm:grid-cols-2">
@@ -701,7 +700,7 @@ export default function BatchFormModal({ onClose, onCreated }) {
                   No registered households{householdBarangay ? ` in Brgy. ${householdBarangay}` : ''}.
                 </p>
                 <p className="mt-1 text-[10px] text-faint">
-                  Accounts appear here after beneficiaries register and choose a barangay. If they registered but are missing, run 20261201_verified_assigned_aid.sql in Supabase.
+                  Accounts appear after beneficiaries register. Missing? Run 20261201_verified_assigned_aid.sql in Supabase.
                 </p>
               </div>
             ) : (
@@ -749,9 +748,9 @@ export default function BatchFormModal({ onClose, onCreated }) {
               </div>
             )}
             <p className="mt-2 text-[10px] text-faint">
-              Showing {filteredHouseholds.length} of {households.length} registered household{households.length === 1 ? '' : 's'}
+              Showing {filteredHouseholds.length} of {households.length} household{households.length === 1 ? '' : 's'}
               {householdBarangay ? ` in Brgy. ${householdBarangay}` : ''}.
-              {unverifiedShown.length > 0 && ` ${unverifiedShown.length} not-yet-verified account${unverifiedShown.length === 1 ? '' : 's'} will be verified when the batch is created.`}
+              {unverifiedShown.length > 0 && ` ${unverifiedShown.length} unverified will be verified on create.`}
             </p>
           </section>
 
@@ -766,13 +765,13 @@ export default function BatchFormModal({ onClose, onCreated }) {
                   </li>
                 ))}
               </ul>
-              <p className="mt-1">Remove items or households, archive an unreleased QR, or raise the limit in Aid limits.</p>
+              <p className="mt-1">Remove items or households, or raise the limit in Aid limits.</p>
             </div>
           )}
 
           <div className="rounded-xl border-2 border-beneficiary-border bg-beneficiary-light/50 px-3 py-2 text-xs font-semibold text-beneficiary-dark">
             Up to {qrCount} QR{qrCount === 1 ? '' : 's'}: {pickedDonations.length} item{pickedDonations.length === 1 ? '' : 's'} × {householdCount} household{householdCount === 1 ? '' : 's'}.
-            A household’s existing unreleased QR for the same item is reused, so no duplicate is made. Every new QR also uses one slot of the household’s aid limit. The QR appears in My aid &amp; QR; staff scan it in Release aid.
+            Existing unreleased QRs are reused. Each new QR uses one aid-limit slot. Scan it in Release aid.
           </div>
 
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
