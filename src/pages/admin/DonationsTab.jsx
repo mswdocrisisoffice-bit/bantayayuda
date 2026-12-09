@@ -990,6 +990,7 @@ export default function DonationsTab() {
     description: '',
     isPrivate: false,
     expirationDate: '',
+    privacyConsent: false,
   })
   const [status, setStatus] = useState('')
   const [savedNote, setSavedNote] = useState('')
@@ -1327,6 +1328,14 @@ export default function DonationsTab() {
       return
     }
 
+    // Blood/health donations are sensitive personal information (RA 10173):
+    // never record them without the donor's explicit consent.
+    if (isBloodDonation && !form.privacyConsent) {
+      setStatus('error')
+      setSavedNote('Blood donation records need the donor’s consent. Tick the Data Privacy Act consent box before recording.')
+      return
+    }
+
     // Resolve the final category name (typed one is matched to an existing one, ignoring case)
     let finalCategory = form.category
     if (isNewCategory) {
@@ -1428,6 +1437,7 @@ export default function DonationsTab() {
         description: '',
         isPrivate: false,
         expirationDate: '',
+        privacyConsent: false,
       })
       if (!queued) loadDonations()
       loadInventory() // saved stock changes the priority list right away
@@ -1456,6 +1466,14 @@ export default function DonationsTab() {
   const isCash =
     /cash|pera|php/i.test(cashItemName) ||
     /cash/i.test(isNewCategory ? form.customCategory : form.category)
+
+  /* Blood and health-related records are "sensitive personal information"
+     under the Data Privacy Act (RA 10173), so they need explicit consent.
+     "Blood pressure monitors" is equipment, not a blood donation. */
+  const privacyItemName = (form.item === OTHER ? form.customItem : form.item) || ''
+  const isBloodDonation =
+    /blood(?!\s*pressure)|dugo|plasma|platelet|packed red|whole blood/i.test(privacyItemName) ||
+    /blood(?!\s*pressure)|dugo/i.test(isNewCategory ? form.customCategory : form.category)
 
   return (
     <>
@@ -1507,6 +1525,24 @@ export default function DonationsTab() {
 
       <Card className="overflow-hidden p-0">
       <form onSubmit={handleSubmit}>
+        {/* ── Data Privacy Act notice ── */}
+        <div className="flex items-start gap-3 border-b border-line-soft bg-line-soft/40 px-4 py-3 sm:px-6">
+          <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-admin-light text-admin">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
+              <path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z" />
+              <path d="M9 12l2 2 4-4" />
+            </svg>
+          </span>
+          <div className="min-w-0">
+            <p className="text-xs font-bold text-ink">Data Privacy Act (RA 10173)</p>
+            <p className="mt-0.5 text-[11px] leading-relaxed text-muted">
+              Donor names, emails, and donation details are personal data. Record only what the MSWDO
+              needs, keep it accurate, and share it only with authorized staff. Blood and health-related
+              donations are <b className="text-ink">sensitive personal information</b> and need the donor’s explicit consent.
+            </p>
+          </div>
+        </div>
+
         {/* ── 1. Donor ── */}
         <SectionCard step="1" title="Who donated?" hint="Registered donors show up as you type, so the donation lands on their dashboard.">
           <div className="sm:col-span-2">
@@ -1962,6 +1998,29 @@ export default function DonationsTab() {
             />
           </div>
         </SectionCard>
+
+        {/* ── Data privacy consent (blood / health donations) ── */}
+        {isBloodDonation && (
+          <div className="border-t border-line-soft bg-amber-50 px-4 py-4 sm:px-6">
+            <p className="text-xs font-bold text-ink">Blood donation · sensitive personal information</p>
+            <p className="mt-1 text-[11px] leading-relaxed text-muted">
+              Health information is sensitive personal information under RA 10173. Record it only with
+              the donor’s explicit consent, and never put blood type, diagnosis, or donor identity in the
+              public description or news.
+            </p>
+            <label className="mt-2 flex cursor-pointer items-start gap-2 text-xs text-ink">
+              <input
+                type="checkbox"
+                checked={form.privacyConsent}
+                onChange={(e) => update('privacyConsent', e.target.checked)}
+                className="mt-0.5 h-4 w-4"
+              />
+              <span>
+                <b>Donor consent obtained.</b> The donor was informed how their data will be used and agreed to it.
+              </span>
+            </label>
+          </div>
+        )}
 
         {/* ── Submit ── */}
         <div className="flex flex-wrap items-center gap-4 bg-line-soft/30 px-4 py-5 sm:px-6">
