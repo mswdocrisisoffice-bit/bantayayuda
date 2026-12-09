@@ -735,3 +735,134 @@ flowchart TB
 6. Run `npm run build` before finishing.
 7. Summarize which use case changed, which files changed, and which migration
    must be run.
+
+---
+
+## 11. Coverage checklist (capstone / defense topics)
+
+Status legend: **Covered** = implemented · **Partial** = implemented with a known
+gap · **Design** = handled by design, not measured · **Gap** = not implemented.
+
+| Topic | Status | Where handled | Note |
+| --- | --- | --- | --- |
+| Data privacy, especially blood donors | Partial | UC-A19, `DonationsTab.jsx`, `AdminManual.jsx` | Consent box is required for blood/health items; consent is not stored in the DB; no consent notice at donor signup. |
+| Admin logs donations offline | Covered | `offlineQueue.js`, `DonationsTab.jsx` | Saved in IndexedDB, uploaded later. |
+| Beneficiary registration offline | Gap | `BeneficiaryRegister.jsx` | Signup needs Supabase Auth (internet). |
+| Distribution assignment / release offline | Gap | `ReviewDistributionsTab.jsx` | Release requires internet; the queue has a `submitDistribution` helper that the UI does not use yet. |
+| Sync after connectivity returns | Covered | `flushQueue`, `OfflineStatus.jsx` | Automatic retry, manual Upload now, idempotent inserts. |
+| Peak load in a major disaster | Gap (not measured) | - | No load test or capacity document in the repo. |
+| Two donors, same barangay, at once | Design | Postgres rows + triggers | Donations are separate rows; there is nothing to "claim", so no conflict. |
+| Two staff assign/release for one household | Covered | `pg_advisory_xact_lock`, `release_distribution` | Per-household lock and conditional update. |
+| Donors track their own contribution | Covered | `donations.donor_id`, RLS, `DonorDashboard.jsx` | Each donation is separate; donors see only their own rows. |
+| Low-stock alert for admins | Partial | `AdminDashboard.jsx`, `InventoryTab.jsx`, `ReportsTab.jsx` | In-app alerts only (≤ 10, out of stock, expiring); no push/email. |
+| Automated reports: daily, weekly, per barangay, per donor | Covered | `ReportsTab.jsx` | On demand; no scheduled or emailed reports. |
+| Real-time stock levels | Partial | `sync_donation_stock`, `adjust_inventory_stock` | Stock updates immediately in the DB; the UI refreshes (30 s on the dashboard), no realtime inventory subscription. |
+| DPA compliance for beneficiaries | Partial | RLS, portal separation, masked public views, Archive | Technical safeguards exist; consent, retention, and breach processes are not in the system. |
+| PII: full name, address, contact | Covered (with limits) | `beneficiaries` table | Collected. **DOB is not collected** (family age only) and there is **no e-signature**. |
+| Sensitive info not leaked / misused / shared without consent | Partial | RLS, private flags, blood consent | 4Ps status and health data are sensitive; only blood donation entry has a consent step. |
+| Beneficiary dies after registration | Covered | `20261203_beneficiary_transfer_deceased.sql` | Mark deceased, blocked from aid, restorable. |
+| Beneficiary relocates after registration | Covered | Same migration | Barangay transfer keeps `previous_barangay` and `barangay_changed_at`. |
+
+### 11.1 Offline capability and sync
+
+**Works offline (admin device):**
+
+- Viewing the cached app shell (PWA) and previously cached lists.
+- Recording a donation in `DonationsTab` - stored in IndexedDB (`bantayayuda-offline`)
+  and uploaded later.
+
+**Does not work offline:**
+
+- Beneficiary registration or login (Supabase Auth needs the network).
+- Verifying a household, assigning aid, or releasing a QR.
+- Creating a new donation category/item (it is saved to Supabase).
+- Fresh reports or inventory reads that are not cached.
+
+**How sync works (`offlineQueue.js`):**
+
+1. Each queued item gets a `qid`, `createdAt`, `attempts`, and a client `rowId`.
+2. When the connection returns (or every 30 s, or via **Upload now**),
+   `flushQueue()` sends the items in order.
+3. Inserts are idempotent: the `rowId` is the row's primary key, and a duplicate
+   key (`23505`) is treated as "already uploaded".
+4. A network error stops the flush and keeps the item for later. A permanent
+   error increments `attempts` and stores `lastError` for the status pill.
+5. Cached dropdown lists live in `localStorage` (`ba_cache_*`) and are cleared on
+   sign-out.
+
+**Known limits:** the queue is per device; clearing browser data or uninstalling
+the PWA loses pending entries. There is no conflict merge because queued items
+are inserts only.
+
+### 11.2 Peak load in a major disaster
+
+There is no load test or capacity plan in the repository. Facts that matter:
+
+- The app is a static SPA (Vercel) that talks directly to Supabase; the browser
+  does all the heavy reads.
+- `ReportsTab` loads every donation, distribution, inventory row, donor, and
+  beneficiary into the browser at once.
+- Each QR release is a transaction with a per-household advisory lock.
+- Many staff devices and households may reconnect at the same time.
+
+Likely pressure points (assessment, not measured): Auth logins, large report
+queries, realtime subscriptions, storage uploads, and simultaneous releases.
+Recommended before claiming capacity: a load test, indexes on hot columns
+(`household_id`, `serial_number`), paginating Reports, and monitoring Supabase.
+
+### 11.3 Conflicts and concurrency
+
+- **Two donors, same barangay:** no conflict exists. Each donation is an
+  independent row; the barangay is just a field. Both are recorded.
+- **Stock:** `adjust_inventory_stock` does one `UPDATE` per item, so Postgres
+  row locks prevent lost updates.
+- **Aid assignment vs. release:** both take
+  `pg_advisory_xact_lock(hashtextextended(household_id, 0))`, so they cannot race
+  past the aid limit.
+- **Double release:** `UPDATE ... WHERE id = ... AND released_at IS NULL`; the
+  second staff member gets "already released".
+- **Batch duplicates:** unique constraints reject the same donation or household
+  in two active batches.
+- There is no optimistic version column and no offline conflict merge.
+
+### 11.4 Data privacy (RA 10173)
+
+**Personal data the system collects**
+
+| Data | Where |
+| --- | --- |
+| Full name, username, email | `profiles`, `beneficiaries` |
+| Barangay, permanent address, contact number | `beneficiaries` |
+| Household size and family members (name, relation, age, sex, occupation) | `beneficiaries` household details |
+| 4Ps status | household details |
+| Donations and aid records | `donations`, `distributions` |
+| Blood/health-related items | `donations` (with the new consent box) |
+
+**Not collected:** date of birth (only age for family members), government IDs,
+or e-signatures. Printed RIS/report signature lines are signed by hand.
+
+**Safeguards already in place:** Supabase Auth, RLS on every table, portal
+separation, masked public views (first initial / first name), admin-only full
+names, private-donor option, archive/restore/permanent delete, and storage
+bucket policies.
+
+**Gaps to close for full DPA compliance:**
+
+1. A privacy notice and consent at donor and beneficiary registration.
+2. A record of consent (who, when, version) - including for blood donations.
+3. A way for a data subject to request access, correction, or erasure.
+4. A retention schedule and an audit trail of admin access.
+5. A documented breach-response procedure and a named data protection officer.
+
+### 11.5 Beneficiary death or relocation
+
+- **Death:** staff tap **Mark deceased** with an optional note
+  (`deceased_at`, `status_note`). The household stays visible with a Deceased
+  badge, cannot receive new aid, and can be restored if it was a mistake.
+- **Relocation:** changing the barangay keeps the old one in
+  `previous_barangay` and stamps `barangay_changed_at`, so Reports shows the
+  transfer instead of silently losing the history.
+- **Removal:** **Archive** hides the household from active lists and batches;
+  it may return distribution stock to inventory. It can be restored from the
+  Archive page.
+
