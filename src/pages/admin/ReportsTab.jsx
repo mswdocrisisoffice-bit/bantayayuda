@@ -824,6 +824,7 @@ export default function ReportsTab() {
   const [openDistId, setOpenDistId] = useState(null)
   const [editingDistId, setEditingDistId] = useState(null)
   const [openBeneficiaries, setOpenBeneficiaries] = useState({})
+  const [openBeneficiaryBarangays, setOpenBeneficiaryBarangays] = useState(() => new Set())
   const [itemFilter, setItemFilter] = useState('') // tapped stock item -> show who received it
   const [stockView, setStockView] = useState('all') // 'all' | 'attention'
   const [openBarangays, setOpenBarangays] = useState({})
@@ -1120,6 +1121,24 @@ export default function ReportsTab() {
       )
   }, [beneficiaries, beneficiaryDistributions, itemFilter, search])
 
+  /* Same barangay sections as the donor registry, so both reports read alike. */
+  const beneficiaryByBarangay = useMemo(() => {
+    const map = new Map()
+    beneficiaryGroups.forEach((g) => {
+      const label = String(g.barangay || '').trim() || 'No barangay'
+      const key = label.toLowerCase()
+      if (!map.has(key)) map.set(key, { key, label, rows: [] })
+      map.get(key).rows.push(g)
+    })
+    return [...map.values()].sort((a, b) => {
+      if (a.label === 'No barangay') return 1
+      if (b.label === 'No barangay') return -1
+      return a.label.localeCompare(b.label)
+    })
+  }, [beneficiaryGroups])
+
+  const beneficiarySearchActive = search.trim().length > 0 || !!itemFilter
+
   const beneficiariesRegisteredCount = beneficiaries.length
 
   /* Total quantity given out per (category, item, unit) within the filtered range */
@@ -1331,6 +1350,25 @@ export default function ReportsTab() {
       .sort((a, b) => new Date(b.donations[0]?.created_at || 0) - new Date(a.donations[0]?.created_at || 0))
   }, [donors, donations])
 
+  /* Donor profiles have no barangay column, so take the most common barangay
+     from that donor's donation records for the registry grouping. */
+  const donorBarangayById = useMemo(() => {
+    const counts = {}
+    donations.forEach((d) => {
+      if (!d.donor_id || !d.barangay) return
+      const key = String(d.barangay).trim()
+      if (!key) return
+      if (!counts[d.donor_id]) counts[d.donor_id] = {}
+      counts[d.donor_id][key] = (counts[d.donor_id][key] || 0) + 1
+    })
+    return Object.fromEntries(
+      Object.entries(counts).map(([id, byName]) => [
+        id,
+        Object.entries(byName).sort((a, b) => b[1] - a[1])[0][0],
+      ])
+    )
+  }, [donations])
+
   /* ── Weekly summary: Monday → Sunday, independent of the date filter ── */
   const weekly = useMemo(() => {
     const end = addDays(weekStart, 7)
@@ -1509,6 +1547,15 @@ export default function ReportsTab() {
     const all = {}
     beneficiaryGroups.forEach((g) => { all[g.key] = true })
     setOpenBeneficiaries(all)
+  }
+
+  function toggleBeneficiaryBarangay(key) {
+    setOpenBeneficiaryBarangays((prev) => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
   }
 
   /* The print-only report document is the print area. The shared helper hides
@@ -1857,6 +1904,7 @@ export default function ReportsTab() {
               donations={donations}
               distributions={filteredDistributions}
               inventory={inventory}
+              beneficiaries={beneficiaries}
             />
           </div>
 
@@ -2227,26 +2275,74 @@ export default function ReportsTab() {
                 <p className="text-xs text-faint">No registered households or distributions match your filters.</p>
               </Card>
             ) : (
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-2 print:grid-cols-1">
-                {beneficiaryGroups.map((group) => (
-                  <BeneficiarySection
-                    key={group.key}
-                    group={group}
-                    isOpen={!!openBeneficiaries[group.key]}
-                    onToggleSection={() => toggleBeneficiary(group.key)}
-                    openDistId={openDistId}
-                    setOpenDistId={setOpenDistId}
-                    editingDistId={editingDistId}
-                    setEditingDistId={setEditingDistId}
-                    onSaved={() => {
-                      setEditingDistId(null)
-                      loadAll()
-                    }}
-                    onArchiveRecord={archiveRecord}
-                    onArchiveGroup={archiveGroup}
-                    archiveBusy={archiveBusy}
-                  />
-                ))}
+              <div className="space-y-3">
+                <div className="no-print flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[11px] font-bold text-muted">
+                    {beneficiaryByBarangay.length} barangay{beneficiaryByBarangay.length === 1 ? '' : 's'}
+                    {beneficiarySearchActive ? ' · showing matches' : ''}
+                  </p>
+                  <div className="flex gap-1.5">
+                    <button
+                      onClick={() => setOpenBeneficiaryBarangays(new Set(beneficiaryByBarangay.map((g) => g.key)))}
+                      className="rounded-lg border border-line bg-white px-2.5 py-1 text-[11px] font-bold text-admin-dark hover:border-admin"
+                    >
+                      Expand all barangays
+                    </button>
+                    <button
+                      onClick={() => setOpenBeneficiaryBarangays(new Set())}
+                      className="rounded-lg border border-line bg-white px-2.5 py-1 text-[11px] font-bold text-muted hover:border-admin hover:text-admin-dark"
+                    >
+                      Collapse all
+                    </button>
+                  </div>
+                </div>
+
+                {beneficiaryByBarangay.map((bg) => {
+                  const opened = beneficiarySearchActive || openBeneficiaryBarangays.has(bg.key)
+                  return (
+                    <div key={bg.key} className="overflow-hidden rounded-card border border-line-soft bg-white">
+                      <button
+                        type="button"
+                        onClick={() => toggleBeneficiaryBarangay(bg.key)}
+                        className="flex w-full items-center justify-between gap-2 px-4 py-2.5 text-left transition hover:bg-line-soft/30"
+                      >
+                        <span className="min-w-0">
+                          <span className="block truncate text-xs font-bold text-ink">
+                            {bg.label === 'No barangay' ? bg.label : `Brgy. ${bg.label}`}
+                          </span>
+                          <span className="block text-[10px] text-faint">
+                            {bg.rows.length} record{bg.rows.length === 1 ? '' : 's'}
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-[11px] font-bold text-admin-dark">
+                          {opened ? 'Hide ▲' : 'Show ▼'}
+                        </span>
+                      </button>
+
+                      <div className={`${opened ? 'grid' : 'hidden'} grid-cols-1 gap-3 border-t border-line-soft p-3 md:grid-cols-2 print:grid`}>
+                        {bg.rows.map((group) => (
+                          <BeneficiarySection
+                            key={group.key}
+                            group={group}
+                            isOpen={!!openBeneficiaries[group.key]}
+                            onToggleSection={() => toggleBeneficiary(group.key)}
+                            openDistId={openDistId}
+                            setOpenDistId={setOpenDistId}
+                            editingDistId={editingDistId}
+                            setEditingDistId={setEditingDistId}
+                            onSaved={() => {
+                              setEditingDistId(null)
+                              loadAll()
+                            }}
+                            onArchiveRecord={archiveRecord}
+                            onArchiveGroup={archiveGroup}
+                            archiveBusy={archiveBusy}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  )
+                })}
               </div>
             )}
           </div>
@@ -2327,7 +2423,7 @@ export default function ReportsTab() {
           {/* ── Registry: donor list and private donor list side by side ── */}
           <div className={`rounded-card print:hidden ${activeTab === 'registry' ? 'block' : 'hidden'}`}>
             <div className="grid grid-cols-1 gap-3 [&>*]:mb-0">
-              <DonorRegistry donors={donors} />
+              <DonorRegistry donors={donors} donorBarangays={donorBarangayById} />
               <PrivateDonorList />
             </div>
           </div>

@@ -577,35 +577,44 @@ flowchart TB
 - **Main flow:** Edit display name → verify name → saved records carry it
   (`assigned_by`, `released_by`, `created_by`).
 
-### UC-A19 - Handle sensitive donation data (Data Privacy Act, RA 10173)
+### UC-A19 - Handle sensitive personal data (Data Privacy Act, RA 10173)
 
-- **Actor:** Staff. **Screens:** `/admin/donations` (`DonationsTab.jsx`),
+- **Actor:** Beneficiary, donor, Staff. **Screens:** `/beneficiary/register`
+  (`BeneficiaryRegister.jsx`), `/privacy` (`PrivacyNotice.jsx`), beneficiary
+  Settings → Privacy (`PrivacySettings.jsx`), `/admin/donations`
+  (`DonationsTab.jsx`), Individual aid privacy card (`PrivacyRequestsCard.jsx`),
   Admin → Manual (`AdminManual.jsx`, section "Data privacy and blood
   donations").
-- **Goal:** Process donor personal data lawfully, especially blood/health
-  information, which is **sensitive personal information** under RA 10173.
-- **Trigger:** Recording any donation. The consent panel appears when the item
-  is blood/health-related.
+- **Goal:** Process personal data lawfully, especially blood/health and 4Ps
+  information, which are **sensitive personal information** under RA 10173.
+- **Trigger:** Creating an account, recording a donation, or asking about data.
 - **Main flow:**
-  1. The form shows the RA 10173 notice: donor names, emails, and donation
-     details are personal data.
-  2. Staff enter only what the MSWDO needs, and tick **Keep donor private**
-     when the donor asks not to appear publicly.
-  3. If the item is blood/health-related (Blood, Whole blood, Plasma,
-     Platelets, Dugo), the form shows the consent panel.
-  4. Staff obtain the donor's explicit consent, then tick **Donor consent
-     obtained**.
-  5. Save is allowed only after the box is ticked.
+  1. Beneficiary registration shows the Data Privacy Notice and requires the
+     consent checkbox before the account can be created. The consent timestamp
+     and notice version are stored on `profiles` (`privacy_consent_at`,
+     `privacy_consent_version`).
+  2. An existing account can accept the current notice in Settings → Privacy
+     (`record_my_consent` RPC).
+  3. Anyone can read the full notice at `/privacy`: data collected, purpose,
+     security, retention, rights, and breach reporting.
+  4. A beneficiary can download their data (JSON) or file a `privacy_requests`
+     row (correction, erasure, access, objection, portability).
+  5. Staff review those requests in the privacy card on the Individual aid page
+     and resolve or reject them with a note. Erasure is carried out through
+     Archive / delete forever.
+  6. When recording a donation, the form shows the RA 10173 notice. If the item
+     is blood/health-related (Blood, Whole blood, Plasma, Platelets, Dugo), the
+     consent panel appears and Save is blocked until **Donor consent obtained**
+     is ticked.
 - **Alternate flows:** Blood item without consent → error, nothing is saved.
   "Blood pressure monitors" is equipment, not a blood donation, so it does not
   trigger the consent panel.
-- **Postconditions:** The donation is recorded with staff attestation of
-  consent. A consent timestamp is **not** stored in the database yet (no
-  schema change was made).
+- **Postconditions:** Beneficiary consent is recorded in the database. Blood
+  donation consent is still only a staff attestation (no timestamp stored).
 - **Rules:** Never put blood type, diagnosis, medical notes, or donor identity
-  in public fields (description, news, public dashboard). Do not copy donor
-  lists to personal phones, chats, or email. Report breaches to the MSWDO data
-  protection officer.
+  in public fields (description, news, public dashboard). Do not copy donor or
+  beneficiary lists to personal phones, chats, or email. Report breaches to the
+  MSWDO data protection officer.
 
 ---
 
@@ -712,6 +721,7 @@ flowchart TB
 | Public | `LandingPage.jsx` | public RPC/view, `BarangayMap.jsx` |
 | Donor | `donor/*.jsx` | `donorDisplay.js`, `donor_donation_distribution` |
 | Household | `beneficiary/*.jsx` | `familyOptions.js`, `claimQr.js`, `ClaimQr.jsx` |
+| Data privacy | `BeneficiaryRegister.jsx`, `PrivacyNotice.jsx`, `PrivacySettings.jsx`, `PrivacyRequestsCard.jsx` | `privacy.js`, `record_my_consent`, `privacy_requests`, RA 10173 consent UI |
 | Staff auth | `AdminLogin.jsx`, `AdminLayout.jsx`, `PinGate.jsx` | `portalRole.js`, `staffIdentity.js` |
 | Donations / stock | `DonationsTab.jsx`, `InventoryTab.jsx` | `sync_donation_stock`, `adjust_inventory_stock`, `quantity.js`, `expiry.js`, RA 10173 consent UI |
 | Aid assignment | `BeneficiaryRegistryTab.jsx`, `VerifyAssignModal.jsx`, `BatchManagementTab.jsx` | `verify_household`, `aidLimits.js`, `aidStatus.js` |
@@ -745,7 +755,7 @@ gap · **Design** = handled by design, not measured · **Gap** = not implemented
 
 | Topic | Status | Where handled | Note |
 | --- | --- | --- | --- |
-| Data privacy, especially blood donors | Partial | UC-A19, `DonationsTab.jsx`, `AdminManual.jsx` | Consent box is required for blood/health items; consent is not stored in the DB; no consent notice at donor signup. |
+| Data privacy, especially blood donors | Partial | UC-A19, `DonationsTab.jsx`, `PrivacyNotice.jsx`, `PrivacySettings.jsx`, `AdminManual.jsx` | Blood/health entries require consent and the Donors report flags them as sensitive. Beneficiary consent at signup is stored; blood-donation consent timestamp and donor-signup consent are not. |
 | Admin logs donations offline | Covered | `offlineQueue.js`, `DonationsTab.jsx` | Saved in IndexedDB, uploaded later. |
 | Beneficiary registration offline | Gap | `BeneficiaryRegister.jsx` | Signup needs Supabase Auth (internet). |
 | Distribution assignment / release offline | Gap | `ReviewDistributionsTab.jsx` | Release requires internet; the queue has a `submitDistribution` helper that the UI does not use yet. |
@@ -756,10 +766,10 @@ gap · **Design** = handled by design, not measured · **Gap** = not implemented
 | Donors track their own contribution | Covered | `donations.donor_id`, RLS, `DonorDashboard.jsx` | Each donation is separate; donors see only their own rows. |
 | Low-stock alert for admins | Partial | `AdminDashboard.jsx`, `InventoryTab.jsx`, `ReportsTab.jsx` | In-app alerts only (≤ 10, out of stock, expiring); no push/email. |
 | Automated reports: daily, weekly, per barangay, per donor | Covered | `ReportsTab.jsx` | On demand; no scheduled or emailed reports. |
-| Real-time stock levels | Partial | `sync_donation_stock`, `adjust_inventory_stock` | Stock updates immediately in the DB; the UI refreshes (30 s on the dashboard), no realtime inventory subscription. |
-| DPA compliance for beneficiaries | Partial | RLS, portal separation, masked public views, Archive | Technical safeguards exist; consent, retention, and breach processes are not in the system. |
+| Real-time stock levels | Covered | `sync_donation_stock`, `adjust_inventory_stock`, `useRealtimeTable.js` | Stock updates immediately in the DB and open admin screens refresh live through Supabase Realtime (run `20261214_inventory_realtime.sql`); the 30 s poll stays as fallback. |
+| DPA compliance for beneficiaries | Covered (with limits) | `PrivacyNotice.jsx`, `PrivacySettings.jsx`, `PrivacyRequestsCard.jsx`, RLS, portal separation, masked public views, Archive | Consent is captured at signup and stored, with a public notice, data export, and correction/erasure requests reviewed by staff. Retention and breach handling remain MSWDO policy processes. |
 | PII: full name, address, contact | Covered (with limits) | `beneficiaries` table | Collected. **DOB is not collected** (family age only) and there is **no e-signature**. |
-| Sensitive info not leaked / misused / shared without consent | Partial | RLS, private flags, blood consent | 4Ps status and health data are sensitive; only blood donation entry has a consent step. |
+| Sensitive info not leaked / misused / shared without consent | Partial | RLS, private flags, blood consent, `/privacy` notice | RLS and masked public views protect data; blood/health entries require consent. 4Ps status still has no separate consent step. |
 | Beneficiary dies after registration | Covered | `20261203_beneficiary_transfer_deceased.sql` | Mark deceased, blocked from aid, restorable. |
 | Beneficiary relocates after registration | Covered | Same migration | Barangay transfer keeps `previous_barangay` and `barangay_changed_at`. |
 
@@ -836,23 +846,33 @@ Recommended before claiming capacity: a load test, indexes on hot columns
 | Household size and family members (name, relation, age, sex, occupation) | `beneficiaries` household details |
 | 4Ps status | household details |
 | Donations and aid records | `donations`, `distributions` |
-| Blood/health-related items | `donations` (with the new consent box) |
+| Blood/health-related items | `donations` (with the consent box; the consent itself is not stored per donation) |
+| Consent timestamp + notice version | `profiles.privacy_consent_at`, `profiles.privacy_consent_version` |
 
 **Not collected:** date of birth (only age for family members), government IDs,
 or e-signatures. Printed RIS/report signature lines are signed by hand.
 
 **Safeguards already in place:** Supabase Auth, RLS on every table, portal
 separation, masked public views (first initial / first name), admin-only full
-names, private-donor option, archive/restore/permanent delete, and storage
-bucket policies.
+names, private-donor option, archive/restore/permanent delete, storage bucket
+policies, a public privacy notice (`/privacy`), required consent at beneficiary
+sign-up (stored with version), a data-copy download, and privacy requests that
+staff resolve.
 
-**Gaps to close for full DPA compliance:**
+**DPA status:**
 
-1. A privacy notice and consent at donor and beneficiary registration.
-2. A record of consent (who, when, version) - including for blood donations.
-3. A way for a data subject to request access, correction, or erasure.
-4. A retention schedule and an audit trail of admin access.
-5. A documented breach-response procedure and a named data protection officer.
+1. ✅ Privacy notice and consent at beneficiary registration. ⚠️ Donor
+   registration still has no consent step.
+2. ⚠️ Consent (who, when, version) is stored for beneficiary sign-up. Blood
+   donation consent is still only a staff attestation.
+3. ✅ Data subjects can download their data and request access, correction, or
+   erasure (Settings → Privacy; staff resolve requests in the Individual aid
+   privacy card).
+4. ⚠️ Archive/restore/permanent delete covers retention in practice, but a
+   written retention schedule and an admin access audit trail are still missing.
+5. ⚠️ Breach reporting is described in the privacy notice; a formal
+   breach-response procedure and a named Data Protection Officer are still
+   needed.
 
 ### 11.5 Beneficiary death or relocation
 

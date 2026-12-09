@@ -595,8 +595,11 @@ export default function BeneficiaryRegistryTab({ embedded = false }) {
   const [loading, setLoading] = useState(true)
   const [editingId, setEditingId] = useState(null)
   const [expandedId, setExpandedId] = useState(null)
+  // Barangay sections start collapsed so a long registry is a short index.
+  const [openBarangays, setOpenBarangays] = useState(() => new Set())
   const [archiveTarget, setArchiveTarget] = useState(null)
   const [assignTarget, setAssignTarget] = useState(null)
+  const [assignMode, setAssignMode] = useState('assign') // 'verify' | 'assign'
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
 
@@ -817,6 +820,39 @@ export default function BeneficiaryRegistryTab({ embedded = false }) {
       )
   }, [households, filter, search, dupCountByName, activity, distByHousehold, aidLimitSettings])
 
+  /* One collapsible section per barangay, so 200 households are 22 short
+     headers instead of one endless page. */
+  const groupedByBarangay = useMemo(() => {
+    const map = new Map()
+    filtered.forEach((h) => {
+      const label = String(h.barangay || '').trim() || 'No barangay'
+      const key = normName(label)
+      if (!map.has(key)) map.set(key, { key, label, rows: [] })
+      map.get(key).rows.push(h)
+    })
+    return [...map.values()].sort((a, b) => {
+      if (a.label === 'No barangay') return 1
+      if (b.label === 'No barangay') return -1
+      return a.label.localeCompare(b.label)
+    })
+  }, [filtered])
+
+  const searchActive = search.trim().length > 0 || filter !== 'all'
+  const isBarangayOpen = (key) => searchActive || openBarangays.has(key)
+
+  function toggleBarangay(key) {
+    setOpenBarangays((prev) => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }
+
+  function setAllBarangays(open) {
+    setOpenBarangays(open ? new Set(groupedByBarangay.map((g) => g.key)) : new Set())
+  }
+
   const summary = [
     { label: 'Total households', value: counts.all, accent: 'var(--tone-teal)', icon: 'users' },
     { label: 'Eligible for aid', value: counts.eligible, accent: 'var(--tone-green)', icon: 'check' },
@@ -924,7 +960,7 @@ export default function BeneficiaryRegistryTab({ embedded = false }) {
       )}
 
       <p className="mb-3 text-[11px] text-faint">
-        Use <span className="font-bold text-admin-dark">Verify &amp; assign aid</span> for one walk-in.
+        Use <span className="font-bold text-admin-dark">Verify household</span> or <span className="font-bold text-admin-dark">Assign aid</span> for one walk-in.
         For many households, open <span className="font-bold text-admin-dark">Aid distribution</span> → <span className="font-bold text-admin-dark">Batch distribution</span>.
       </p>
 
@@ -936,9 +972,62 @@ export default function BeneficiaryRegistryTab({ embedded = false }) {
         </Card>
       )}
 
-      {/* ── Household cards ── */}
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-        {filtered.map((h) => {
+      {/* ── Household cards, grouped by barangay ── */}
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[11px] font-bold text-muted">
+          {groupedByBarangay.length} barangay{groupedByBarangay.length === 1 ? '' : 's'}
+          {searchActive ? ' · showing matches' : ''}
+        </p>
+        <div className="flex gap-1.5">
+          <button type="button" onClick={() => setAllBarangays(true)}
+            className="rounded-lg border border-line bg-white px-2.5 py-1 text-[11px] font-bold text-admin-dark hover:border-admin">
+            Expand all
+          </button>
+          <button type="button" onClick={() => setAllBarangays(false)}
+            className="rounded-lg border border-line bg-white px-2.5 py-1 text-[11px] font-bold text-muted hover:border-admin hover:text-admin-dark">
+            Collapse all
+          </button>
+        </div>
+      </div>
+
+      <div className="space-y-3">
+        {groupedByBarangay.map((group) => {
+          const opened = isBarangayOpen(group.key)
+          const verifiedCount = group.rows.filter(
+            (h) => h.verification_status === 'verified' && !h.profile_incomplete
+          ).length
+          const pendingCount = group.rows.length - verifiedCount
+          return (
+            <section key={group.key} className="overflow-hidden rounded-card border border-line-soft bg-white">
+              <button type="button" onClick={() => toggleBarangay(group.key)}
+                className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition hover:bg-line-soft/30">
+                <span className="flex min-w-0 items-center gap-2">
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-admin-light text-admin-dark">
+                    <Icon path={icons.pin} className="h-3.5 w-3.5" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-bold text-ink">
+                      {group.label === 'No barangay' ? group.label : `Brgy. ${group.label}`}
+                    </span>
+                    <span className="block text-[10px] text-faint">
+                      {group.rows.length} household{group.rows.length === 1 ? '' : 's'} ·{' '}
+                      <span className="font-bold text-donor-dark">{verifiedCount} verified</span>
+                      {pendingCount > 0 && (
+                        <> · <span className="font-bold text-warn-text">{pendingCount} pending</span></>
+                      )}
+                    </span>
+                  </span>
+                </span>
+                <span className="shrink-0 text-[11px] font-bold text-admin-dark">
+                  {opened ? 'Hide ▲' : 'Show ▼'}
+                </span>
+              </button>
+
+              {/* Fixed two columns: expanding a card never reflows it to
+                  another row, so the card you tapped stays where it was. */}
+              {opened && (
+                <div className="grid grid-cols-1 items-start gap-3 border-t border-line-soft p-3 md:grid-cols-2">
+        {group.rows.map((h) => {
           const open = expandedId === h.id
           const editing = editingId === h.id
           const deceased = h.status === 'deceased'
@@ -953,7 +1042,7 @@ export default function BeneficiaryRegistryTab({ embedded = false }) {
 
           if (editing) {
             return (
-              <div key={h.id} className="md:col-span-2">
+              <div key={h.id}>
                 <EditHouseholdRow
                   household={h}
                   onCancel={() => setEditingId(null)}
@@ -969,9 +1058,7 @@ export default function BeneficiaryRegistryTab({ embedded = false }) {
           return (
             <div
               key={h.id}
-              className={`overflow-hidden rounded-card bg-white shadow-[0_2px_6px_rgba(0,0,0,0.08)] ${
-                open ? 'md:col-span-2' : ''
-              }`}
+              className="overflow-hidden rounded-card bg-white shadow-[0_2px_6px_rgba(0,0,0,0.08)]"
               style={{ borderLeft: `5px solid ${deceased ? 'var(--tone-gray)' : recent ? 'var(--tone-amber)' : 'var(--tone-green)'}` }}
             >
               <div
@@ -986,8 +1073,25 @@ export default function BeneficiaryRegistryTab({ embedded = false }) {
                 <div className="flex items-start gap-3">
                   <Avatar name={tidy(h.household_head)} size="sm" />
                   <div className="min-w-0 flex-1">
-                    <div className="text-sm font-bold leading-snug text-ink [overflow-wrap:anywhere]">
-                      {tidy(h.household_head) || 'Unnamed household'}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-sm font-bold leading-snug text-ink [overflow-wrap:anywhere]">
+                        {tidy(h.household_head) || 'Unnamed household'}
+                      </span>
+                      {/* Verification is the thing staff look for first, so it
+                          sits next to the name instead of in the chip row. */}
+                      {h.profile_incomplete ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-warn-bg px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-warn-text">
+                          <Icon path={icons.clock} className="h-3 w-3" /> Profile incomplete
+                        </span>
+                      ) : h.verification_status === 'verified' ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-donor px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
+                          <Icon path={icons.check} className="h-3 w-3" /> Verified
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-warn-border bg-warn-bg px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-warn-text">
+                          <Icon path={icons.clock} className="h-3 w-3" /> Pending verification
+                        </span>
+                      )}
                     </div>
                     {h.username && (
                       <div className="text-[11px] font-semibold text-beneficiary-dark">@{h.username}</div>
@@ -1004,6 +1108,20 @@ export default function BeneficiaryRegistryTab({ embedded = false }) {
                         </span>
                       )}
                     </div>
+                    {members.length > 0 && (
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1 text-[10px]">
+                        <span className="font-bold uppercase tracking-wide text-faint">Members:</span>
+                        {members.slice(0, 4).map((m, i) => (
+                          <span key={i} className="rounded-full bg-line-soft px-1.5 py-0.5 text-muted">
+                            {tidy(m.name) || 'Unnamed'}
+                            {m.relation ? ` · ${m.relation}` : ''}
+                          </span>
+                        ))}
+                        {members.length > 4 && (
+                          <span className="font-bold text-muted">+{members.length - 4} more</span>
+                        )}
+                      </div>
+                    )}
                     {(h.previous_barangay || h.deceased_at) && (
                       <div className="mt-1 text-[10px] text-faint">
                         {h.previous_barangay && (
@@ -1058,19 +1176,6 @@ export default function BeneficiaryRegistryTab({ embedded = false }) {
                       >
                         {act.label}
                       </span>
-                      {h.profile_incomplete ? (
-                        <span className="rounded-full bg-warn-bg px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-warn-text">
-                          Pending profile
-                        </span>
-                      ) : h.verification_status === 'verified' ? (
-                        <span className="rounded-full bg-donor-light px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-donor-dark">
-                          Verified
-                        </span>
-                      ) : (
-                        <span className="rounded-full bg-line-soft px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-muted">
-                          Pending verification
-                        </span>
-                      )}
                       {h.is_4ps_beneficiary && (
                         <span className="rounded-full bg-donor-light px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-donor-dark">
                           4Ps
@@ -1105,6 +1210,14 @@ export default function BeneficiaryRegistryTab({ embedded = false }) {
                     </div>
                     <div>
                       <span className="font-semibold text-ink">Contact:</span> {h.contact_number || '—'}
+                    </div>
+                    <div>
+                      <span className="font-semibold text-ink">Verification:</span>{' '}
+                      {h.profile_incomplete
+                        ? 'Profile incomplete'
+                        : h.verification_status === 'verified'
+                          ? 'Verified'
+                          : 'Pending verification'}
                     </div>
                     <div>
                       <span className="font-semibold text-ink">Last online:</span>{' '}
@@ -1223,12 +1336,13 @@ export default function BeneficiaryRegistryTab({ embedded = false }) {
                           onClick={() => {
                             setNotice('')
                             setError('')
+                            setAssignMode(h.verification_status === 'verified' ? 'assign' : 'verify')
                             setAssignTarget(h)
                           }}
                           className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-donor px-3.5 py-2 text-[11px] font-bold text-white shadow-sm hover:bg-donor-dark"
                         >
-                          <Icon path={icons.gift} className="h-3.5 w-3.5" />
-                          {h.verification_status === 'verified' ? 'Assign aid' : 'Verify & assign aid'}
+                          <Icon path={h.verification_status === 'verified' ? icons.gift : icons.check} className="h-3.5 w-3.5" />
+                          {h.verification_status === 'verified' ? 'Assign aid' : 'Verify household'}
                         </button>
                       )}
                       <button
@@ -1264,6 +1378,11 @@ export default function BeneficiaryRegistryTab({ embedded = false }) {
             </div>
           )
         })}
+                </div>
+              )}
+            </section>
+          )
+        })}
       </div>
 
       <p className="mt-4 text-[11px] text-faint">
@@ -1282,6 +1401,7 @@ export default function BeneficiaryRegistryTab({ embedded = false }) {
       {assignTarget && (
         <VerifyAssignModal
           household={assignTarget}
+          mode={assignMode}
           onClose={() => setAssignTarget(null)}
           onChanged={() => load()}
         />

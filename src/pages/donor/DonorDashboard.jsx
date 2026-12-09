@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import Card from '../../components/ui/Card.jsx'
 import Avatar from '../../components/ui/Avatar.jsx'
 import Badge from '../../components/ui/Badge.jsx'
-import BarangayMap from '../../components/ui/BarangayMap.jsx'
+import MyDonationsMap from '../../components/ui/MyDonationsMap.jsx'
 import Faq from '../../components/ui/Faq.jsx'
 import PasswordSecurityCard from '../../components/PasswordSecurityCard.jsx'
 import NotificationBell from '../../components/ui/NotificationBell.jsx'
@@ -429,19 +429,28 @@ export default function DonorDashboard() {
     const confirmed = donations.filter((d) => d.status === 'confirmed').length
     const distributed = distReady ? donations.filter((d) => distInfo(d)?.status === 'full').length : 0
     const partially = distReady ? donations.filter((d) => distInfo(d)?.status === 'partial').length : 0
-    const barangays = new Set(donations.map((d) => (d.barangay || '').trim().toLowerCase()).filter(Boolean))
-
-    const byBarangay = {}
+    // Where each donation actually went: the distribution's barangay once staff
+    // delivered it, otherwise the barangay recorded on the donation itself.
+    const byBarangayMap = new Map()
     const byCategory = {}
     donations.forEach((d) => {
-      const b = (d.barangay || '').trim() || 'Unknown'
-      ;(byBarangay[b] = byBarangay[b] || { name: b, count: 0, items: [] })
-      byBarangay[b].count += 1
-      if (d.item && !byBarangay[b].items.includes(d.item)) byBarangay[b].items.push(d.item)
+      // Only the barangays that actually received the aid. The barangay on the
+      // donation record is the donor's own location, not the recipient.
+      const rows = dist[d.id] || []
+      const places = [...new Set(rows.map((r) => (r.barangay || '').trim()).filter(Boolean))]
+
+      places.forEach((place) => {
+        const key = place.toLowerCase()
+        const entry = byBarangayMap.get(key) || { name: place, count: 0, items: [] }
+        entry.count += 1
+        if (d.item && !entry.items.includes(d.item)) entry.items.push(d.item)
+        byBarangayMap.set(key, entry)
+      })
 
       const c = d.category || 'Uncategorized'
       byCategory[c] = (byCategory[c] || 0) + 1
     })
+    const byBarangay = [...byBarangayMap.values()].sort((a, b) => b.count - a.count)
 
     const allDistRows = Object.values(dist).flat()
     const householdSet = new Set(
@@ -473,9 +482,9 @@ export default function DonorDashboard() {
       confirmed,
       distributed,
       partially,
-      barangayCount: barangays.size,
+      barangayCount: byBarangay.length,
       last: donations[0]?.created_at,
-      byBarangay: Object.values(byBarangay).sort((a, b) => b.count - a.count),
+      byBarangay,
       byCategory: Object.entries(byCategory).sort((a, b) => b[1] - a[1]),
       categoryCount: Object.keys(byCategory).filter((c) => c !== 'Uncategorized').length,
       households: householdSet.size,
@@ -542,10 +551,40 @@ export default function DonorDashboard() {
       .slice(0, 5)
   }, [dist, donations])
 
+  // One map entry per donation + barangay it reached. Only distribution
+  // barangays are shown: the barangay on a donation is the donor's own place,
+  // not the barangay that received the aid.
+  const mapDonations = useMemo(() => {
+    const out = []
+    const seen = new Set()
+    donations.forEach((d) => {
+      const rows = dist[d.id] || []
+      if (rows.length) {
+        rows.forEach((r) => {
+          const place = (r.barangay || '').trim()
+          if (!place) return
+          const key = `${d.id}:${place.toLowerCase()}`
+          if (seen.has(key)) return
+          seen.add(key)
+          out.push({
+            id: key,
+            barangay: place,
+            item: d.item || r.donation?.item || 'Donation',
+            quantity: r.qty || d.quantity,
+            unit: d.unit,
+            created_at: r.distributed_at || d.created_at,
+            status: r.status || 'distributed',
+          })
+        })
+      }
+    })
+    return out
+  }, [donations, dist])
+
   const statCards = [
     { label: 'Total donations', value: stats.total, icon: 'gift', accent: GREEN, tab: 'history', hint: 'History' },
     distReady
-      ? { label: 'Fully delivered', value: `${stats.distributed} / ${stats.total}`, icon: 'check', accent: '#2f855a', tab: 'history', hint: 'History' }
+      ? { label: 'Served', value: `${stats.distributed} / ${stats.total}`, icon: 'check', accent: '#2f855a', tab: 'history', hint: 'History' }
       : { label: 'Confirmed', value: stats.confirmed, icon: 'check', accent: '#2f855a', tab: 'history', hint: 'History' },
     { label: 'Barangays helped', value: `${stats.barangayCount} / 22`, icon: 'pin', accent: '#1d5fa8', tab: 'map', hint: 'Map' },
     { label: 'Last donation', value: stats.last ? fmtDate(stats.last) : '—', icon: 'clock', accent: '#0e7490', small: true, tab: 'history', hint: 'History' },
@@ -1004,7 +1043,7 @@ export default function DonorDashboard() {
                           : 'Your first delivery is on the way'}
                       </h2>
                       <p className="mt-1 max-w-md text-xs text-white/70">
-                        {stats.completion}% fully delivered.
+                        {stats.completion}% Served.
                       </p>
                     </div>
                   </div>
@@ -1026,7 +1065,7 @@ export default function DonorDashboard() {
                     <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold text-white/65">
                       <span>Delivery progress</span>
                       <span>
-                        {stats.distributed} of {stats.total} fully delivered
+                        {stats.distributed} of {stats.total} Served
                       </span>
                     </div>
                     <div className="h-2 overflow-hidden rounded-full bg-white/15">
@@ -1332,7 +1371,7 @@ export default function DonorDashboard() {
               <p className="mb-3 text-xs text-faint">
                 {stats.barangayCount > 0
                   ? `You have helped ${stats.barangayCount} of 22 barangays.`
-                  : 'Your barangays appear here after your first donation.'}
+                  : 'Your barangays appear here once your donation is distributed.'}
               </p>
               <div className="flex flex-wrap gap-2">
                 {stats.byBarangay.length === 0 && (
@@ -1353,11 +1392,13 @@ export default function DonorDashboard() {
             </Card>
             <Card className="overflow-hidden p-0">
               <div className="border-b border-line-soft bg-line-soft/40 px-4 py-3 sm:px-6 sm:py-4">
-                <h2 className="text-sm font-bold text-ink">Coverage map</h2>
-                <p className="text-xs text-faint">Manolo Fortich, Bukidnon — 22 barangays</p>
+                <h2 className="text-sm font-bold text-ink">Where your donations went</h2>
+                <p className="text-xs text-faint">
+                  Only the barangays your donated items reached. Tap a pin to see the items.
+                </p>
               </div>
               <div className="p-4">
-                <BarangayMap height="340px" privacy="initial" />
+                <MyDonationsMap donations={mapDonations} height="340px" />
               </div>
             </Card>
           </div>

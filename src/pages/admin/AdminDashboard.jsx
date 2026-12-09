@@ -250,9 +250,17 @@ function keysForDistribution(d) {
   ].filter(Boolean)
 }
 
+// Aid that reached a household. Older rows have no status; newer ones can be
+// confirmed, completed, approved or distributed depending on the release flow.
+const SERVED_AID_STATUSES = new Set(['confirmed', 'completed', 'approved', 'distributed'])
+
+function isServedAid(d) {
+  return SERVED_AID_STATUSES.has(String(d?.status || 'confirmed').toLowerCase())
+}
+
 function buildHouseholds(beneficiaries, distributions) {
   const confirmed = distributions
-    .filter((d) => d.status === 'confirmed' || d.status == null)
+    .filter(isServedAid)
     .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
 
   return beneficiaries
@@ -573,7 +581,7 @@ export default function AdminDashboard() {
                               out ? 'bg-admin-light text-admin-dark' : 'bg-warn-bg text-warn-text'
                             }`}
                           >
-                            {out ? 'Out' : 'Low'}
+                            {out ? 'Out of stock' : 'Low stock'}
                           </span>
                         </div>
                       </div>
@@ -633,7 +641,7 @@ export default function AdminDashboard() {
           </span>
           Barangay aid map — Manolo Fortich, Bukidnon
         </div>
-        <BarangayMap key={mapKey} height="280px" privacy="full" />
+        <BarangayMap key={mapKey} height="280px" privacy="full" refreshKey={lastUpdated?.getTime() || 0} />
         <div className="mt-3 rounded-lg border border-beneficiary-border bg-beneficiary-light/70 px-3 py-2 text-[11px] font-semibold text-beneficiary-dark">
           Tap a pin for households, donations, and aid. Tap Served or Underserved above the map to jump to a barangay.
         </div>

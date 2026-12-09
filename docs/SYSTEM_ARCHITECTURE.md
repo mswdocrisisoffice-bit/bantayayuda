@@ -83,6 +83,7 @@ flowchart LR
 | Route | Page | Guard |
 | --- | --- | --- |
 | `/` | `LandingPage.jsx` | none |
+| `/privacy` | `PrivacyNotice.jsx` | none (public RA 10173 notice) |
 | `/reset-password` | `auth/ResetPassword.jsx` | none (email recovery link target) |
 | `/donor/login` | `donor/DonorLogin.jsx` | none |
 | `/donor/dashboard` | `donor/DonorDashboard.jsx` | `PortalGuard role="donor"` + `PortalThemeScope` |
@@ -135,7 +136,7 @@ Admin routes inside `AdminLayout`:
 
 | Table | Purpose | Key points |
 | --- | --- | --- |
-| `profiles` | One row per account | `id` → `auth.users.id` (cascade); `role`; `archived_at` for donor archive |
+| `profiles` | One row per account | `id` → `auth.users.id` (cascade); `role`; `archived_at` for donor archive; `privacy_consent_at` / `privacy_consent_version` for RA 10173 consent |
 | `beneficiaries` | Household registry | `id` → `auth.users.id`; household head, barangay, size, verification status, `status` (`active`/`archived`), `archived_at`, transfer/deceased fields |
 | `donations` | Items received from donors | `donor_id` → `profiles` (`on delete set null`), `donor_name`, item, quantity, category, barangay, `status` (`pending`/`confirmed`/`archived`), `archived_at`, `expiration_date` |
 | `distributions` | Aid given to a household | `household_id` → `beneficiaries`, `donation_id` → `donations`, serial number / QR, status, `released_at`, `archived_at` |
@@ -145,6 +146,7 @@ Admin routes inside `AdminLayout`:
 | `batch_donations` | Donations grouped into a batch | unique `(batch_id, donation_id)` |
 | `batch_beneficiaries` | Households grouped into a batch | unique `(batch_id, household_id)` |
 | `notifications` | In-app notifications | `user_id` → `profiles` (cascade), title, body, read state |
+| `privacy_requests` | Beneficiary data-subject requests (RA 10173) | `user_id` → `profiles`; `kind` (`access`/`correction`/`erasure`/`objection`/`portability`), `status`, `admin_note`, `resolved_at` |
 | `news` | Updates + photos for donors | `title`, `body`, `image_url`, `image_urls text[]`, `published`, `created_by` |
 | `aid_limit_settings` | Global aid limit | one row (`id boolean check`) |
 | `admin_invite_codes` | Admin registration codes | used by admin signup |
@@ -158,6 +160,7 @@ erDiagram
   profiles ||--o{ donations : "donor_id"
   profiles ||--o{ donation_flags : "donor_id"
   profiles ||--o{ notifications : "user_id"
+  profiles ||--o{ privacy_requests : "user_id"
   auth_users ||--|| beneficiaries : "id"
   beneficiaries ||--o{ distributions : "household_id"
   donations ||--o{ distributions : "donation_id"
@@ -218,7 +221,7 @@ detached rather than deleted.
 
 ### Beneficiary lifecycle
 
-Registration (auth signup + household row) → verification → optional barangay
+Registration (auth signup with a required Data Privacy consent + household row) → verification → optional barangay
 transfer / deceased marking → archive (`status = 'archived'`, may return
 distribution stock via `return_distribution_stock`) → restore from Archive.
 
@@ -234,8 +237,31 @@ distribution stock via `return_distribution_stock`) → restore from Archive.
 ### Notifications
 
 Triggers call `push_notification` for: household verified, aid assigned, batch
-household, donation distributed to donor, and comment replies. The UI reads them
+household, donation recorded for a donor (generic message - no item or health
+details), donation distributed to donor, and comment replies. The UI reads them
 with `NotificationBell` and `PortalInboxBell`.
+
+### Data privacy (RA 10173)
+
+- Beneficiary sign-up requires accepting the privacy notice; a trigger copies the
+  consent time and notice version from signup metadata into `profiles`.
+- `/privacy` (`PrivacyNotice.jsx`) is the public notice: what is collected, why,
+  retention, rights, and breach reporting.
+- Settings → Privacy (`PrivacySettings.jsx`) shows consent status, exports the
+  account's data as JSON, and files `privacy_requests` (correction, erasure,
+  access, objection, portability).
+- Staff review requests in `PrivacyRequestsCard` on the Individual aid page.
+- Blood/health donation entries require explicit consent in `DonationsTab`, and
+  the Donors report flags them as sensitive.
+- An approved erasure request is carried out through the existing archive /
+  delete-forever flow, so audit records are not lost by accident.
+
+### Realtime
+
+`NotificationBell` and the admin stock screens subscribe through Supabase
+Realtime (`postgres_changes`). The table must be in the `supabase_realtime`
+publication: `notifications` (`20261206_notifications.sql`) and `inventory`
+(`20261214_inventory_realtime.sql`). `useRealtimeTable` debounces reloads.
 
 ### News
 
@@ -259,9 +285,10 @@ src/
   index.css               Tailwind + CSS variables + dark theme rules
   pages/
     LandingPage.jsx
+    PrivacyNotice.jsx     public RA 10173 notice (/privacy)
     auth/ResetPassword.jsx
     donor/                DonorLogin, DonorDashboard, DistributionStatus
-    beneficiary/          Login, Register, Dashboard, ClaimForm, AidHistory
+    beneficiary/          Login, Register, Dashboard, ClaimForm, AidHistory, PrivacySettings
     admin/                all admin screens (see routes)
   components/
     PortalGuard.jsx       portal separation
@@ -276,7 +303,8 @@ src/
     offlineQueue.js       offline caching + queued writes
     adminGroups.js        admin sidebar groups
     aidLimits.js, aidStatus.js, inventoryReturns.js, claimQr.js, expiry.js,
-    donorDisplay.js, notifications.js, staffIdentity.js, print.js, …
+    donorDisplay.js, notifications.js, privacy.js, staffIdentity.js,
+    useRealtimeTable.js, print.js, …
 ```
 
 ### Styling and theming
@@ -334,6 +362,9 @@ src/
 7. `src/lib/supabase.js` currently prints debug console lines (Supabase URL and
    whether the key exists). Safe to remove when cleaning up.
 8. `dist/` is build output - never edit it by hand.
+9. **Realtime needs the publication**: a table must be added to
+   `supabase_realtime` (`20261206_notifications.sql`, `20261214_inventory_realtime.sql`)
+   before `postgres_changes` events arrive. RLS still applies to realtime.
 
 ## 13. How an AI assistant should work on this repo
 

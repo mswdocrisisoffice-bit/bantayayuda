@@ -49,14 +49,17 @@ function migrationError(message) {
 }
 
 /**
- * One modal, three steps, all done by staff in the beneficiary registry:
- *   1. check + verify the household
- *   2. assign the item, quantity and donation source
- *   3. show the generated QR (which the beneficiary sees in their dashboard)
+ * Staff actions in the beneficiary registry, kept separate on purpose:
+ *   mode="verify" → check the household and verify it, then close
+ *   mode="assign" → choose the item, quantity and donation source for an
+ *                   already verified household, then show the QR
+ *
+ * Verifying never assigns aid in the same action.
  */
-export default function VerifyAssignModal({ household, onClose, onChanged = () => {} }) {
-  const [step, setStep] = useState('check') // 'check' | 'assign' | 'done'
+export default function VerifyAssignModal({ household, mode = 'assign', onClose, onChanged = () => {} }) {
   const [verified, setVerified] = useState(household.verification_status === 'verified')
+  const verifyOnly = mode === 'verify'
+  const [step, setStep] = useState(verifyOnly || household.verification_status !== 'verified' ? 'check' : 'assign') // 'check' | 'assign' | 'done'
   const [verifiedAt, setVerifiedAt] = useState(household.verified_at || '')
   const [adminId, setAdminId] = useState(null)
   const [inventory, setInventory] = useState([])
@@ -158,8 +161,9 @@ export default function VerifyAssignModal({ household, onClose, onChanged = () =
     }
     setVerified(value)
     setVerifiedAt(value ? new Date().toISOString() : '')
-    if (value && !limitState.reached) setStep('assign')
     onChanged?.()
+    // Verifying ends here. Assigning aid is a separate action.
+    if (value) onClose()
   }
 
   async function assign(e) {
@@ -231,11 +235,12 @@ export default function VerifyAssignModal({ household, onClose, onChanged = () =
     setStep('assign')
   }
 
-  const steps = [
-    { key: 'check', label: 'Check household' },
-    { key: 'assign', label: 'Assign item' },
-    { key: 'done', label: 'QR ready' },
-  ]
+  const steps = verifyOnly
+    ? [{ key: 'check', label: 'Verify household' }]
+    : [
+        { key: 'assign', label: 'Assign item' },
+        { key: 'done', label: 'QR ready' },
+      ]
   const activeIndex = steps.findIndex((s) => s.key === step)
 
   return (
@@ -252,7 +257,9 @@ export default function VerifyAssignModal({ household, onClose, onChanged = () =
         {/* Header */}
         <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-line-soft bg-white px-4 py-3.5 sm:px-5">
           <div className="min-w-0">
-            <h2 className="text-base font-bold text-ink">Verify &amp; assign aid</h2>
+            <h2 className="text-base font-bold text-ink">
+              {verifyOnly ? 'Verify household' : 'Assign aid'}
+            </h2>
             <p className="truncate text-xs text-faint">
               {household.household_head || 'Unnamed household'}
               {household.barangay ? ` · Brgy. ${household.barangay}` : ''}
@@ -366,26 +373,14 @@ export default function VerifyAssignModal({ household, onClose, onChanged = () =
                   Cancel
                 </button>
                 {verified ? (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => verify(false)}
-                      disabled={busy}
-                      className="rounded-lg border border-line bg-white px-3 py-2 text-xs font-semibold text-muted hover:border-admin disabled:opacity-50"
-                    >
-                      Remove verification
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setStep('assign')}
-                      disabled={limitState.reached}
-                      title={limitState.reached ? 'Raise the household limit or archive an unreleased aid record first.' : undefined}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-admin px-4 py-2 text-xs font-bold text-white hover:bg-admin-dark disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      <Icon path={icons.gift} className="h-3.5 w-3.5" />
-                      {limitState.reached ? 'Aid limit reached' : 'Continue to assign aid'}
-                    </button>
-                  </>
+                  <button
+                    type="button"
+                    onClick={() => verify(false)}
+                    disabled={busy}
+                    className="rounded-lg border border-line bg-white px-3 py-2 text-xs font-semibold text-muted hover:border-admin disabled:opacity-50"
+                  >
+                    Remove verification
+                  </button>
                 ) : (
                   <button
                     type="button"
@@ -537,11 +532,11 @@ export default function VerifyAssignModal({ household, onClose, onChanged = () =
               <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end sm:items-center">
                 <button
                   type="button"
-                  onClick={() => setStep('check')}
+                  onClick={onClose}
                   disabled={busy}
                   className="rounded-lg px-3 py-2 text-xs font-semibold text-faint hover:text-ink disabled:opacity-50"
                 >
-                  ← Back to check
+                  Cancel
                 </button>
                 <button
                   type="submit"

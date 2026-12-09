@@ -27,30 +27,49 @@ function sumByItem(rows) {
   return Object.values(map).sort((a, b) => b.total - a.total)
 }
 
-function Donut({ served, total, view, onPick }) {
+function Donut({ served, underserved, total, view, onPick }) {
   const r = 52
   const c = 2 * Math.PI * r
-  const pct = total ? served / total : 0
+  const notYet = Math.max(0, total - served - underserved)
+
+  // Cumulative offsets so the three arcs sit next to each other.
+  const parts = []
+  let acc = 0
+  for (const s of [
+    { key: 'served', n: served, color: 'var(--tone-green)' },
+    { key: 'underserved', n: underserved, color: '#E8A33D' },
+    { key: 'notYet', n: notYet, color: '#A32D2D' },
+  ]) {
+    const pct = total ? s.n / total : 0
+    parts.push({ ...s, pct, offset: acc })
+    acc += pct
+  }
+
   return (
     <div className="relative h-40 w-40 shrink-0">
       <svg viewBox="0 0 140 140" className="h-full w-full -rotate-90">
-        <circle
-          cx="70" cy="70" r={r} fill="none" strokeWidth="18"
-          stroke={view === 'notYet' ? 'var(--tone-gray)' : 'var(--tone-gray-soft)'}
-          className="cursor-pointer transition-all"
-          onClick={() => onPick('notYet')}
-        />
-        <circle
-          cx="70" cy="70" r={r} fill="none" strokeWidth={view === 'served' ? 22 : 18}
-          stroke="var(--tone-green)"
-          strokeDasharray={`${c * pct} ${c}`}
-          className="cursor-pointer transition-all"
-          onClick={() => onPick('served')}
-        />
+        <circle cx="70" cy="70" r={r} fill="none" strokeWidth="18" stroke="var(--tone-gray-soft)" />
+        {parts.map((s) => (
+          <circle
+            key={s.key}
+            cx="70" cy="70" r={r} fill="none"
+            strokeWidth={view === s.key ? 22 : 18}
+            stroke={s.color}
+            strokeDasharray={`${c * s.pct} ${c}`}
+            strokeDashoffset={-c * s.offset}
+            className="cursor-pointer transition-all"
+            onClick={() => onPick(s.key)}
+          />
+        ))}
       </svg>
       <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
         <div className="text-2xl font-bold text-ink">{served} / {total}</div>
         <div className="text-[10px] font-semibold text-faint">barangays served</div>
+        <div className="mt-0.5 text-[9px] font-bold">
+          <span className="text-[#8a5a10]">{underserved} underserved</span>
+          {' · '}
+          <span className="text-[#8a2626]">{notYet} not yet</span>
+        </div>
       </div>
     </div>
   )
@@ -63,30 +82,70 @@ const segBtn = (active) =>
       : 'border-line bg-white text-ink hover:border-admin hover:bg-admin-light hover:text-admin-dark'
   }`
 
-export default function ReportCharts({ donations, distributions, inventory }) {
+export default function ReportCharts({ donations, distributions, inventory, beneficiaries = [] }) {
   const [view, setView] = useState('served') // 'served' | 'notYet'
   const [pickedBrgy, setPickedBrgy] = useState(null)
   const [pickedItem, setPickedItem] = useState(null)
   const [pickedMonth, setPickedMonth] = useState(null)
 
-  /* Which of the 22 barangays already received aid (based on distribution records) */
+  /* Three states per barangay, matching the map:
+       Served      – every registered household got aid
+       Underserved – some aid, but registered households are still waiting
+       Not yet     – no aid at all                                            */
   const coverage = useMemo(() => {
-    const servedKeys = new Set(distributions.map((d) => norm(d.barangay)).filter(Boolean))
     const official = BARANGAY_POSITIONS.map((b) => b.name)
     const officialKeys = new Set(official.map(norm))
+
+    const registered = {}
+    beneficiaries.forEach((b) => {
+      // Deceased households cannot receive aid, so they are not "waiting".
+      if (b.status === 'deceased') return
+      const key = norm(b.barangay)
+      if (!key || !officialKeys.has(key)) return
+      registered[key] = (registered[key] || 0) + 1
+    })
+
+    const servedHouseholds = {}
+    distributions.forEach((d) => {
+      const key = norm(d.barangay)
+      if (!key) return
+      if (!servedHouseholds[key]) servedHouseholds[key] = new Set()
+      servedHouseholds[key].add(norm(d.household_head) || d.household_id || d.id)
+    })
+
+    const served = []
+    const underserved = []
+    const notYet = []
+    official.forEach((name) => {
+      const key = norm(name)
+      const got = servedHouseholds[key]?.size || 0
+      const totalHouseholds = registered[key] || 0
+      if (got === 0) notYet.push(name)
+      else if (totalHouseholds === 0 || got >= totalHouseholds) served.push(name)
+      else underserved.push(name)
+    })
+
     return {
-      served: official.filter((n) => servedKeys.has(norm(n))),
-      notYet: official.filter((n) => !servedKeys.has(norm(n))),
+      served,
+      underserved,
+      notYet,
+      registered,
+      servedHouseholds,
       unmatched: distributions.filter((d) => d.barangay && !officialKeys.has(norm(d.barangay))).length,
     }
-  }, [distributions])
+  }, [distributions, beneficiaries])
 
   const brgyDetail = useMemo(() => {
     if (!pickedBrgy) return null
     const rows = distributions.filter((d) => norm(d.barangay) === norm(pickedBrgy))
     const households = new Set(rows.map((d) => norm(d.household_head)).filter(Boolean))
-    return { rows, households: households.size, items: sumByItem(rows) }
-  }, [pickedBrgy, distributions])
+    return {
+      rows,
+      households: households.size,
+      registered: coverage.registered[norm(pickedBrgy)] || 0,
+      items: sumByItem(rows),
+    }
+  }, [pickedBrgy, distributions, coverage])
 
   /* Items with the most stock */
   const topStock = useMemo(
@@ -158,9 +217,25 @@ export default function ReportCharts({ donations, distributions, inventory }) {
           </p>
         </div>
 
+        <div className="mb-4 flex flex-wrap items-center gap-2 text-[11px] font-bold">
+          <span className="rounded-full bg-beneficiary-light px-2.5 py-1 text-beneficiary-dark">
+            Served: {coverage.served.length}
+          </span>
+          <span className="rounded-full bg-warn-bg px-2.5 py-1 text-warn-text">
+            Underserved: {coverage.underserved.length}
+          </span>
+          <span className="rounded-full bg-admin-light px-2.5 py-1 text-admin-dark">
+            Not yet served: {coverage.notYet.length}
+          </span>
+          <span className="rounded-full bg-line-soft px-2.5 py-1 text-muted">
+            {Math.round((coverage.served.length / BARANGAY_POSITIONS.length) * 100)}% fully served
+          </span>
+        </div>
+
         <div className="flex flex-wrap items-start gap-6">
           <Donut
             served={coverage.served.length}
+            underserved={coverage.underserved.length}
             total={BARANGAY_POSITIONS.length}
             view={view}
             onPick={(v) => { setView(v); setPickedBrgy(null) }}
@@ -170,21 +245,33 @@ export default function ReportCharts({ donations, distributions, inventory }) {
             <div className="no-print mb-3 flex flex-wrap gap-2">
               <button onClick={() => { setView('served'); setPickedBrgy(null) }} className={segBtn(view === 'served')}>
                 <span className="h-2.5 w-2.5 rounded-full ring-2 ring-white/60" style={{ background: 'var(--tone-green)' }} />
-                Given aid ({coverage.served.length})
+                Served ({coverage.served.length})
+              </button>
+              <button onClick={() => { setView('underserved'); setPickedBrgy(null) }} className={segBtn(view === 'underserved')}>
+                <span className="h-2.5 w-2.5 rounded-full ring-2 ring-white/60" style={{ background: '#E8A33D' }} />
+                Underserved ({coverage.underserved.length})
               </button>
               <button onClick={() => { setView('notYet'); setPickedBrgy(null) }} className={segBtn(view === 'notYet')}>
-                <span className="h-2.5 w-2.5 rounded-full ring-2 ring-white/60" style={{ background: 'var(--tone-gray)' }} />
+                <span className="h-2.5 w-2.5 rounded-full ring-2 ring-white/60" style={{ background: '#A32D2D' }} />
                 Not yet served ({coverage.notYet.length})
               </button>
             </div>
 
-            {[['served', coverage.served, 'Given aid'], ['notYet', coverage.notYet, 'Not yet served']].map(([g, names, title]) => (
+            {[
+              ['served', coverage.served, 'Served'],
+              ['underserved', coverage.underserved, 'Underserved'],
+              ['notYet', coverage.notYet, 'Not yet served'],
+            ].map(([g, names, title]) => (
               <div key={g} className={view === g ? 'block' : 'hidden print:block print:mt-3'}>
                 <div className="mb-1.5 hidden text-xs font-bold text-ink print:block">{title} ({names.length})</div>
                 <div className="flex flex-wrap gap-1.5">
                   {names.length === 0 && (
                     <span className="text-[11px] text-faint">
-                      {g === 'served' ? 'None yet' : 'All barangays served ✓'}
+                      {g === 'served'
+                        ? 'No barangay is fully served yet.'
+                        : g === 'underserved'
+                          ? 'No barangay has partial aid.'
+                          : 'All barangays have received aid ✓'}
                     </span>
                   )}
                   {names.map((n) => {
@@ -198,7 +285,9 @@ export default function ReportCharts({ donations, distributions, inventory }) {
                             ? 'border-admin bg-admin text-white'
                             : g === 'served'
                               ? 'border-beneficiary/30 bg-beneficiary-light text-beneficiary-dark hover:border-beneficiary'
-                              : 'border-line bg-white text-ink hover:border-admin hover:text-admin-dark'
+                              : g === 'underserved'
+                                ? 'border-warn-border bg-warn-bg text-warn-text hover:border-admin'
+                                : 'border-line bg-white text-ink hover:border-admin hover:text-admin-dark'
                         }`}
                       >
                         {n}
@@ -222,7 +311,8 @@ export default function ReportCharts({ donations, distributions, inventory }) {
                 ) : (
                   <>
                     <p className="mt-1 text-[11px] text-muted">
-                      {brgyDetail.households} household{brgyDetail.households === 1 ? '' : 's'} ·{' '}
+                      {brgyDetail.households} of {brgyDetail.registered || '—'} registered household
+                      {brgyDetail.registered === 1 ? '' : 's'} served ·{' '}
                       {brgyDetail.rows.length} distribution{brgyDetail.rows.length === 1 ? '' : 's'}
                     </p>
                     <div className="mt-2 flex flex-wrap gap-1.5">

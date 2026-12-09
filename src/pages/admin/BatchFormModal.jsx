@@ -83,11 +83,15 @@ export default function BatchFormModal({ onClose, onCreated }) {
   const [inventory, setInventory] = useState([])
   const [aidLimitSettings, setAidLimitSettings] = useState({ ...DEFAULT_AID_LIMIT_SETTINGS })
   const [limitSetupNeeded, setLimitSetupNeeded] = useState(false)
-  const [selectedDonations, setSelectedDonations] = useState(() => new Set())
-  const [quantities, setQuantities] = useState({})
-  /* Donations in "split total" mode divide one typed amount across all chosen
-     households instead of asking for a per-household amount. */
-  const [totalMode, setTotalMode] = useState(() => new Set())
+  // Donations are grouped by item, so staff pick an item once even when several
+  // donors gave the same thing. The save step still links each QR to a real
+  // donation record for donor reports.
+  const [selectedItems, setSelectedItems] = useState(() => new Set())
+  // One amount per household for each chosen item. The total is computed.
+  const [itemQuantities, setItemQuantities] = useState({})
+  // Which donation records (donors) may be used for each item. Missing means
+  // "all of them", so the default stays automatic while allowing an override.
+  const [donorChoices, setDonorChoices] = useState({})
   const [selectedHouseholds, setSelectedHouseholds] = useState(() => new Set())
   const [search, setSearch] = useState('')
   const [householdBarangay, setHouseholdBarangay] = useState('')
@@ -95,6 +99,7 @@ export default function BatchFormModal({ onClose, onCreated }) {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [step, setStep] = useState(1)
 
   useEffect(() => {
     let alive = true
@@ -213,72 +218,157 @@ export default function BatchFormModal({ onClose, onCreated }) {
 
   const filteredHouseholds = useMemo(() => {
     const term = norm(search)
-    const barangay = norm(householdBarangay)
+    // A batch barangay in step 1 locks the household list to that barangay.
+    const barangay = norm(form.barangay || householdBarangay)
     return households.filter((h) => {
       if (barangay && norm(h.barangay) !== barangay) return false
       if (!term) return true
       return norm(displayName(h)).includes(term) || norm(h.barangay).includes(term)
     })
-  }, [households, search, householdBarangay])
+  }, [households, search, householdBarangay, form.barangay])
 
   const limitFor = (h) => aidLimitState(h, h.usageRows || [], aidLimitSettings)
+  // Verification is its own step in Individual aid. A batch only receives
+  // households that are already verified.
   const selectableShown = filteredHouseholds.filter(
-    (h) => !h.unavailableReason && !limitFor(h).reached
+    (h) =>
+      !h.unavailableReason &&
+      !limitFor(h).reached &&
+      h.verification_status === 'verified'
   )
-  const unverifiedShown = selectableShown.filter((h) => h.verification_status !== 'verified')
 
-  const pickedDonations = donations.filter((d) => selectedDonations.has(d.id))
   const householdCount = selectedHouseholds.size
-  const qrCount = pickedDonations.length * householdCount
 
   function stockFor(item) {
     const found = inventory.find((i) => norm(i.item) === norm(item))
     return found ? Number(found.quantity_on_hand) || 0 : 0
   }
 
-  /* Returns what each household actually gets. In split mode this is derived,
-     so changing the household count updates every share immediately
-     (e.g. a typed 5000 with 5 households becomes 1000 each). */
-  function splitInfo(d) {
-    const entered = positiveWholeNumber(quantities[d.id])
-    if (entered == null) return { entered: null, perHousehold: null, remainder: 0 }
-    if (!totalMode.has(d.id)) return { entered, perHousehold: entered, remainder: 0 }
-    if (householdCount === 0) return { entered, perHousehold: null, remainder: entered }
-    const perHousehold = Math.floor(entered / householdCount)
+  // One row per item, however many donation records or donors it came from.
+  const itemGroups = useMemo(() => {
+    const map = new Map()
+    donations.forEach((d) => {
+      // Same item and unit share one row; "Rice (kg)" and "Rice (sack)" stay apart.
+      const itemKey = norm(d.item)
+      const key = itemKey ? `${itemKey}::${norm(d.unit)}` : d.id
+      if (!map.has(key)) {
+        map.set(key, {
+          key,
+          item: d.item,
+          unit: d.unit || '',
+          donations: [],
+          available: 0,
+          availableKnown: true,
+        })
+      }
+      const g = map.get(key)
+      g.donations.push(d)
+      if (!g.unit && d.unit) g.unit = d.unit
+      const qty = positiveWholeNumber(d.quantity)
+      if (qty == null) g.availableKnown = false
+      else g.available += qty
+    })
+    return [...map.values()]
+      .map((g) => ({
+        ...g,
+        // Oldest donation first: the same rule is used when saving, so the
+        // preview and the recorded donor link always agree.
+        donations: [...g.donations].sort(
+          (a, b) => new Date(a.created_at || 0) - new Date(b.created_at || 0)
+        ),
+      }))
+      .sort((a, b) => a.item.localeCompare(b.item))
+  }, [donations])
+
+  const pickedGroups = itemGroups.filter((g) => selectedItems.has(g.key))
+  const qrCount = pickedGroups.length * householdCount
+
+  function chosenDonationIds(g) {
+    return donorChoices[g.key] ?? g.donations.map((d) => d.id)
+  }
+
+  function chosenDonations(g) {
+    const ids = new Set(chosenDonationIds(g))
+    return g.donations.filter((d) => ids.has(d.id))
+  }
+
+  /* How many whole households this item can still cover at the typed amount,
+     using only the donor records staff kept ticked. Each donation is counted
+     separately (leftovers cannot be combined), and stock is checked too. */
+  function capacityFor(g, perHousehold) {
+    if (!perHousehold) return null
+    let capacity = 0
+    let unlimited = false
+    for (const d of chosenDonations(g)) {
+      const qty = positiveWholeNumber(d.quantity)
+      if (qty == null) unlimited = true
+      else capacity += Math.floor(qty / perHousehold)
+    }
+    return unlimited ? Infinity : capacity
+  }
+
+  function itemInfo(g) {
+    const perHousehold = positiveWholeNumber(itemQuantities[g.key])
+    const stock = stockFor(g.item)
+    const total = perHousehold == null ? null : perHousehold * householdCount
+    const byAvailable = capacityFor(g, perHousehold)
+    const byStock = perHousehold ? Math.floor(stock / perHousehold) : null
+    const maxHouseholds = perHousehold
+      ? Math.min(byAvailable ?? Infinity, byStock ?? Infinity)
+      : null
     return {
-      entered,
-      perHousehold: perHousehold > 0 ? perHousehold : null,
-      remainder: entered - perHousehold * householdCount,
+      group: g,
+      perHousehold,
+      total,
+      stock,
+      donorCount: chosenDonations(g).length,
+      maxHouseholds: Number.isFinite(maxHouseholds) ? maxHouseholds : null,
+      overAvailable: byAvailable != null && Number.isFinite(byAvailable) && householdCount > byAvailable,
+      overStock: byStock != null && householdCount > byStock,
+      overHouseholds: maxHouseholds != null && householdCount > maxHouseholds,
     }
   }
 
-  function switchMode(id, toTotal) {
-    if (totalMode.has(id) === toTotal) return
-    setQuantities((q) => {
-      const value = positiveWholeNumber(q[id])
-      if (value == null || householdCount === 0) return toTotal ? { ...q, [id]: '' } : q
-      const converted = toTotal
-        ? value * householdCount
-        : Math.max(1, Math.floor(value / householdCount))
-      return { ...q, [id]: String(converted) }
-    })
-    setTotalMode((prev) => {
+  function toggleItem(key) {
+    const adding = !selectedItems.has(key)
+    setSelectedItems((prev) => {
       const next = new Set(prev)
-      if (toTotal) next.add(id)
-      else next.delete(id)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
       return next
+    })
+    if (adding) {
+      setItemQuantities((q) => ({ ...q, [key]: q[key] || '1' }))
+      const group = itemGroups.find((g) => g.key === key)
+      setDonorChoices((c) => ({ ...c, [key]: c[key] ?? (group?.donations.map((d) => d.id) || []) }))
+    } else {
+      setDonorChoices((c) => {
+        const next = { ...c }
+        delete next[key]
+        return next
+      })
+    }
+  }
+
+  function toggleDonor(groupKey, donationId) {
+    const group = itemGroups.find((g) => g.key === groupKey)
+    if (!group) return
+    setDonorChoices((prev) => {
+      const current = prev[groupKey] ?? group.donations.map((d) => d.id)
+      const next = current.includes(donationId)
+        ? current.filter((id) => id !== donationId)
+        : [...current, donationId]
+      return { ...prev, [groupKey]: next }
     })
   }
 
-  function toggleDonation(id) {
-    const adding = !selectedDonations.has(id)
-    setSelectedDonations((prev) => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
-    if (adding) setQuantities((q) => ({ ...q, [id]: q[id] || '1' }))
+  function setAllDonors(groupKey, all) {
+    const group = itemGroups.find((g) => g.key === groupKey)
+    if (!group) return
+    setDonorChoices((prev) => ({
+      ...prev,
+      [groupKey]: all ? group.donations.map((d) => d.id) : [],
+    }))
   }
 
   function toggleHousehold(id) {
@@ -300,43 +390,44 @@ export default function BatchFormModal({ onClose, onCreated }) {
     })
   }
 
-  const quantityProblems = pickedDonations.map((d) => {
-    const { entered, perHousehold, remainder } = splitInfo(d)
-    const splitMode = totalMode.has(d.id)
-    const total = perHousehold == null ? null : perHousehold * householdCount
-    const planned = splitMode ? entered : total
-    const donationQty = positiveWholeNumber(d.quantity)
-    const stock = stockFor(d.item)
-    return {
-      donation: d,
-      perHousehold,
-      total,
-      remainder,
-      splitMode,
-      overDonation: planned != null && donationQty != null && planned > donationQty,
-      overStock: planned != null && planned > stock,
-    }
-  })
+  const quantityProblems = pickedGroups.map(itemInfo)
   const hasQuantityProblem = quantityProblems.some(
-    (p) => p.perHousehold == null || p.overDonation || p.overStock
+    (p) => p.perHousehold == null || p.overAvailable || p.overStock || p.overHouseholds
   )
 
-  /* Existing unreleased QRs are reused by item, so only the leftovers create
-     new aid records. This mirrors the save loop below. */
+  /* Existing unreleased QRs are reused by item, so only missing items create
+     new aid records. */
   function projectedNewForHousehold(h) {
-    const existing = [...(h.existingQrs || [])]
-    let newCount = 0
-    for (const p of quantityProblems) {
-      const d = p.donation
-      const match = existing.findIndex(
-        (q) =>
-          norm(q.item) === norm(d.item) &&
-          (!q.donation_id || !d.id || q.donation_id === d.id)
-      )
-      if (match >= 0) existing.splice(match, 1)
-      else newCount += 1
+    const existingItems = new Set((h.existingQrs || []).map((q) => norm(q.item)))
+    return pickedGroups.filter((g) => !existingItems.has(norm(g.item))).length
+  }
+
+  /* Which donation records will be consumed for this item, oldest first. This
+     answers "kinsa nga donation ang nahatag" even when several donors gave the
+     same item (cash, rice, etc.). */
+  function allocationFor(g, perHousehold) {
+    if (!perHousehold) return []
+    let needed = 0
+    selectedHouseholds.forEach((id) => {
+      const h = households.find((x) => x.id === id)
+      const alreadyCovered = (h?.existingQrs || []).some((q) => norm(q.item) === norm(g.item))
+      if (!alreadyCovered) needed += 1
+    })
+    const out = []
+    for (const d of chosenDonations(g)) {
+      if (needed <= 0) break
+      const qty = positiveWholeNumber(d.quantity)
+      const covers = qty == null ? needed : Math.floor(qty / perHousehold)
+      const householdsGiven = Math.min(needed, covers)
+      if (householdsGiven <= 0) continue
+      out.push({
+        donation: d,
+        households: householdsGiven,
+        amount: householdsGiven * perHousehold,
+      })
+      needed -= householdsGiven
     }
-    return newCount
+    return out
   }
 
   const limitProblems = households
@@ -351,12 +442,12 @@ export default function BatchFormModal({ onClose, onCreated }) {
   async function save(e) {
     e.preventDefault()
     setError('')
-    if (pickedDonations.length === 0 || householdCount === 0) {
-      setError('Choose at least one donation and one household.')
+    if (pickedGroups.length === 0 || householdCount === 0) {
+      setError('Choose at least one item and one household.')
       return
     }
     if (hasQuantityProblem) {
-      setError('Check quantities: whole numbers, within donation and stock, and a split total of at least the household count.')
+      setError('Check the amounts: whole numbers only, within the donation and stock, and enough for the selected households.')
       return
     }
     if (limitProblems.length > 0) {
@@ -389,31 +480,7 @@ export default function BatchFormModal({ onClose, onCreated }) {
       if (batchError) throw batchError
       batchId = batch.id
 
-      const { error: linkDonationsError } = await supabase
-        .from('batch_donations')
-        .insert(
-          quantityProblems.map((p) => ({
-            batch_id: batch.id,
-            donation_id: p.donation.id,
-            quantity_per_household: p.perHousehold,
-          }))
-        )
-      if (linkDonationsError) throw linkDonationsError
-
       const chosenHouseholds = households.filter((h) => selectedHouseholds.has(h.id))
-
-      // Newly registered accounts are still unverified. Selecting one in a
-      // batch verifies it, matching the old bulk-assignment behaviour.
-      const unverifiedIds = chosenHouseholds
-        .filter((h) => h.verification_status !== 'verified')
-        .map((h) => h.id)
-      for (const householdId of unverifiedIds) {
-        const { error: verifyError } = await supabase.rpc('verify_household', {
-          p_household_id: householdId,
-          p_verified: true,
-        })
-        if (verifyError) throw verifyError
-      }
 
       // Reuse existing unreleased QRs instead of handing a household two QR
       // codes. Move them into this batch first so the database guard sees them
@@ -423,6 +490,24 @@ export default function BatchFormModal({ onClose, onCreated }) {
       )
       const firstByHousehold = new Map()
       const rows = []
+
+      // Each item group is backed by one or more donation records. Slots track
+      // how many households each donation can still cover at the typed amount.
+      const slotsByGroup = new Map()
+      quantityProblems.forEach((p) => {
+        slotsByGroup.set(
+          p.group.key,
+          chosenDonations(p.group).map((d) => {
+            const qty = positiveWholeNumber(d.quantity)
+            return {
+              donation: d,
+              left: qty == null ? Infinity : Math.floor(qty / p.perHousehold),
+            }
+          })
+        )
+      })
+      const donationPerHousehold = new Map()
+
       for (const h of chosenHouseholds) {
         const existing = [...(h.existingQrs || [])]
         for (const q of existing) {
@@ -434,31 +519,32 @@ export default function BatchFormModal({ onClose, onCreated }) {
           reusedIds.add(q.id)
           if (!firstByHousehold.has(h.id)) firstByHousehold.set(h.id, q.id)
         }
+
+        // An existing unreleased QR already covers that item for this household.
+        const coveredItems = new Set(existing.map((q) => norm(q.item)))
+
         for (const p of quantityProblems) {
-          const d = p.donation
-          const match = existing.findIndex(
-            (q) =>
-              norm(q.item) === norm(d.item) &&
-              (!q.donation_id || !d.id || q.donation_id === d.id)
-          )
-          if (match >= 0) {
-            existing.splice(match, 1)
-            continue
-          }
+          if (coveredItems.has(norm(p.group.item))) continue
+          const slots = slotsByGroup.get(p.group.key) || []
+          const slot = slots.find((s) => s.left > 0)
+          if (!slot) throw new Error(`Not enough ${p.group.item} left for ${displayName(h)}.`)
+          slot.left -= 1
+          donationPerHousehold.set(slot.donation.id, p.perHousehold)
+
           const code = uniqueCode(usedCodes)
           rows.push({
             batch_id: batch.id,
             serial_number: code,
             household_id: h.id,
-            donation_id: d.id,
+            donation_id: slot.donation.id,
             household_head: displayName(h),
             barangay: h.barangay,
             contact_primary: h.contact_number || h.phone || null,
             permanent_address: h.permanent_address || h.address || null,
-            category: d.category || null,
-            item: d.item,
+            category: slot.donation.category || null,
+            item: p.group.item,
             quantity: p.perHousehold,
-            unit: d.unit || null,
+            unit: p.group.unit || slot.donation.unit || null,
             head_last_name: h.last_name || null,
             head_first_name: h.first_name || null,
             head_middle_name: h.middle_name || null,
@@ -469,6 +555,19 @@ export default function BatchFormModal({ onClose, onCreated }) {
             status: 'confirmed',
           })
         }
+      }
+
+      if (donationPerHousehold.size) {
+        const { error: linkDonationsError } = await supabase
+          .from('batch_donations')
+          .insert(
+            [...donationPerHousehold.entries()].map(([donationId, perHousehold]) => ({
+              batch_id: batch.id,
+              donation_id: donationId,
+              quantity_per_household: perHousehold,
+            }))
+          )
+        if (linkDonationsError) throw linkDonationsError
       }
 
       let newDistributions = []
@@ -514,6 +613,33 @@ export default function BatchFormModal({ onClose, onCreated }) {
     }
   }
 
+  function goNext() {
+    setError('')
+    if (step === 1) {
+      if (!form.name.trim()) { setError('Batch name is required.'); return }
+      if (!form.batchNumber.trim()) { setError('Batch number is required.'); return }
+      setStep(2)
+      return
+    }
+    if (step === 2) {
+      if (pickedGroups.length === 0) { setError('Choose at least one item.'); return }
+      if (hasQuantityProblem) {
+        setError('Check the amounts: use whole numbers, and make sure the total fits the donated quantity, the stock, and the number of households.')
+        return
+      }
+      setStep(3)
+    }
+  }
+
+  function handleSubmit(e) {
+    if (step < 3) {
+      e.preventDefault()
+      goNext()
+      return
+    }
+    save(e)
+  }
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-4"
@@ -528,7 +654,7 @@ export default function BatchFormModal({ onClose, onCreated }) {
         <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-line-soft bg-white px-4 py-3.5 sm:px-5">
           <div>
             <h2 className="text-base font-bold text-ink">New batch</h2>
-            <p className="text-xs text-faint">Plan one event and create its QR records.</p>
+            <p className="text-xs text-faint">Three short steps: details, donations, households.</p>
           </div>
           <button type="button" onClick={onClose} disabled={saving} aria-label="Close"
             className="shrink-0 rounded-lg px-2.5 py-1 text-sm font-semibold text-faint hover:bg-line-soft hover:text-ink disabled:opacity-50">
@@ -536,13 +662,49 @@ export default function BatchFormModal({ onClose, onCreated }) {
           </button>
         </div>
 
-        <form onSubmit={save} className="space-y-4 p-4 sm:p-5">
+        <form onSubmit={handleSubmit} className="space-y-4 p-4 pb-0 sm:p-5 sm:pb-0">
+          {/* Three short steps instead of one long form. */}
+          <ol className="grid grid-cols-3 gap-1.5">
+            {[
+              { n: 1, label: 'Details' },
+              { n: 2, label: 'Donations' },
+              { n: 3, label: 'Households' },
+            ].map((s) => {
+              const active = step === s.n
+              const done = step > s.n
+              return (
+                <li key={s.n}>
+                  <button
+                    type="button"
+                    onClick={() => { if (s.n < step) { setError(''); setStep(s.n) } }}
+                    disabled={s.n > step}
+                    className={`flex w-full items-center gap-1.5 rounded-lg border px-2 py-1.5 text-[11px] font-bold transition ${
+                      active
+                        ? 'border-admin bg-admin text-white'
+                        : done
+                          ? 'border-admin/30 bg-admin-light text-admin-dark'
+                          : 'border-line-soft bg-white text-faint'
+                    }`}
+                  >
+                    <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[9px] ${
+                      active ? 'bg-white text-admin' : done ? 'bg-admin text-white' : 'bg-line-soft text-muted'
+                    }`}>
+                      {done ? '✓' : s.n}
+                    </span>
+                    <span className="truncate">{s.label}</span>
+                  </button>
+                </li>
+              )
+            })}
+          </ol>
+
           {error && (
             <p role="alert" className="rounded-lg border border-warn-text bg-warn-bg px-3 py-2 text-xs font-semibold text-warn-text">
               {error}
             </p>
           )}
 
+          {step === 1 && (
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="sm:col-span-2">
               <label className="mb-1 block text-xs font-bold text-ink">Batch name <span className="text-red-600">*</span></label>
@@ -578,76 +740,122 @@ export default function BatchFormModal({ onClose, onCreated }) {
                 value={form.notes} onChange={(e) => update('notes', e.target.value)} />
             </div>
           </div>
+          )}
 
+          {step === 2 && (
           <section className="rounded-xl border border-line-soft p-3">
             <div className="mb-2 flex items-center justify-between gap-2">
               <div>
-                <p className="text-xs font-bold text-ink">Select donations ({selectedDonations.size})</p>
+                <p className="text-xs font-bold text-ink">Choose items ({selectedItems.size})</p>
                 <p className="text-[11px] text-faint">
-                  Confirmed donations not in an active batch. Use <span className="font-bold text-admin-dark">Qty / household</span> or <span className="font-bold text-admin-dark">Split total</span> (e.g. 5000 ÷ 5 = 1000 each).
+                  One row per item, even when several donors gave the same thing. Tick which donor records to use (oldest first), then set how much each household gets.
                 </p>
               </div>
             </div>
             {loading ? (
               <p className="text-xs text-faint">Loading donations…</p>
-            ) : donations.length === 0 ? (
+            ) : itemGroups.length === 0 ? (
               <p className="text-xs text-faint">No available confirmed donations.</p>
             ) : (
               <div className="max-h-52 space-y-1.5 overflow-y-auto">
-                {donations.map((d) => {
-                  const checked = selectedDonations.has(d.id)
-                  const stock = stockFor(d.item)
-                  const problem = quantityProblems.find((p) => p.donation.id === d.id)
-                  const splitMode = totalMode.has(d.id)
-                  const over = !!problem && (problem.overDonation || problem.overStock)
+                {itemGroups.map((g) => {
+                  const checked = selectedItems.has(g.key)
+                  const stock = stockFor(g.item)
+                  const problem = quantityProblems.find((p) => p.group.key === g.key)
+                  const over = !!problem && (problem.overAvailable || problem.overStock || problem.overHouseholds)
+                  const donorLabels = [...new Set(g.donations.map((d) => donorDisplayLabel(d)))]
                   return (
-                    <div key={d.id} className={`rounded-lg border px-3 py-2 ${checked ? 'border-admin bg-admin-light/30' : 'border-line-soft'}`}>
+                    <div key={g.key} className={`rounded-lg border px-3 py-2 ${checked ? 'border-admin bg-admin-light/30' : 'border-line-soft'}`}>
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <label className="flex min-w-0 flex-1 items-center gap-2 text-xs font-semibold text-ink">
-                          <input type="checkbox" checked={checked} onChange={() => toggleDonation(d.id)} className="h-4 w-4 accent-[#A32D2D]" />
+                          <input type="checkbox" checked={checked} onChange={() => toggleItem(g.key)} className="h-4 w-4 accent-[#A32D2D]" />
                           <span className="min-w-0">
-                            <span className="block truncate">{d.item}</span>
+                            <span className="block truncate">{g.item}</span>
                             <span className="block text-[10px] font-normal text-faint">
-                              {donorDisplayLabel(d)} · {d.quantity} {d.unit || ''} · {stock} in stock
+                              {g.availableKnown ? g.available : `${g.available}+`} {g.unit || ''} available · {stock} in stock · {g.donations.length} donation{g.donations.length === 1 ? '' : 's'}
+                            </span>
+                            <span className="block truncate text-[10px] font-normal text-faint">
+                              From: {donorLabels.slice(0, 3).join(', ')}{donorLabels.length > 3 ? ` +${donorLabels.length - 3}` : ''}
                             </span>
                           </span>
                         </label>
                         {checked && (
                           <div className="flex flex-col items-end gap-1">
-                            <div className="flex overflow-hidden rounded border border-line">
-                              <button type="button" onClick={() => switchMode(d.id, false)}
-                                className={`px-2 py-1 text-[10px] font-bold ${!splitMode ? 'bg-admin text-white' : 'bg-white text-muted hover:bg-line-soft'}`}>
-                                Qty / household
-                              </button>
-                              <button type="button" onClick={() => switchMode(d.id, true)}
-                                className={`border-l border-line px-2 py-1 text-[10px] font-bold ${splitMode ? 'bg-admin text-white' : 'bg-white text-muted hover:bg-line-soft'}`}>
-                                Split total
-                              </button>
-                            </div>
                             <label className="flex items-center gap-1.5 text-[10px] font-bold text-muted">
-                              {splitMode ? `Total ${d.unit ? `(${d.unit})` : ''}` : 'Qty / household'}
+                              Amount each
                               <input
-                                value={quantities[d.id] || ''}
-                                onChange={(e) => setQuantities((q) => ({ ...q, [d.id]: onlyDigits(e.target.value) }))}
+                                value={itemQuantities[g.key] || ''}
+                                onChange={(e) => setItemQuantities((q) => ({ ...q, [g.key]: onlyDigits(e.target.value) }))}
                                 inputMode="numeric"
                                 className="w-20 rounded border border-line bg-white px-2 py-1 text-xs text-ink outline-none focus:border-admin"
                               />
+                              {g.unit && <span className="font-normal text-faint">{g.unit}</span>}
                             </label>
+                            <span className="text-[10px] text-faint">
+                              {problem?.maxHouseholds != null
+                                ? `Covers up to ${problem.maxHouseholds} household${problem.maxHouseholds === 1 ? '' : 's'}`
+                                : 'Type an amount'}
+                            </span>
                           </div>
                         )}
                       </div>
-                      {checked && (splitMode || problem?.entered != null) && (
+                      {checked && (
                         <p className={`mt-1 text-[10px] font-semibold ${over ? 'text-warn-text' : 'text-faint'}`}>
-                          {splitMode
-                            ? problem?.entered == null
-                              ? 'Type the total in this box, then select the households to share it.'
-                              : householdCount === 0
-                                ? 'Select households to share this amount.'
-                                : problem.perHousehold == null
-                                ? `Enter at least ${householdCount} so each household gets 1.`
-                                : `${problem.perHousehold} ${d.unit || ''} for each of ${householdCount} household${householdCount === 1 ? '' : 's'} = ${problem.total} ${d.unit || ''}${problem.remainder ? ` · ${problem.remainder} ${d.unit || ''} left over` : ''}`
-                            : `Total to assign: ${problem.total} ${d.unit || ''} for ${householdCount} household${householdCount === 1 ? '' : 's'}`}
-                          {over ? ' — exceeds donation quantity or stock' : ''}
+                          {problem?.perHousehold == null
+                            ? 'Type how much each household gets.'
+                            : householdCount === 0
+                              ? `${problem.perHousehold} ${g.unit || ''} each. Select households in the next step to see the total.`
+                              : `${problem.perHousehold} ${g.unit || ''} × ${householdCount} household${householdCount === 1 ? '' : 's'} = ${problem.total} ${g.unit || ''}.`}
+                          {problem?.overAvailable ? ' Not enough donated items for these households.' : ''}
+                          {problem?.overStock ? ` Not enough stock (${problem.stock} ${g.unit || ''}).` : ''}
+                          {problem?.overHouseholds ? ` Too many households: lower the amount or keep at most ${problem.maxHouseholds}.` : ''}
+                        </p>
+                      )}
+                      {checked && (
+                        <div className="mt-2 rounded-lg border border-line-soft bg-white/70 p-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[10px] font-bold text-muted">
+                              Donors to use ({chosenDonationIds(g).length}/{g.donations.length})
+                            </span>
+                            <span className="flex gap-1">
+                              <button type="button" onClick={() => setAllDonors(g.key, true)}
+                                className="rounded border border-line px-1.5 py-0.5 text-[9px] font-bold text-muted hover:border-admin hover:text-admin-dark">
+                                All
+                              </button>
+                              <button type="button" onClick={() => setAllDonors(g.key, false)}
+                                className="rounded border border-line px-1.5 py-0.5 text-[9px] font-bold text-muted hover:border-admin hover:text-admin-dark">
+                                Clear
+                              </button>
+                            </span>
+                          </div>
+                          <div className="mt-1 space-y-1">
+                            {g.donations.map((d) => {
+                              const chosen = chosenDonationIds(g).includes(d.id)
+                              const qty = positiveWholeNumber(d.quantity)
+                              const capacity = problem?.perHousehold
+                                ? qty == null ? '∞' : Math.floor(qty / problem.perHousehold)
+                                : '—'
+                              return (
+                                <label key={d.id} className="flex items-center gap-2 text-[10px]">
+                                  <input type="checkbox" checked={chosen} onChange={() => toggleDonor(g.key, d.id)}
+                                    className="h-3.5 w-3.5 accent-[#1d5fa8]" />
+                                  <span className="min-w-0 flex-1 truncate">{donorDisplayLabel(d)}</span>
+                                  <span className="shrink-0 text-faint">
+                                    {d.quantity ?? '—'} {d.unit || g.unit || ''} · {capacity} hh
+                                  </span>
+                                </label>
+                              )
+                            })}
+                          </div>
+                        </div>
+                      )}
+                      {checked && problem?.perHousehold != null && (
+                        <p className="mt-1 text-[10px] font-semibold text-admin-dark">
+                          {(() => {
+                            const allocation = allocationFor(g, problem.perHousehold)
+                            if (allocation.length === 0) return 'Existing unreleased QR will be reused.'
+                            return `Will use: ${allocation.map((a) => `${donorDisplayLabel(a.donation)} (${a.households} hh · ${a.amount} ${g.unit || ''})`.trim()).join(' · ')}`
+                          })()}
                         </p>
                       )}
                     </div>
@@ -656,13 +864,15 @@ export default function BatchFormModal({ onClose, onCreated }) {
               </div>
             )}
           </section>
+          )}
 
+          {step === 3 && (
           <section className="rounded-xl border border-line-soft p-3">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <div>
-                <p className="text-xs font-bold text-ink">Select eligible households ({selectedHouseholds.size})</p>
+                <p className="text-xs font-bold text-ink">Select households ({selectedHouseholds.size})</p>
                 <p className="text-[11px] text-faint">
-                  Includes unverified accounts (verified when the batch is created). Unreleased QRs are reused. Can’t select someone in another active batch or at their aid limit.
+                  Choose who receives the aid. Only verified households can be added – verify them first in Individual aid.
                 </p>
               </div>
               <button type="button" onClick={toggleAllShown} disabled={selectableShown.length === 0}
@@ -680,11 +890,17 @@ export default function BatchFormModal({ onClose, onCreated }) {
             <div className="mb-2 grid gap-2 sm:grid-cols-2">
               <label className="block">
                 <span className="mb-1 block text-[10px] font-bold text-muted">Barangay</span>
-                <select className={inputClass} value={householdBarangay}
+                <select className={inputClass} value={form.barangay || householdBarangay}
+                  disabled={!!form.barangay}
                   onChange={(e) => setHouseholdBarangay(e.target.value)}>
                   <option value="">All barangays</option>
                   {barangayOptions.map((b) => <option key={b} value={b}>Brgy. {b}</option>)}
                 </select>
+                {form.barangay && (
+                  <span className="mt-1 block text-[10px] text-faint">
+                    Locked to Brgy. {form.barangay} from step 1. Clear the batch barangay to choose another.
+                  </span>
+                )}
               </label>
               <label className="block">
                 <span className="mb-1 block text-[10px] font-bold text-muted">Search household</span>
@@ -709,14 +925,20 @@ export default function BatchFormModal({ onClose, onCreated }) {
                   const state = limitFor(h)
                   const unavailable = !!h.unavailableReason
                   const atLimit = state.reached
-                  const disabled = unavailable || atLimit
                   const verified = h.verification_status === 'verified'
+                  const disabled = unavailable || atLimit || !verified
                   const projectedAdds = selectedHouseholds.has(h.id)
                     ? projectedNewForHousehold(h)
                     : 0
                   return (
                     <label key={h.id}
-                      title={atLimit ? 'Raise this household’s aid limit or archive an unreleased aid record first.' : undefined}
+                      title={
+                        !verified
+                          ? 'Verify this household first in Individual aid, then add it to a batch.'
+                          : atLimit
+                            ? 'Raise this household’s aid limit or archive an unreleased aid record first.'
+                            : undefined
+                      }
                       className={`flex items-center gap-2 rounded-lg px-3 py-2 text-xs ${disabled ? 'bg-line-soft/20 opacity-60' : 'bg-line-soft/30'}`}>
                       <input type="checkbox" disabled={disabled}
                         checked={selectedHouseholds.has(h.id)}
@@ -738,9 +960,10 @@ export default function BatchFormModal({ onClose, onCreated }) {
                                 : 'bg-warn-bg text-warn-text'
                       }`}>
                         {unavailable ? h.unavailableReason
-                          : atLimit ? 'Aid limit reached'
-                            : h.existingQrs.length ? `QR ready (${h.existingQrs.length})`
-                              : verified ? 'Verified' : 'Pending verification'}
+                          : !verified ? 'Verify first'
+                            : atLimit ? 'Aid limit reached'
+                              : h.existingQrs.length ? `QR ready (${h.existingQrs.length})`
+                                : 'Verified'}
                       </span>
                     </label>
                   )
@@ -750,10 +973,13 @@ export default function BatchFormModal({ onClose, onCreated }) {
             <p className="mt-2 text-[10px] text-faint">
               Showing {filteredHouseholds.length} of {households.length} household{households.length === 1 ? '' : 's'}
               {householdBarangay ? ` in Brgy. ${householdBarangay}` : ''}.
-              {unverifiedShown.length > 0 && ` ${unverifiedShown.length} unverified will be verified on create.`}
+              Unverified households are listed but cannot be selected.
             </p>
           </section>
+          )}
 
+          {step === 3 && (
+          <>
           {limitProblems.length > 0 && (
             <div className="rounded-xl border border-admin bg-admin-light px-3 py-2 text-[11px] text-admin-dark">
               <p className="font-bold">Aid limit would be exceeded</p>
@@ -770,19 +996,50 @@ export default function BatchFormModal({ onClose, onCreated }) {
           )}
 
           <div className="rounded-xl border-2 border-beneficiary-border bg-beneficiary-light/50 px-3 py-2 text-xs font-semibold text-beneficiary-dark">
-            Up to {qrCount} QR{qrCount === 1 ? '' : 's'}: {pickedDonations.length} item{pickedDonations.length === 1 ? '' : 's'} × {householdCount} household{householdCount === 1 ? '' : 's'}.
-            Existing unreleased QRs are reused. Each new QR uses one aid-limit slot. Scan it in Release aid.
+            <p className="font-bold">Ready to create</p>
+            <p className="mt-0.5 font-normal">
+              {pickedGroups.length} item{pickedGroups.length === 1 ? '' : 's'} × {householdCount} household{householdCount === 1 ? '' : 's'} = up to {qrCount} QR{qrCount === 1 ? '' : 's'}.
+              Existing unreleased QRs are reused. Each new QR uses one aid-limit slot.
+            </p>
+            {quantityProblems.some((p) => allocationFor(p.group, p.perHousehold).length > 0) && (
+              <div className="mt-2 space-y-1 border-t border-beneficiary-border pt-2 font-normal">
+                <p className="font-bold">Donation records that will be used (oldest first)</p>
+                {quantityProblems.map((p) => {
+                  const allocation = allocationFor(p.group, p.perHousehold)
+                  if (allocation.length === 0) return null
+                  return (
+                    <div key={p.group.key}>
+                      <span className="font-bold">{p.group.item}:</span>{' '}
+                      {allocation.map((a) => `${donorDisplayLabel(a.donation)} (${a.households} hh · ${a.amount} ${p.group.unit || ''})`.trim()).join(' · ')}
+                    </div>
+                  )
+                })}
+              </div>
+            )}
           </div>
+          </>
+          )}
 
-          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <button type="button" onClick={onClose} disabled={saving}
+          {/* Sticky actions: the next step is always in the same place. */}
+          <div className="sticky bottom-0 z-10 -mx-4 flex items-center justify-between gap-2 border-t border-line-soft bg-white px-4 py-3 sm:-mx-5 sm:px-5">
+            <button type="button" onClick={() => (step === 1 ? onClose() : setStep(step - 1))} disabled={saving}
               className="rounded-lg px-3 py-2 text-xs font-semibold text-faint hover:text-ink disabled:opacity-50">
-              Cancel
+              {step === 1 ? 'Cancel' : '← Back'}
             </button>
-            <button type="submit" disabled={saving || loading}
-              className="rounded-lg bg-admin px-4 py-2 text-xs font-bold text-white hover:bg-admin-dark disabled:cursor-not-allowed disabled:opacity-50">
-              {saving ? 'Creating batch…' : 'Create batch & QRs'}
-            </button>
+            <div className="min-w-0 text-right text-[10px] font-semibold text-faint">
+              {pickedGroups.length} item{pickedGroups.length === 1 ? '' : 's'} · {householdCount} household{householdCount === 1 ? '' : 's'}
+            </div>
+            {step < 3 ? (
+              <button type="button" onClick={goNext}
+                className="rounded-lg bg-admin px-4 py-2 text-xs font-bold text-white hover:bg-admin-dark">
+                Next →
+              </button>
+            ) : (
+              <button type="submit" disabled={saving || loading}
+                className="rounded-lg bg-admin px-4 py-2 text-xs font-bold text-white hover:bg-admin-dark disabled:cursor-not-allowed disabled:opacity-50">
+                {saving ? 'Creating batch…' : 'Create batch & QRs'}
+              </button>
+            )}
           </div>
         </form>
       </div>

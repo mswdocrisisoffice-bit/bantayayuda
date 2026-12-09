@@ -36,6 +36,26 @@ export const BARANGAY_POSITIONS = [
 
 const DONOR_COLOR = '#2563A8'
 
+// Barangay names are typed freely in donations, beneficiaries and distributions
+// ("Alae", "Brgy. Alae", "Santo Nino"). Normalise both the official list and the
+// stored values before matching, otherwise a served barangay looks unserved.
+export function normalizeBarangayName(name) {
+  return String(name || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\b(brgy|barangay)\b\.?/g, ' ')
+    // Common short forms: "Sto. Niño" is the same barangay as "Santo Niño".
+    .replace(/\bsto\b/g, 'santo')
+    .replace(/\bsta\b/g, 'santa')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+}
+
+// A distribution only counts as aid delivered once staff have approved it.
+// "pending" rows are still just an assignment.
+const SERVED_DISTRIBUTION_STATUSES = new Set(['confirmed', 'completed', 'approved', 'distributed'])
+
 // Direct reads collect distinct household ids in a Set; the public map RPC
 // returns an aggregate count. Either source can answer "how many served?".
 function servedHouseholdsOf(s) {
@@ -145,8 +165,9 @@ function StatusDot({ color, shape = 'circle' }) {
   )
 }
 
-export default function BarangayMap({ height = '320px', privacy = 'initial' }) {
+export default function BarangayMap({ height = '320px', privacy = 'initial', refreshKey = 0 }) {
   const [statsByBarangay, setStatsByBarangay] = useState({})
+  const [unmatchedAid, setUnmatchedAid] = useState([])
   const [donorStatsByBarangay, setDonorStatsByBarangay] = useState({})
   const [loading, setLoading] = useState(true)
   const [showDonors, setShowDonors] = useState(true)
@@ -155,7 +176,7 @@ export default function BarangayMap({ height = '320px', privacy = 'initial' }) {
   const [zoom, setZoom] = useState(0)
   const [focus, setFocus] = useState(null)
   const markerRefs = useRef({})
-  const cycleRef = useRef({ served: -1, unserved: -1 })
+  const cycleRef = useRef({ served: -1, underserved: -1, notYet: -1 })
 
   const handleZoom = useCallback((nextZoom) => setZoom(nextZoom), [])
 
@@ -175,14 +196,16 @@ export default function BarangayMap({ height = '320px', privacy = 'initial' }) {
         publicMapStats,
         isPublic
           ? Promise.resolve({ data: null })
-          : supabase.from('beneficiaries').select('barangay, household_size'),
+          : supabase
+              .from('beneficiaries')
+              .select('barangay, household_size, status')
+              .is('archived_at', null),
         isPublic
           ? Promise.resolve({ data: null })
           : supabase
               .from('distributions')
-              .select('barangay, household_head, household_id, contact_primary')
-              .is('archived_at', null)
-              .or('status.eq.confirmed,status.is.null'),
+              .select('id, barangay, household_head, household_id, contact_primary, status')
+              .is('archived_at', null),
       ])
 
       let donationsData
@@ -201,6 +224,9 @@ export default function BarangayMap({ height = '320px', privacy = 'initial' }) {
           donor_name: privacy === 'initial' ? donorInitial(row.donor_name) : row.donor_name,
         }))
       }
+
+      const officialKeys = new Set(BARANGAY_POSITIONS.map((b) => normalizeBarangayName(b.name)))
+      const unmatched = new Set()
 
       const stats = {}
       function ensure(key) {
@@ -227,7 +253,7 @@ export default function BarangayMap({ height = '320px', privacy = 'initial' }) {
       }
 
       donationsData.forEach((d) => {
-        const key = (d.barangay || 'Unspecified').trim().toLowerCase()
+        const key = normalizeBarangayName(d.barangay) || 'unspecified'
 
         const s = ensure(key)
         s.donationCount += 1
@@ -249,16 +275,28 @@ export default function BarangayMap({ height = '320px', privacy = 'initial' }) {
         })
       })
       ;(beneficiariesRes.data || []).forEach((b) => {
-        const key = (b.barangay || 'Unspecified').trim().toLowerCase()
+        // A deceased household can no longer receive aid, so it must not keep
+        // a barangay from ever reaching "Served".
+        if (b.status === 'deceased') return
+        const key = normalizeBarangayName(b.barangay) || 'unspecified'
+        if (key !== 'unspecified' && !officialKeys.has(key)) unmatched.add(String(b.barangay).trim())
         const s = ensure(key)
         s.households += 1
         s.members += Number(b.household_size) || 0
       })
       ;(distributionsRes.data || []).forEach((d) => {
-        const key = (d.barangay || 'Unspecified').trim().toLowerCase()
+        // Older rows have no status; treat those as delivered. Skip pending or
+        // rejected rows so a served barangay is never hidden by an assignment.
+        const status = String(d.status || 'confirmed').toLowerCase()
+        if (!SERVED_DISTRIBUTION_STATUSES.has(status)) return
+
+        const key = normalizeBarangayName(d.barangay) || 'unspecified'
+        if (key !== 'unspecified' && !officialKeys.has(key)) unmatched.add(String(d.barangay).trim())
         const s = ensure(key)
         s.distributedCount += 1
-        const id = d.household_id || d.household_head || d.contact_primary
+        // Fall back to the distribution id so a served row still counts when
+        // the household fields are empty.
+        const id = d.household_id || d.household_head || d.contact_primary || d.id
         if (id) s.householdsServedSet.add(id)
       })
 
@@ -266,54 +304,59 @@ export default function BarangayMap({ height = '320px', privacy = 'initial' }) {
       // directly. Use the aggregate RPC when it is available.
       if (publicMapRes && !publicMapRes.error && Array.isArray(publicMapRes.data)) {
         publicMapRes.data.forEach((row) => {
-          const key = (row.barangay || '').trim().toLowerCase()
+          const key = normalizeBarangayName(row.barangay)
           if (!key) return
           const s = ensure(key)
-          s.households = Number(row.households) || 0
-          s.householdsServed = Number(row.served_households) || 0
-          s.distributedCount = Number(row.distributions) || 0
+          // Several raw spellings ("Alae", "Brgy. Alae") can share one
+          // normalised key, so add their counts together.
+          s.households += Number(row.households) || 0
+          s.householdsServed = (s.householdsServed || 0) + (Number(row.served_households) || 0)
+          s.distributedCount += Number(row.distributions) || 0
         })
       }
 
       setStatsByBarangay(stats)
       setDonorStatsByBarangay(donorStats)
+      setUnmatchedAid([...unmatched].filter(Boolean))
       setLoading(false)
     }
     load()
-  }, [privacy])
+  }, [privacy, refreshKey])
 
-  /* Count how many of the 22 barangays have actually received aid, so every
-     map shows a clear Served / Underserved total even before tapping a pin. */
+  /* Three clear states, the same wording everywhere:
+       Served       – every registered household got aid (or none are registered)
+       Underserved  – aid reached the barangay, but some households are waiting
+       Not yet served – no aid at all                                          */
   const statusCounts = BARANGAY_POSITIONS.reduce(
     (acc, b) => {
-      const s = statsByBarangay[b.name.toLowerCase()]
+      const s = statsByBarangay[normalizeBarangayName(b.name)]
       const servedHouseholds = servedHouseholdsOf(s)
       const households = s?.households || 0
       const isServed = servedHouseholds > 0 || (s?.distributedCount || 0) > 0
 
-      if (!isServed) {
-        acc.unserved += 1
-        return acc
-      }
-
-      acc.served += 1
-      if (households > 0 && servedHouseholds >= households) acc.full += 1
-      else acc.partial += 1
+      if (!isServed) acc.notYet += 1
+      else if (households === 0 || servedHouseholds >= households) acc.served += 1
+      else acc.underserved += 1
       return acc
     },
-    { served: 0, unserved: 0, full: 0, partial: 0 }
+    { served: 0, underserved: 0, notYet: 0 }
   )
 
   // Split the 22 barangays once so each chip can cycle through its own group.
   const barangayGroups = useMemo(() => {
     const served = []
-    const unserved = []
+    const underserved = []
+    const notYet = []
     BARANGAY_POSITIONS.forEach((b) => {
-      const s = statsByBarangay[b.name.toLowerCase()]
-      const isServed = servedHouseholdsOf(s) > 0 || (s?.distributedCount || 0) > 0
-      ;(isServed ? served : unserved).push(b)
+      const s = statsByBarangay[normalizeBarangayName(b.name)]
+      const servedHouseholds = servedHouseholdsOf(s)
+      const households = s?.households || 0
+      const isServed = servedHouseholds > 0 || (s?.distributedCount || 0) > 0
+      if (!isServed) notYet.push(b)
+      else if (households === 0 || servedHouseholds >= households) served.push(b)
+      else underserved.push(b)
     })
-    return { served, unserved }
+    return { served, underserved, notYet }
   }, [statsByBarangay])
 
   function jumpTo(kind) {
@@ -352,8 +395,8 @@ export default function BarangayMap({ height = '320px', privacy = 'initial' }) {
         )}
       </div>
 
-      {/* Always-visible Served / Underserved totals. Tap one to jump to the next
-          barangay in that group; tap again to cycle through the rest. */}
+      {/* Always-visible totals. Tap one to jump to the next barangay in that
+          group; tap again to cycle through the rest. */}
       <div className="mb-2 flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
         <button
           type="button"
@@ -363,37 +406,52 @@ export default function BarangayMap({ height = '320px', privacy = 'initial' }) {
           className="inline-flex items-center gap-1.5 rounded-full bg-[#4A7A2E]/10 px-2.5 py-1 text-[#3c642a] transition hover:bg-[#4A7A2E]/20 disabled:cursor-default disabled:opacity-60"
         >
           <StatusDot color={STATUS_COLORS.served} />
-          Served: {statusCounts.served} / {BARANGAY_POSITIONS.length}
+          Served: {statusCounts.served}
           <span aria-hidden="true" className="text-[10px] opacity-70">›</span>
         </button>
         <button
           type="button"
-          onClick={() => jumpTo('unserved')}
-          disabled={barangayGroups.unserved.length === 0}
+          onClick={() => jumpTo('underserved')}
+          disabled={barangayGroups.underserved.length === 0}
           title="Show an underserved barangay on the map"
+          className="inline-flex items-center gap-1.5 rounded-full bg-[#E8A33D]/15 px-2.5 py-1 text-[#8a5a10] transition hover:bg-[#E8A33D]/25 disabled:cursor-default disabled:opacity-60"
+        >
+          <StatusDot color={STATUS_COLORS.partial} />
+          Underserved: {statusCounts.underserved}
+          <span aria-hidden="true" className="text-[10px] opacity-70">›</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => jumpTo('notYet')}
+          disabled={barangayGroups.notYet.length === 0}
+          title="Show a barangay that has not received aid yet"
           className="inline-flex items-center gap-1.5 rounded-full bg-[#A32D2D]/10 px-2.5 py-1 text-[#8a2626] transition hover:bg-[#A32D2D]/20 disabled:cursor-default disabled:opacity-60"
         >
           <StatusDot color={STATUS_COLORS.unserved} />
-          Underserved: {statusCounts.unserved} / {BARANGAY_POSITIONS.length}
+          Not yet served: {statusCounts.notYet}
           <span aria-hidden="true" className="text-[10px] opacity-70">›</span>
         </button>
-        {statusCounts.partial > 0 && (
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E8A33D]/15 px-2.5 py-1 text-[#8a5a10]">
-            <StatusDot color={STATUS_COLORS.partial} />
-            Partially served: {statusCounts.partial}
-          </span>
-        )}
       </div>
       <p className="mb-2 text-[10px] font-semibold text-faint">
-        Tap Served or Underserved to jump to a barangay.
+        Tap a total to jump to a barangay. Served = all households covered ·
+        Underserved = some aid, some waiting · Not yet served = no aid.
       </p>
 
       <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-faint">
         <span className="flex items-center gap-1"><StatusDot color={STATUS_COLORS.served} /> Served</span>
-        <span className="flex items-center gap-1"><StatusDot color={STATUS_COLORS.partial} /> Partially served</span>
-        <span className="flex items-center gap-1"><StatusDot color={STATUS_COLORS.unserved} /> Underserved</span>
-        <span className="flex items-center gap-1"><StatusDot color={DONOR_COLOR} shape="diamond" /> Donor location</span>
+        <span className="flex items-center gap-1"><StatusDot color={STATUS_COLORS.partial} /> Underserved</span>
+        <span className="flex items-center gap-1"><StatusDot color={STATUS_COLORS.unserved} /> Not yet served</span>
+        <span className="flex items-center gap-1"><StatusDot color={DONOR_COLOR} shape="diamond" /> Donor location (where aid came from)</span>
       </div>
+
+      {unmatchedAid.length > 0 && (
+        <p className="mb-2 rounded-lg border border-warn-border bg-warn-bg px-2.5 py-1.5 text-[10px] font-semibold text-warn-text">
+          ⚠ Some records use a barangay name that doesn’t match the 22 official barangays, so they
+          have no pin: {unmatchedAid.slice(0, 6).join(', ')}
+          {unmatchedAid.length > 6 ? ` +${unmatchedAid.length - 6} more` : ''}. Fix the spelling in the
+          beneficiary or distribution record.
+        </p>
+      )}
 
       <div style={{ height, width: '100%' }} className="barangay-map-frame relative min-w-0 overflow-hidden rounded-lg border border-line">
         <MapContainer
@@ -418,7 +476,7 @@ export default function BarangayMap({ height = '320px', privacy = 'initial' }) {
           <MapFocus focus={focus} markerRefs={markerRefs} />
 
           {showRecipients && BARANGAY_POSITIONS.map((b, index) => {
-            const s = statsByBarangay[b.name.toLowerCase()]
+            const s = statsByBarangay[normalizeBarangayName(b.name)]
             const householdsServed = servedHouseholdsOf(s)
             const households = s?.households || 0
             const distributedCount = s?.distributedCount || 0
@@ -426,17 +484,19 @@ export default function BarangayMap({ height = '320px', privacy = 'initial' }) {
             // "Served" means aid actually reached this barangay, not just that
             // donations came from it. Underserved stays red until aid is recorded.
             const isServed = householdsServed > 0 || distributedCount > 0
-            const fullyServed = households > 0 && householdsServed >= households
-            const partiallyServed = isServed && !fullyServed
+            const fullyServed = isServed && (households === 0 || householdsServed >= households)
 
-            let color = STATUS_COLORS.unserved
-            if (fullyServed) color = STATUS_COLORS.served
-            else if (partiallyServed) color = STATUS_COLORS.partial
-
-            const statusLabel = fullyServed ? 'Served' : partiallyServed ? 'Partially served' : 'Underserved'
+            // Served comes only from distributions/beneficiaries. Donations
+            // are "where aid came from" and are drawn as the donor diamond.
+            const color = fullyServed
+              ? STATUS_COLORS.served
+              : isServed
+                ? STATUS_COLORS.partial
+                : STATUS_COLORS.unserved
+            const statusLabel = fullyServed ? 'Served' : isServed ? 'Underserved' : 'Not yet served'
             const statusColor = fullyServed
               ? STATUS_COLORS.served
-              : partiallyServed
+              : isServed
                 ? '#B77917'
                 : STATUS_COLORS.unserved
 
@@ -469,10 +529,17 @@ export default function BarangayMap({ height = '320px', privacy = 'initial' }) {
                         <div>Households given aid: <b>{householdsServed}</b> {households > 0 ? `/ ${households}` : ''}</div>
                         <div>Distribution records: <b>{distributedCount}</b></div>
                         {households === 0 && (
-                          <div style={{ marginTop: '4px', color: '#A32D2D' }}>No households registered yet</div>
+                          <div style={{ marginTop: '4px', color: '#63625C' }}>
+                            {isServed ? 'Aid recorded, but no households are registered.' : 'No households registered yet'}
+                          </div>
                         )}
                         {households > 0 && householdsServed === 0 && (
                           <div style={{ marginTop: '4px', color: '#A32D2D' }}>Registered but not yet given aid</div>
+                        )}
+                        {isServed && !fullyServed && (
+                          <div style={{ marginTop: '4px', color: '#8a5a10' }}>
+                            {households - householdsServed} household{households - householdsServed === 1 ? '' : 's'} still waiting for aid.
+                          </div>
                         )}
                         {fullyServed && (
                           <div style={{ marginTop: '4px', color: '#4A7A2E', fontWeight: 'bold' }}>All registered households served ✓</div>
@@ -503,7 +570,7 @@ export default function BarangayMap({ height = '320px', privacy = 'initial' }) {
           })}
 
           {showDonors && BARANGAY_POSITIONS.map((b) => {
-            const ds = donorStatsByBarangay[b.name.toLowerCase()]
+            const ds = donorStatsByBarangay[normalizeBarangayName(b.name)]
             if (!ds || ds.donationCount === 0) return null
 
             return (

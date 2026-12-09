@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { MapContainer, TileLayer, Marker, Popup, Tooltip } from 'react-leaflet'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import { BARANGAY_POSITIONS } from './BarangayMap.jsx'
+import { BARANGAY_POSITIONS, normalizeBarangayName } from './BarangayMap.jsx'
 import ManoloFortichBoundary from './ManoloFortichBoundary.jsx'
 import { MANOLO_FORTICH_BOUNDS_ARRAY, MANOLO_FORTICH_PAN_BOUNDS_ARRAY } from '../../lib/manoloFortich.js'
 
@@ -27,9 +27,9 @@ function makeIcon(color) {
 }
 
 function findPosition(barangayName) {
-  if (!barangayName) return null
-  const norm = barangayName.trim().toLowerCase()
-  return BARANGAY_POSITIONS.find((b) => b.name.toLowerCase() === norm) || null
+  const norm = normalizeBarangayName(barangayName)
+  if (!norm) return null
+  return BARANGAY_POSITIONS.find((b) => normalizeBarangayName(b.name) === norm) || null
 }
 
 export default function MyDonationsMap({ donations, height = '320px' }) {
@@ -48,7 +48,7 @@ export default function MyDonationsMap({ donations, height = '320px' }) {
     return (
       <div style={{ height }} className="barangay-map-frame flex min-w-0 items-center justify-center rounded-lg border border-dashed border-line-soft bg-cream text-center">
         <p className="max-w-xs px-4 text-sm text-faint">
-          Once an admin records your donation with a barangay, it will show up here so you can see exactly where it went.
+          Once your donation is distributed to a beneficiary, the barangay that received it will show up here so you can see exactly where your aid went.
         </p>
       </div>
     )

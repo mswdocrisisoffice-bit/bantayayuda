@@ -27,9 +27,10 @@ const FILTERS = [
  * Props:
  *   donors -> rows from profiles where role = 'donor'
  */
-export default function DonorRegistry({ donors = [] }) {
+export default function DonorRegistry({ donors = [], donorBarangays = {} }) {
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('all')
+  const [openBarangays, setOpenBarangays] = useState(() => new Set())
   // Archived donors are hidden right away, without reloading the whole page.
   const [archivedIds, setArchivedIds] = useState(() => new Set())
   const [confirmArchive, setConfirmArchive] = useState(null)
@@ -60,7 +61,9 @@ export default function DonorRegistry({ donors = [] }) {
           email: d.email || '',
           registered: d.created_at || null,
           type: d.donor_type || '',
-          barangay: d.barangay || '',
+          // Profiles do not store a barangay, so fall back to the barangay on
+          // their donation records (where the donation came from).
+          barangay: d.barangay || donorBarangays[d.id] || '',
           isNew: d.created_at ? new Date(d.created_at).getTime() >= weekAgo : false,
           sameName: k ? nameCounts[k] > 1 : false,
         }
@@ -69,7 +72,7 @@ export default function DonorRegistry({ donors = [] }) {
         (a, b) =>
           new Date(b.registered || 0) - new Date(a.registered || 0) || a.name.localeCompare(b.name)
       )
-  }, [activeDonors])
+  }, [activeDonors, donorBarangays])
 
   const stats = useMemo(
     () => ({
@@ -86,9 +89,40 @@ export default function DonorRegistry({ donors = [] }) {
       if (filter === 'new' && !r.isNew) return false
       if (filter === 'dupe' && !r.sameName) return false
       if (!q) return true
-      return r.name.toLowerCase().includes(q) || r.email.toLowerCase().includes(q)
+      return (
+        r.name.toLowerCase().includes(q) ||
+        r.email.toLowerCase().includes(q) ||
+        r.barangay.toLowerCase().includes(q)
+      )
     })
   }, [rows, search, filter])
+
+  /* Group donors by barangay so a long registry stays readable. */
+  const grouped = useMemo(() => {
+    const map = new Map()
+    visible.forEach((r) => {
+      const label = r.barangay || 'No barangay'
+      const key = label.trim().toLowerCase()
+      if (!map.has(key)) map.set(key, { key, label, rows: [] })
+      map.get(key).rows.push(r)
+    })
+    return [...map.values()].sort((a, b) => {
+      if (a.label === 'No barangay') return 1
+      if (b.label === 'No barangay') return -1
+      return a.label.localeCompare(b.label)
+    })
+  }, [visible])
+
+  const searchActive = search.trim().length > 0 || filter !== 'all'
+  const isOpen = (key) => searchActive || openBarangays.has(key)
+  function toggleBarangay(key) {
+    setOpenBarangays((prev) => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }
 
   async function archiveDonor(row) {
     setArchivingId(row.id)
@@ -190,8 +224,46 @@ export default function DonorRegistry({ donors = [] }) {
           {rows.length === 0 ? 'No donors have registered yet.' : 'No donors match your search.'}
         </p>
       ) : (
-        <div className="divide-y divide-line-soft overflow-hidden rounded-xl border border-line-soft">
-          {visible.map((r) => (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[11px] font-bold text-muted">
+              {grouped.length} barangay{grouped.length === 1 ? '' : 's'}
+              {searchActive ? ' · showing matches' : ''}
+            </p>
+            <div className="flex gap-1.5">
+              <button type="button" onClick={() => setOpenBarangays(new Set(grouped.map((g) => g.key)))}
+                className="rounded-lg border border-line bg-white px-2.5 py-1 text-[11px] font-bold text-admin-dark hover:border-admin">
+                Expand all
+              </button>
+              <button type="button" onClick={() => setOpenBarangays(new Set())}
+                className="rounded-lg border border-line bg-white px-2.5 py-1 text-[11px] font-bold text-muted hover:border-admin hover:text-admin-dark">
+                Collapse all
+              </button>
+            </div>
+          </div>
+
+          {grouped.map((group) => {
+            const opened = isOpen(group.key)
+            return (
+              <div key={group.key} className="overflow-hidden rounded-xl border border-line-soft">
+                <button type="button" onClick={() => toggleBarangay(group.key)}
+                  className="flex w-full items-center justify-between gap-2 bg-line-soft/30 px-4 py-2.5 text-left transition hover:bg-line-soft/50">
+                  <span className="min-w-0">
+                    <span className="block truncate text-xs font-bold text-ink">
+                      {group.label === 'No barangay' ? group.label : `Brgy. ${group.label}`}
+                    </span>
+                    <span className="block text-[10px] text-faint">
+                      {group.rows.length} donor{group.rows.length === 1 ? '' : 's'}
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-[11px] font-bold text-admin-dark">
+                    {opened ? 'Hide ▲' : 'Show ▼'}
+                  </span>
+                </button>
+
+                {opened && (
+                  <div className="divide-y divide-line-soft">
+          {group.rows.map((r) => (
             <div
               key={r.id}
               className="flex flex-wrap items-center justify-between gap-3 bg-white px-4 py-3"
@@ -265,6 +337,11 @@ export default function DonorRegistry({ donors = [] }) {
               </div>
             </div>
           ))}
+                  </div>
+                )}
+              </div>
+            )
+          })}
         </div>
       )}
     </Card>

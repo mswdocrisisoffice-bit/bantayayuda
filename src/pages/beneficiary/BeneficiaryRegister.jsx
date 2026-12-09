@@ -116,9 +116,24 @@ export default function BeneficiaryRegister() {
       return
     }
 
-    setLoading(true)
-
     const householdHead = [form.lastName, form.firstName, form.middleName].filter(Boolean).join(', ')
+
+    // One household per name per barangay. The check runs in the database
+    // because a registering user cannot read other households directly.
+    const { data: nameTaken, error: nameCheckError } = await supabase.rpc('household_name_exists', {
+      p_name: householdHead,
+      p_barangay: form.barangay,
+    })
+    if (!nameCheckError && nameTaken) {
+      setError(
+        `A household named "${householdHead}" is already registered in Brgy. ${form.barangay}. ` +
+          'If this is the same person, log in instead of creating a new account. ' +
+          'If it is a different person with the same name, add your middle name or contact the MSWDO.'
+      )
+      return
+    }
+
+    setLoading(true)
     const familyPayload = familyMembers
       .map((m) => ({
         name: m.name.trim(),
