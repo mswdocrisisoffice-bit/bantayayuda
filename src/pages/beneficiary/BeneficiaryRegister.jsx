@@ -6,6 +6,7 @@ import PasswordInput from '../../components/ui/PasswordInput.jsx'
 import PasswordChecklist, { isStrongPassword } from '../../components/ui/PasswordChecklist.jsx'
 import { RELATIONS, SEX_OPTIONS } from '../../lib/familyOptions.js'
 import { supabase } from '../../lib/supabase.js'
+import { PRIVACY_VERSION } from '../../lib/privacy.js'
 import { rememberRole, watchEmailConfirmation } from '../../lib/portalRole.js'
 
 function Icon({ path, className = 'h-4 w-4' }) {
@@ -45,6 +46,7 @@ export default function BeneficiaryRegister() {
     password: '',
     confirmPassword: '',
     is4Ps: false,
+    privacyConsent: false,
   })
   const [familyMembers, setFamilyMembers] = useState([{ ...emptyMember }])
   const [error, setError] = useState('')
@@ -109,6 +111,10 @@ export default function BeneficiaryRegister() {
       setError('Username must be at least 3 characters.')
       return
     }
+    if (!form.privacyConsent) {
+      setError('Please read and accept the Data Privacy Notice before registering.')
+      return
+    }
 
     setLoading(true)
 
@@ -158,6 +164,9 @@ export default function BeneficiaryRegister() {
           contact_number: form.contactNumber.trim(),
           is_4ps_beneficiary: form.is4Ps,
           family_members: familyPayload,
+          privacy_consent: true,
+          privacy_consent_at: new Date().toISOString(),
+          privacy_consent_version: PRIVACY_VERSION,
         },
       },
     })
@@ -218,7 +227,7 @@ export default function BeneficiaryRegister() {
   const inputClass = "w-full rounded-lg border border-line bg-white px-4 py-3 text-sm outline-none focus:border-beneficiary"
   // The register button stays locked until the checklist is complete and
   // both password fields match, so a weak password can never be submitted.
-  const canSubmit = isStrongPassword(form.password) && form.password === form.confirmPassword
+  const canSubmit = isStrongPassword(form.password) && form.password === form.confirmPassword && form.privacyConsent
 
   return (
     <div className="min-h-screen bg-cream pb-10">
@@ -470,6 +479,29 @@ export default function BeneficiaryRegister() {
                 {resendBusy ? 'Sending…' : 'Resend confirmation email'}
               </button>
             )}
+
+            <label className="flex items-start gap-2 rounded-lg border border-line bg-white px-3 py-2.5 text-xs text-muted">
+              <input
+                type="checkbox"
+                required
+                checked={form.privacyConsent}
+                onChange={(e) => update('privacyConsent', e.target.checked)}
+                className="mt-0.5 h-4 w-4 shrink-0"
+              />
+              <span>
+                I have read and accept the{' '}
+                <Link
+                  to="/privacy"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-bold text-beneficiary-dark hover:underline"
+                >
+                  Data Privacy Notice
+                </Link>
+                . I consent to the MSWDO collecting and processing my household&apos;s personal
+                information for aid registration and distribution under RA 10173.
+              </span>
+            </label>
 
             <Button type="submit" variant="beneficiary" disabled={loading || !canSubmit}>
               {loading ? 'Please wait…' : 'Register household'}

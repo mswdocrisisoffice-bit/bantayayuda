@@ -17,6 +17,7 @@ import {
   loadAidLimitSettings,
 } from '../../lib/aidLimits.js'
 import VerifyAssignModal from './VerifyAssignModal.jsx'
+import PrivacyRequestsCard from './PrivacyRequestsCard.jsx'
 
 const AID_LIMIT_MIGRATION = 'supabase/migrations/20261204_beneficiary_aid_limits.sql'
 const emptyMember = { name: '', relation: '', age: '', sex: '' }
@@ -893,6 +894,8 @@ export default function BeneficiaryRegistryTab({ embedded = false }) {
           })}
         </div>
       </Card>
+
+      <PrivacyRequestsCard />
 
       {error && (
         <div className="mb-3 rounded-lg bg-warn-bg px-4 py-2.5 text-xs font-semibold text-warn-text">{error}</div>

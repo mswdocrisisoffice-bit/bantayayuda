@@ -6,6 +6,7 @@ import NewsCarousel from '../../components/ui/NewsCarousel.jsx'
 import { ADMIN_NAV, groupLanding, groupMatches } from '../../lib/adminGroups.js'
 import { supabase } from '../../lib/supabase.js'
 import { EXPIRY_WARNING_DAYS, expiryInfo } from '../../lib/expiry.js'
+import { useRealtimeTable } from '../../lib/useRealtimeTable.js'
 import bantayayudaSeal from '../../assets/bantayayuda-seal.png'
 
 /* Same cutoff used by Inventory and Reports, so the alert agrees with those pages. */
@@ -315,6 +316,10 @@ export default function AdminDashboard() {
       document.removeEventListener('visibilitychange', onVisible)
     }
   }, [loadStats])
+
+  // Stock changes (new donation, edit, return) arrive live, so the low-stock
+  // cards update without waiting for the 30s refresh.
+  useRealtimeTable('inventory', loadStats)
 
   function refreshNow() {
     loadStats()

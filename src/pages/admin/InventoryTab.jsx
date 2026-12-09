@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import Card from '../../components/ui/Card.jsx'
 import { supabase } from '../../lib/supabase.js'
 import { EXPIRY_WARNING_DAYS, expiryInfo, formatExpiry } from '../../lib/expiry.js'
+import { useRealtimeTable } from '../../lib/useRealtimeTable.js'
 import StockDetailsModal from './Stockdetailsmodal.jsx'
 
 const LOW_STOCK_THRESHOLD = 10
@@ -96,8 +97,8 @@ export default function InventoryTab() {
   const [selected, setSelected] = useState(null) // the stock card that was tapped
   const stockRef = useRef(null)
 
-  async function loadInventory() {
-    setLoading(true)
+  async function loadInventory({ silent = false } = {}) {
+    if (!silent) setLoading(true)
     const { data } = await supabase
       .from('inventory')
       .select('*')
@@ -113,12 +114,15 @@ export default function InventoryTab() {
         ? { ...cur, unit: row.unit, expirationDate: row.expiration_date }
         : cur
     })
-    setLoading(false)
+    if (!silent) setLoading(false)
   }
 
   useEffect(() => {
     loadInventory()
   }, [])
+
+  // Live stock: any inventory change refreshes the list without a spinner.
+  useRealtimeTable('inventory', () => loadInventory({ silent: true }))
 
   const withCategory = useMemo(
     () => items.map((i) => ({ ...i, category: i.category || 'Uncategorized' })),

@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { Navigate, Routes, Route, useLocation } from 'react-router-dom'
 
 import LandingPage from './pages/LandingPage.jsx'
+import PrivacyNotice from './pages/PrivacyNotice.jsx'
 import PortalGuard from './components/PortalGuard.jsx'
 import PortalThemeScope from './components/PortalThemeScope.jsx'
 import ResetPassword from './pages/auth/ResetPassword.jsx'
@@ -53,6 +54,7 @@ export default function App() {
       <ScrollToTop />
       <Routes>
         <Route path="/" element={<LandingPage />} />
+        <Route path="/privacy" element={<PrivacyNotice />} />
 
         {/* Password recovery link target for donor and beneficiary portals */}
         <Route path="/reset-password" element={<ResetPassword />} />

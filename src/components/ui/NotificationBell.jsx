@@ -24,6 +24,7 @@ const TYPE_STYLES = {
   batch_assigned: { bg: '#FDF2E7', color: '#b7791f', label: 'Batch' },
   household_verified: { bg: '#E9F6EC', color: '#2f855a', label: 'Verified' },
   donation_distributed: { bg: '#E9F6EC', color: '#2f855a', label: 'Delivered' },
+  donation_recorded: { bg: '#E9F6EC', color: '#2f855a', label: 'Received' },
   admin_message: { bg: '#E6F1FB', color: '#1d5fa8', label: 'MSWDO' },
   admin_reply: { bg: '#E9F6EC', color: '#2f855a', label: 'Reply' },
   new_comment: { bg: '#FDF2E7', color: '#b7791f', label: 'Comment' },

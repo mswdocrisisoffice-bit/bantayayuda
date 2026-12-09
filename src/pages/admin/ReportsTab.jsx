@@ -50,6 +50,7 @@ const icons = {
   map: <><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z" /><path d="M9 4v14M15 6v14" /></>,
   chat: <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />,
   idcard: <><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="11" r="2" /><path d="M6 16c0-1.7 1.3-3 3-3s3 1.3 3 3M14 10h4M14 14h4" /></>,
+  shield: <><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z" /><path d="m9 12 2 2 4-4" /></>,
   archive: <><rect x="2.5" y="4" width="19" height="4.5" rx="1" /><path d="M4 8.5V19a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V8.5" /><path d="M10 12.5h4" /></>,
 }
 
@@ -182,6 +183,28 @@ function tidy(text) {
         : w
     )
     .join(' ')
+}
+
+/* Blood/health donations are "sensitive personal information" under the Data
+   Privacy Act (RA 10173). "Blood pressure monitors" is equipment, not a blood
+   donation, so it is deliberately excluded. */
+const SENSITIVE_DONATION = /blood(?!\s*pressure)|dugo|plasma|platelet|packed red|whole blood/i
+function isSensitiveDonation(d) {
+  return (
+    SENSITIVE_DONATION.test(String(d?.item || '')) ||
+    SENSITIVE_DONATION.test(String(d?.category || ''))
+  )
+}
+
+function SensitiveBadge({ className = '' }) {
+  return (
+    <span
+      title="Blood/health data is sensitive personal information under RA 10173"
+      className={`inline-flex items-center gap-1 rounded-full bg-warn-bg px-2 py-0.5 text-[10px] font-bold text-warn-text ${className}`}
+    >
+      🛡 Sensitive
+    </span>
+  )
 }
 
 function StockBadge({ qty }) {
@@ -689,6 +712,7 @@ function DonorCard({ donor, donations }) {
   }, [donations])
 
   const latest = donations[0]?.created_at
+  const sensitiveCount = useMemo(() => donations.filter(isSensitiveDonation).length, [donations])
 
   return (
     <div className="overflow-hidden rounded-card border border-line-soft bg-white">
@@ -712,11 +736,20 @@ function DonorCard({ donor, donations }) {
             <span className="block text-xl font-bold leading-none">{donations.length}</span>
             <span className="text-[10px] font-semibold">donation{donations.length === 1 ? '' : 's'}</span>
           </span>
+          {sensitiveCount > 0 && <SensitiveBadge />}
         </div>
       </div>
 
       {open && (
         <div className="border-t border-line-soft bg-line-soft/30 p-4">
+          {sensitiveCount > 0 && (
+            <div className="mb-3 rounded-lg bg-warn-bg px-3 py-2 text-[11px] leading-relaxed text-warn-text">
+              🛡 {sensitiveCount} blood/health donation{sensitiveCount === 1 ? '' : 's'} here {sensitiveCount === 1 ? 'is' : 'are'}{' '}
+              <b>sensitive personal information</b> under the Data Privacy Act (RA 10173). View
+              {sensitiveCount === 1 ? ' it' : ' them'} only with the donor's consent and share
+              {sensitiveCount === 1 ? ' it' : ' them'} only with authorized staff.
+            </div>
+          )}
           {donations.length > 0 && (
             <>
               <div className="mb-2 text-[11px] font-bold uppercase tracking-wide text-muted">What they donated</div>
@@ -727,7 +760,10 @@ function DonorCard({ donor, donations }) {
                     <div key={`${g.item}|${g.unit}`} className="flex items-center gap-3 rounded-lg bg-white px-3 py-2">
                       <span className="h-9 w-1.5 shrink-0 rounded-full" style={{ background: c.accent }} />
                       <div className="min-w-0 flex-1">
-                        <div className="truncate text-sm font-semibold text-ink">{g.item}</div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="truncate text-sm font-semibold text-ink">{g.item}</span>
+                          {isSensitiveDonation(g) && <SensitiveBadge />}
+                        </div>
                         <div className="text-[11px] text-faint">
                           {g.count} time{g.count === 1 ? '' : 's'} · last {formatDateTime(g.last)}
                         </div>
@@ -751,9 +787,12 @@ function DonorCard({ donor, donations }) {
                   {showAll && (
                     <div className="mt-2 max-h-56 space-y-1 overflow-y-auto rounded-lg bg-white p-3">
                       {donations.map((d) => (
-                        <div key={d.id} className="text-xs text-muted">
-                          • {d.item} {d.quantity ? `(${d.quantity} ${d.unit || ''})` : ''} — Brgy. {tidy(d.barangay)} —{' '}
-                          <span className="text-faint">{formatDateTime(d.created_at)}</span>
+                        <div key={d.id} className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
+                          <span>
+                            • {d.item} {d.quantity ? `(${d.quantity} ${d.unit || ''})` : ''} — Brgy. {tidy(d.barangay)} —{' '}
+                            <span className="text-faint">{formatDateTime(d.created_at)}</span>
+                          </span>
+                          {isSensitiveDonation(d) && <SensitiveBadge />}
                         </div>
                       ))}
                     </div>
@@ -1421,11 +1460,12 @@ export default function ReportsTab() {
     if (activeTab === 'donors') {
       downloadCsv(
         `bantayayuda_donors_${stamp}.csv`,
-        ['Donor', 'Email', 'Item', 'Category', 'Quantity', 'Unit', 'Barangay', 'Date', 'Private'],
+        ['Donor', 'Email', 'Item', 'Category', 'Quantity', 'Unit', 'Barangay', 'Date', 'Private', 'Sensitive'],
         donorSummaries.flatMap(({ donor, donations: list }) =>
           list.map((d) => [
             donor.full_name || d.donor_name, donor.email, d.item, d.category,
             d.quantity, d.unit, d.barangay, formatDateTime(d.created_at), d.is_private ? 'Yes' : 'No',
+            isSensitiveDonation(d) ? 'Yes' : 'No',
           ])
         )
       )
@@ -2249,9 +2289,23 @@ export default function ReportsTab() {
           <div className={`rounded-card ${activeTab === 'donors' ? 'block' : 'hidden'}`}>
           <Card className="mb-4 p-5">
             <h2 className="text-sm font-bold text-ink">Registered donors</h2>
-            <p className="mb-4 text-[11px] text-faint">
+            <p className="mb-3 text-[11px] text-faint">
               Tap a donor to see what they donated and when. Messages and replies are in the Messenger inbox.
             </p>
+            <div className="mb-4 flex items-start gap-2.5 rounded-lg border border-admin/20 bg-admin-light/50 px-3 py-2.5">
+              <span className="mt-0.5 shrink-0 text-admin-dark">
+                <Icon path={icons.shield} className="h-4 w-4" />
+              </span>
+              <div>
+                <p className="text-[11px] font-bold text-admin-dark">Data Privacy Act (RA 10173)</p>
+                <p className="text-[11px] leading-relaxed text-muted">
+                  Donor names and donation details are personal data. Blood and health-related donations are{' '}
+                  <b className="text-ink">sensitive personal information</b> — view them only with the donor's
+                  consent, and share them only with authorized staff. Never copy donor lists to personal phones,
+                  chats, or email.
+                </p>
+              </div>
+            </div>
             {donorSummaries.length === 0 ? (
               <p className="text-xs text-faint">
                 No registered donors with linked donations yet.
@@ -2273,7 +2327,7 @@ export default function ReportsTab() {
           {/* ── Registry: donor list and private donor list side by side ── */}
           <div className={`rounded-card print:hidden ${activeTab === 'registry' ? 'block' : 'hidden'}`}>
             <div className="grid grid-cols-1 gap-3 [&>*]:mb-0">
-              <DonorRegistry donors={donors} donations={donations} />
+              <DonorRegistry donors={donors} />
               <PrivateDonorList />
             </div>
           </div>

@@ -10,6 +10,7 @@ import NotificationBell from '../../components/ui/NotificationBell.jsx'
 import ThemeToggle from '../../components/ui/ThemeToggle.jsx'
 import ColorPicker from '../../components/ui/ColorPicker.jsx'
 import BeneficiaryClaimForm from './BeneficiaryClaimForm.jsx'
+import PrivacySettings from './PrivacySettings.jsx'
 import { supabase } from '../../lib/supabase.js'
 import { RELATIONS, SEX_OPTIONS } from '../../lib/familyOptions.js'
 import { getLocalUser } from '../../lib/offlineQueue.js'
@@ -108,6 +109,7 @@ const tabTitles = {
 const SETTINGS_SECTIONS = [
   { key: 'profile', label: 'Profile' },
   { key: 'security', label: 'Security' },
+  { key: 'privacy', label: 'Privacy' },
   { key: 'appearance', label: 'Appearance' },
 ]
 
@@ -1122,6 +1124,16 @@ export default function BeneficiaryDashboard() {
                 </ul>
               </Card>
                 </div>
+              )}
+
+              {settingsTab === 'privacy' && (
+                <PrivacySettings
+                  userId={userId}
+                  email={email}
+                  household={household}
+                  aid={aid}
+                  flags={flags}
+                />
               )}
 
               {settingsTab === 'appearance' && (
