@@ -259,7 +259,8 @@ export default function BatchFormModal({ onClose, onCreated }) {
 
   function stockFor(item) {
     const found = inventory.find((i) => norm(i.item) === norm(item))
-    return found ? Number(found.quantity_on_hand) || 0 : 0
+    // Negative legacy stock is treated as empty, so it never disables the form.
+    return found ? Math.max(0, Number(found.quantity_on_hand) || 0) : 0
   }
 
   // One row per item, however many donation records or donors it came from.

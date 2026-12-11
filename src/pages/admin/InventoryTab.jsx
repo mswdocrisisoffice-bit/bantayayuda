@@ -341,7 +341,9 @@ export default function InventoryTab() {
                       on a phone so a long item name still has room to breathe. */}
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                     {rows.map((i) => {
-                      const qty = i.quantity_on_hand
+                      // Old rows could go negative after a donation correction.
+                      // An out-of-stock card reads 0, never "-6 packs".
+                      const qty = Math.max(0, Number(i.quantity_on_hand) || 0)
                       const isOut = qty <= 0
                       const open = () => setSelected({ id: i.id, category: i.category, item: i.item, unit: i.unit, expirationDate: i.expiration_date })
                       return (
