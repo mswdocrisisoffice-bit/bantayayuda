@@ -6,8 +6,8 @@ export const ADMIN_GROUPS = {
     label: 'Aid distribution',
     description: 'Give aid, release it, and check what was handed over.',
     tabs: [
-      { label: 'Batch distribution', to: '/admin/batches' },
       { label: 'Individual aid', to: '/admin/batches/individual' },
+      { label: 'Batch distribution', to: '/admin/batches' },
       { label: 'Release aid', to: '/admin/distribution' },
       { label: 'Distribution record', to: '/admin/distribution-record' },
       { label: 'Aid limits', to: '/admin/aid-limits' },

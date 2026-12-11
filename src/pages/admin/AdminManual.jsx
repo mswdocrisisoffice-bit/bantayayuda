@@ -29,6 +29,7 @@ const icons = {
   back: <><path d="M19 12H5" /><path d="m11 18-6-6 6-6" /></>,
   login: <><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><path d="M16 17l5-5-5-5" /><path d="M21 12H9" /></>,
   overview: <><rect x="3" y="3" width="7" height="9" rx="1.5" /><rect x="14" y="3" width="7" height="5" rx="1.5" /><rect x="14" y="12" width="7" height="9" rx="1.5" /><rect x="3" y="16" width="7" height="5" rx="1.5" /></>,
+  architecture: <><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="8.5" y="14" width="7" height="7" rx="1.5" /><path d="M6.5 10v2h11v-2" /><path d="M12 12v2" /></>,
   donations: <><path d="M20 12v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-8" /><path d="M2 7h20v5H2z" /><path d="M12 22V7" /><path d="M12 7c-1.5 0-4-1-4-3.2A2.3 2.3 0 0 1 10.3 2 3 3 0 0 1 12 3" /><path d="M12 7c1.5 0 4-1 4-3.2A2.3 2.3 0 0 0 13.7 2 3 3 0 0 0 12 3" /></>,
   beneficiaries: <><circle cx="9" cy="8" r="3.2" /><path d="M2.5 20c0-3.6 2.9-6.3 6.5-6.3S15.5 16.4 15.5 20" /><circle cx="17.5" cy="8.5" r="2.6" /><path d="M15.9 13.8c2.8.4 4.6 2.6 4.6 6.2" /></>,
   distribution: <><rect x="1" y="7" width="13" height="10" rx="1" /><path d="M14 10h4l3 3v4h-3" /><circle cx="6" cy="19" r="1.6" /><circle cx="17" cy="19" r="1.6" /></>,
@@ -176,7 +177,7 @@ const SECTIONS = [
     icon: 'batch',
     summary: 'Batch distribution plans events for many households; Individual aid handles one household or a walk-in.',
     steps: [
-      'Open Aid distribution in the blue Admin menu, choose Batch distribution (or the Aid button on a phone), and tap New batch.',
+      'Open Aid distribution in the blue Admin menu, choose Batch distribution (or the Aid button on a phone), and tap New batch distribution.',
       'Enter the batch name and number, distribution date, barangay, status and any notes.',
       'Tick confirmed donations. Each one shows its recorded quantity and current stock. Choose Qty / household to enter the amount for each household, or Split total to enter one amount (for example 5000) that is divided equally among the selected households — 5 households would get 1000 each. Any remainder is shown as "left over".',
       'Choose the barangay (or All barangays) in Select households. Every registered account in that barangay is listed, but only verified households can be ticked — verify unverified ones first in Individual aid. An account with an unreleased QR shows QR ready: that QR is reused, not duplicated. Accounts already in another Pending or Ongoing batch cannot be selected.',
@@ -426,6 +427,26 @@ const SECTIONS = [
       'If a visitor still sees an old entry, press Ctrl + Shift + R (hard refresh) to load the newest app version.',
     ],
     warn: 'Never write a household contact number or full address in the item or donor name fields — the public feed can show them.',
+  },
+  {
+    id: 'architecture',
+    title: 'How the system is built (architecture)',
+    icon: 'architecture',
+    summary: 'The three parts of BantayAyuda, and which one holds the official record.',
+    steps: [
+      'BantayAyuda has three parts: the app on your device (the screens you tap), the Supabase cloud service (sign-in, database, and photos), and the internet connection between them.',
+      'There is no separate office server. The app talks directly to Supabase, and the database decides what each signed-in account is allowed to see or change.',
+      'Every account has one role: donor, beneficiary, or admin. The role decides which portal opens after sign-in, and the database enforces the same rule.',
+      'The app is installed from the web page and keeps a copy on your device. That is why some pages open, and donations can still be recorded, without signal.',
+      'Stock in Inventory only moves when a donation is recorded, corrected, or archived. Assigning or releasing aid does not subtract stock.',
+      'Notifications and stock counts update live from Supabase whenever the connection is available.',
+      'The app is hosted on Vercel and the data lives in Supabase. Both accounts should belong to the MSWDO after turnover.',
+    ],
+    tips: [
+      'Because the database enforces security, never share your account or try to open another portal with it.',
+      'If the app looks outdated, hard refresh (Ctrl + Shift + R) to load the newest version.',
+    ],
+    warn: 'The app on your device is only a window into the database. A record is official once it is saved in Supabase — check that offline entries have uploaded before closing.',
   },
   {
     id: 'troubleshooting',

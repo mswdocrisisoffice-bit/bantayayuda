@@ -161,8 +161,8 @@ export default function BatchManagementTab({ embedded = false }) {
           A donation or household in a Pending or Ongoing batch can’t join another until that batch is Completed.
         </p>
         <button type="button" onClick={() => { setNotice(''); setShowForm(true) }}
-          className="rounded-lg bg-admin px-4 py-2 text-xs font-bold text-white hover:bg-admin-dark">
-          + New batch
+          className="inline-flex items-center gap-1.5 rounded-lg bg-admin px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-admin-dark">
+          <span className="text-base leading-none">+</span> New batch distribution
         </button>
       </div>
 
@@ -204,7 +204,7 @@ export default function BatchManagementTab({ embedded = false }) {
       ) : shown.length === 0 ? (
         <Card className="p-8 text-center">
           <p className="text-sm font-bold text-ink">No batches yet</p>
-          <p className="mt-1 text-xs text-faint">Tap New batch to start planning.</p>
+          <p className="mt-1 text-xs text-faint">Tap New batch distribution to start planning.</p>
         </Card>
       ) : (
         <div className="space-y-3">

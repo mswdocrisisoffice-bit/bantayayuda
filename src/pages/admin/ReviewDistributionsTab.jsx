@@ -53,6 +53,11 @@ function recordDay(row) {
   return String(row.released_at || row.created_at || '').slice(0, 10)
 }
 
+// Aid rows store the barangay as text. Group blanks under one clear heading.
+function barangayKey(row) {
+  return String(row?.barangay || '').trim() || 'Unspecified'
+}
+
 function Icon({ path, className = 'h-4 w-4' }) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
@@ -77,7 +82,11 @@ function fmtDate(iso) {
 }
 
 function migrationError(message) {
-  return /release_distribution|function|column/i.test(String(message || ''))
+  const text = String(message || '')
+  if (/not verified/i.test(text)) {
+    return 'This household is not verified anymore. Verify it in Individual aid first, then release the aid.'
+  }
+  return /release_distribution|function|column/i.test(text)
     ? `Database setup is missing. Run ${MIGRATION} in the Supabase SQL Editor, then try again.`
     : message || 'Could not release this aid. Check your connection and try again.'
 }
@@ -95,6 +104,7 @@ export default function ReviewDistributionsTab() {
   const [notice, setNotice] = useState('')
   const [statusFilter, setStatusFilter] = useState('ready')
   const [period, setPeriod] = useState('all')
+  const [barangayFilter, setBarangayFilter] = useState('all')
   const [search, setSearch] = useState('')
   const [scanned, setScanned] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -181,9 +191,13 @@ export default function ReviewDistributionsTab() {
         shownInAll = true
       }
     }
+    if (row && barangayFilter !== 'all' && barangayKey(row) !== barangayFilter) {
+      setBarangayFilter('all')
+      shownInAll = true
+    }
     if (shownInAll) message += ' Shown under All.'
     setNotice(message)
-  }, [rows, statusFilter, period])
+  }, [rows, statusFilter, period, barangayFilter])
 
   const counts = useMemo(() => ({
     ready: rows.filter((r) => !r.released_at).length,
@@ -191,12 +205,22 @@ export default function ReviewDistributionsTab() {
     total: rows.length,
   }), [rows])
 
+  const barangayCounts = useMemo(() => {
+    const map = new Map()
+    rows.forEach((row) => {
+      const key = barangayKey(row)
+      map.set(key, (map.get(key) || 0) + 1)
+    })
+    return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0]))
+  }, [rows])
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
     const range = periodDates(period)
     return rows.filter((row) => {
       if (statusFilter === 'ready' && row.released_at) return false
       if (statusFilter === 'released' && !row.released_at) return false
+      if (barangayFilter !== 'all' && barangayKey(row) !== barangayFilter) return false
       if (range.from || range.to) {
         const day = recordDay(row)
         if (range.from && day < range.from) return false
@@ -207,13 +231,44 @@ export default function ReviewDistributionsTab() {
       return [row.serial_number, row.household_head, row.barangay, row.item]
         .some((value) => String(value || '').toLowerCase().includes(typed.toLowerCase()))
     })
-  }, [rows, search, statusFilter, period])
+  }, [rows, search, statusFilter, period, barangayFilter])
+
+  // Group the visible aid under barangay headings so the list is easier to scan.
+  const grouped = useMemo(() => {
+    const map = new Map()
+    filtered.forEach((row) => {
+      const key = barangayKey(row)
+      if (!map.has(key)) map.set(key, [])
+      map.get(key).push(row)
+    })
+    return [...map.entries()]
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([barangay, groupedRows]) => ({ barangay, rows: groupedRows }))
+  }, [filtered])
 
   async function release() {
     if (!scanned || busy) return
     if (scanned.released_at) {
       setNotice('This QR was already released.')
       return
+    }
+    // A household can lose its verification after the QR was assigned. The
+    // database also blocks this, but checking here gives a clear message before
+    // staff confirm the hand-over.
+    if (scanned.household_id) {
+      const { data: household, error: householdError } = await supabase
+        .from('beneficiaries')
+        .select('verification_status')
+        .eq('id', scanned.household_id)
+        .maybeSingle()
+      if (householdError) {
+        setError(`Could not check this household. ${householdError.message}`)
+        return
+      }
+      if (household && household.verification_status !== 'verified') {
+        setNotice('This household is not verified. Verify it in Individual aid before releasing aid.')
+        return
+      }
     }
     if (!window.confirm(
       `Give ${scanned.item} (${scanned.quantity ?? '—'} ${scanned.unit || ''}) to ${
@@ -455,9 +510,25 @@ export default function ReviewDistributionsTab() {
             </button>
           ))}
         </div>
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          <span className="mr-1 text-[11px] font-bold text-muted">Barangay:</span>
+          <select
+            value={barangayFilter}
+            onChange={(e) => { setBarangayFilter(e.target.value); setScanned(null); setNotice('') }}
+            className="rounded-full border border-line-soft bg-white px-3 py-1.5 text-[11px] font-bold text-muted outline-none transition hover:border-admin hover:text-admin-dark focus:border-admin"
+          >
+            <option value="all">All barangays · {rows.length}</option>
+            {barangayCounts.map(([barangay, count]) => (
+              <option key={barangay} value={barangay}>
+                {barangay === 'Unspecified' ? 'Unspecified' : `Brgy. ${barangay}`} · {count}
+              </option>
+            ))}
+          </select>
+        </div>
         <div className="mt-2 rounded-lg border border-line-soft bg-line-soft/40 px-3 py-2 text-[11px] leading-relaxed text-muted">
           <span className="font-bold text-ink">
-            Showing: {STATUS_FILTERS.find((f) => f.value === statusFilter)?.label} · {PERIOD_OPTIONS.find((p) => p.value === period)?.label}.
+            Showing: {STATUS_FILTERS.find((f) => f.value === statusFilter)?.label} · {PERIOD_OPTIONS.find((p) => p.value === period)?.label} ·{' '}
+            {barangayFilter === 'all' ? 'All barangays' : barangayFilter === 'Unspecified' ? 'Unspecified barangay' : `Brgy. ${barangayFilter}`}.
           </span>{' '}
           {STATUS_FILTERS.find((f) => f.value === statusFilter)?.hint}. Tap a record for details.
         </div>
@@ -484,46 +555,61 @@ export default function ReviewDistributionsTab() {
             </p>
           </div>
         ) : (
-          <div className="mt-4 space-y-2">
+          <div className="mt-4 space-y-4">
             <p className="text-[11px] font-semibold uppercase tracking-wide text-faint">
-              {filtered.length} aid record{filtered.length === 1 ? '' : 's'}
+              {filtered.length} aid record{filtered.length === 1 ? '' : 's'} ·{' '}
+              {grouped.length} barangay{grouped.length === 1 ? '' : 's'}
             </p>
-            {filtered.map((row) => (
-              <button
-                key={row.id}
-                type="button"
-                onClick={() => {
-                  setScanned(row)
-                  setSearch(row.serial_number || '')
-                  setNotice('')
-                }}
-                className={`flex w-full flex-wrap items-center justify-between gap-2 rounded-xl border p-3 text-left transition ${
-                  scanned?.id === row.id
-                    ? 'border-admin bg-admin-light/30'
-                    : 'border-line-soft hover:border-admin hover:bg-line-soft/30'
-                }`}
-              >
-                <div className="min-w-0">
-                  <div className="break-words text-sm font-bold text-ink">
-                    {row.household_head || 'Unnamed household'}
-                  </div>
-                  <div className="text-[11px] text-faint">
-                    <Icon path={icons.gift} className="mr-1 inline h-3 w-3 align-[-2px]" />
-                    {row.item || 'Item'} · {row.quantity ?? '—'} {row.unit || ''}
-                    {' · '}Brgy. {row.barangay || '—'}
-                    {row.donation_id && <> · Donor: {donorNames[row.donation_id] || 'Linked donation'}</>}
-                  </div>
-                  <div className="mt-1 font-mono text-[10px] font-bold text-beneficiary-dark">
-                    {row.serial_number || 'No code'}
-                  </div>
+            {grouped.map((group) => (
+              <section key={group.barangay}>
+                <div className="mb-1.5 flex items-center justify-between gap-2 border-b border-line-soft pb-1">
+                  <h3 className="text-[11px] font-bold uppercase tracking-wide text-admin-dark">
+                    {group.barangay === 'Unspecified' ? 'Unspecified barangay' : `Brgy. ${group.barangay}`}
+                  </h3>
+                  <span className="rounded-full bg-admin-light px-2 py-0.5 text-[10px] font-bold text-admin-dark">
+                    {group.rows.length} record{group.rows.length === 1 ? '' : 's'}
+                  </span>
                 </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <Badge tone={row.released_at ? 'neutral' : 'transit'}>
-                    {row.released_at ? 'Released' : 'Ready'}
-                  </Badge>
-                  <span className="text-[11px] font-semibold text-admin-dark">Select</span>
+                <div className="space-y-2">
+                  {group.rows.map((row) => (
+                    <button
+                      key={row.id}
+                      type="button"
+                      onClick={() => {
+                        setScanned(row)
+                        setSearch(row.serial_number || '')
+                        setNotice('')
+                      }}
+                      className={`flex w-full flex-wrap items-center justify-between gap-2 rounded-xl border p-3 text-left transition ${
+                        scanned?.id === row.id
+                          ? 'border-admin bg-admin-light/30'
+                          : 'border-line-soft hover:border-admin hover:bg-line-soft/30'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="break-words text-sm font-bold text-ink">
+                          {row.household_head || 'Unnamed household'}
+                        </div>
+                        <div className="text-[11px] text-faint">
+                          <Icon path={icons.gift} className="mr-1 inline h-3 w-3 align-[-2px]" />
+                          {row.item || 'Item'} · {row.quantity ?? '—'} {row.unit || ''}
+                          {' · '}Brgy. {row.barangay || '—'}
+                          {row.donation_id && <> · Donor: {donorNames[row.donation_id] || 'Linked donation'}</>}
+                        </div>
+                        <div className="mt-1 font-mono text-[10px] font-bold text-beneficiary-dark">
+                          {row.serial_number || 'No code'}
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <Badge tone={row.released_at ? 'neutral' : 'transit'}>
+                          {row.released_at ? 'Released' : 'Ready'}
+                        </Badge>
+                        <span className="text-[11px] font-semibold text-admin-dark">Select</span>
+                      </div>
+                    </button>
+                  ))}
                 </div>
-              </button>
+              </section>
             ))}
           </div>
         )}

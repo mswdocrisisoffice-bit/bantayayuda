@@ -15,11 +15,11 @@ function Icon({ path, className = 'h-4 w-4' }) {
   )
 }
 
-/* The four destinations staff reach most often on a phone. Individual aid
-   stays hidden until Batch is opened in the blue sidebar (Menu on a phone). */
+/* The four destinations staff reach most often on a phone. Aid opens the
+   individual household flow first; batch distribution is one tab away. */
 const MOBILE_NAV = [
   { label: 'Overview', to: '/admin/dashboard', icon: 'overview' },
-  { label: 'Aid', to: '/admin/batches', icon: 'batch', group: 'aid' },
+  { label: 'Aid', to: '/admin/batches/individual', icon: 'batch', group: 'aid' },
   { label: 'Donations', to: '/admin/donations', icon: 'donations' },
   { label: 'Reports', to: '/admin/reports', icon: 'reports' },
 ]

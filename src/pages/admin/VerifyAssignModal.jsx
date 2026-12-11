@@ -43,7 +43,11 @@ const icons = {
 const norm = (value) => String(value || '').trim().toLowerCase().replace(/\s+/g, ' ')
 
 function migrationError(message) {
-  return /verify_household|release_distribution|assigned_by|verification_status|function|column/i.test(String(message || ''))
+  const text = String(message || '')
+  if (/not verified/i.test(text)) {
+    return 'This household is not verified. Verify it first, then assign aid.'
+  }
+  return /verify_household|release_distribution|assigned_by|verification_status|function|column/i.test(text)
     ? `One-time database setup needed. Run ${MIGRATION} in the Supabase SQL Editor, then try again.`
     : message || 'Could not save. Check your connection and try again.'
 }

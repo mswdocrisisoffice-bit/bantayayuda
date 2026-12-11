@@ -41,7 +41,17 @@ function loadErrorMessage(message) {
 }
 
 function migrationError(message) {
-  return /relation .*batches|relation .*batch_|column .*batch_id|function is_admin|verify_household|permission denied/i.test(String(message || ''))
+  const text = String(message || '')
+  if (/not verified/i.test(text)) {
+    return 'One of the chosen households is not verified. Verify it in Individual aid first, then create the batch again.'
+  }
+  if (/unreleased aid/i.test(text)) {
+    return 'This household already has an assigned QR that is not released yet. Reopen this form so it shows as “QR ready”, then add the household again. If it still fails, release or archive that QR in Individual aid first.'
+  }
+  if (/already in another active batch/i.test(text)) {
+    return 'This household is already in another Pending or Ongoing batch. Mark that batch Completed first, then try again.'
+  }
+  return /relation .*batches|relation .*batch_|column .*batch_id|function is_admin|verify_household|permission denied/i.test(text)
     ? `Database setup is missing. Run ${MIGRATION} in the Supabase SQL Editor, then try again.`
     : message || 'Could not save the batch. Check your connection and try again.'
 }
@@ -93,6 +103,9 @@ export default function BatchFormModal({ onClose, onCreated }) {
   // "all of them", so the default stays automatic while allowing an override.
   const [donorChoices, setDonorChoices] = useState({})
   const [selectedHouseholds, setSelectedHouseholds] = useState(() => new Set())
+  // The batch name follows the chosen items and barangay until staff type
+  // their own name; "Use automatic name" turns the suggestion back on.
+  const [nameAuto, setNameAuto] = useState(true)
   const [search, setSearch] = useState('')
   const [householdBarangay, setHouseholdBarangay] = useState('')
   const [adminId, setAdminId] = useState(null)
@@ -125,7 +138,10 @@ export default function BatchFormModal({ onClose, onCreated }) {
         supabase
           .from('distributions')
           .select('id, household_id, serial_number, item, quantity, unit, donation_id, batch_id, status, released_at, archived_at, created_at')
-          .eq('status', 'confirmed')
+          // Match the batch trigger: legacy rows with no status count as
+          // confirmed aid too, so they must appear as "QR ready" here instead
+          // of blocking the save with "release it first".
+          .or('status.eq.confirmed,status.is.null')
           .is('archived_at', null),
         loadAidLimitSettings(),
       ])
@@ -206,6 +222,8 @@ export default function BatchFormModal({ onClose, onCreated }) {
   }, [saving, onClose])
 
   function update(field, value) {
+    setError('')
+    if (field === 'name') setNameAuto(false)
     setForm((f) => ({ ...f, [field]: value }))
     // Picking a barangay at the top narrows the household list to that barangay.
     if (field === 'barangay') setHouseholdBarangay(value)
@@ -283,6 +301,24 @@ export default function BatchFormModal({ onClose, onCreated }) {
   const pickedGroups = itemGroups.filter((g) => selectedItems.has(g.key))
   const qrCount = pickedGroups.length * householdCount
 
+  // Readable default name: what is being given, then where. More than three
+  // items are shortened so the name stays usable in lists and reports.
+  const suggestedName = (() => {
+    const itemNames = pickedGroups.map((g) => g.item).filter(Boolean)
+    const shownItems = itemNames.length > 3
+      ? `${itemNames.slice(0, 3).join(', ')} +${itemNames.length - 3}`
+      : itemNames.join(', ')
+    const barangay = form.barangay || householdBarangay
+    const parts = [shownItems ? `${shownItems} distribution` : 'Aid distribution']
+    if (barangay) parts.push(`Brgy. ${barangay}`)
+    return parts.join(' · ')
+  })()
+
+  useEffect(() => {
+    if (!nameAuto) return
+    setForm((f) => (f.name === suggestedName ? f : { ...f, name: suggestedName }))
+  }, [nameAuto, suggestedName])
+
   function chosenDonationIds(g) {
     return donorChoices[g.key] ?? g.donations.map((d) => d.id)
   }
@@ -330,6 +366,7 @@ export default function BatchFormModal({ onClose, onCreated }) {
   }
 
   function toggleItem(key) {
+    setError('')
     const adding = !selectedItems.has(key)
     setSelectedItems((prev) => {
       const next = new Set(prev)
@@ -351,6 +388,7 @@ export default function BatchFormModal({ onClose, onCreated }) {
   }
 
   function toggleDonor(groupKey, donationId) {
+    setError('')
     const group = itemGroups.find((g) => g.key === groupKey)
     if (!group) return
     setDonorChoices((prev) => {
@@ -363,6 +401,7 @@ export default function BatchFormModal({ onClose, onCreated }) {
   }
 
   function setAllDonors(groupKey, all) {
+    setError('')
     const group = itemGroups.find((g) => g.key === groupKey)
     if (!group) return
     setDonorChoices((prev) => ({
@@ -372,6 +411,7 @@ export default function BatchFormModal({ onClose, onCreated }) {
   }
 
   function toggleHousehold(id) {
+    setError('')
     setSelectedHouseholds((prev) => {
       const next = new Set(prev)
       if (next.has(id)) next.delete(id)
@@ -381,6 +421,7 @@ export default function BatchFormModal({ onClose, onCreated }) {
   }
 
   function toggleAllShown() {
+    setError('')
     const ids = selectableShown.map((h) => h.id)
     const allShown = ids.length > 0 && ids.every((id) => selectedHouseholds.has(id))
     setSelectedHouseholds((prev) => {
@@ -462,6 +503,7 @@ export default function BatchFormModal({ onClose, onCreated }) {
 
     setSaving(true)
     let batchId = null
+    let chosenHouseholds = []
     const reusedIds = new Set()
     try {
       const { data: batch, error: batchError } = await supabase
@@ -480,7 +522,50 @@ export default function BatchFormModal({ onClose, onCreated }) {
       if (batchError) throw batchError
       batchId = batch.id
 
-      const chosenHouseholds = households.filter((h) => selectedHouseholds.has(h.id))
+      chosenHouseholds = households.filter((h) => selectedHouseholds.has(h.id))
+
+      // The household list was loaded when the modal opened. Another tab may
+      // have assigned aid since then (or a legacy row may have no status), so
+      // pull the live unreleased rows that the database guard counts and move
+      // them into this batch as well.
+      const { data: liveAid, error: liveAidError } = await supabase
+        .from('distributions')
+        .select('id, household_id, serial_number, item, status, batch_id')
+        .in('household_id', chosenHouseholds.map((h) => h.id))
+        .is('released_at', null)
+        .is('archived_at', null)
+        .or('status.eq.confirmed,status.is.null')
+      if (liveAidError) throw liveAidError
+
+      const otherBatchIds = [...new Set(
+        (liveAid || [])
+          .map((r) => r.batch_id)
+          .filter((id) => id && id !== batch.id)
+      )]
+      let activeOtherBatches = new Set()
+      if (otherBatchIds.length) {
+        const { data: otherBatches, error: otherBatchesError } = await supabase
+          .from('batches')
+          .select('id, status')
+          .in('id', otherBatchIds)
+        if (otherBatchesError) throw otherBatchesError
+        activeOtherBatches = new Set(
+          (otherBatches || []).filter((b) => b.status !== 'completed').map((b) => b.id)
+        )
+      }
+
+      const liveByHousehold = new Map()
+      for (const row of liveAid || []) {
+        if (row.batch_id === batch.id) continue
+        if (row.batch_id && activeOtherBatches.has(row.batch_id)) {
+          const household = chosenHouseholds.find((h) => h.id === row.household_id)
+          throw new Error(
+            `${displayName(household)} is already in another active batch. Mark that batch Completed first.`
+          )
+        }
+        if (!liveByHousehold.has(row.household_id)) liveByHousehold.set(row.household_id, [])
+        liveByHousehold.get(row.household_id).push(row)
+      }
 
       // Reuse existing unreleased QRs instead of handing a household two QR
       // codes. Move them into this batch first so the database guard sees them
@@ -510,6 +595,11 @@ export default function BatchFormModal({ onClose, onCreated }) {
 
       for (const h of chosenHouseholds) {
         const existing = [...(h.existingQrs || [])]
+        for (const q of liveByHousehold.get(h.id) || []) {
+          if (existing.some((e) => e.id === q.id)) continue
+          existing.push(q)
+          if (q.serial_number) usedCodes.add(q.serial_number)
+        }
         for (const q of existing) {
           const { error: linkError } = await supabase
             .from('distributions')
@@ -609,7 +699,11 @@ export default function BatchFormModal({ onClose, onCreated }) {
         await supabase.from('batches').delete().eq('id', batchId)
       }
       setSaving(false)
-      setError(migrationError(err?.message))
+      const text = String(err?.message || '')
+      const names = /unreleased aid/i.test(text) && chosenHouseholds.length
+        ? ` Selected: ${chosenHouseholds.map(displayName).join(', ')}.`
+        : ''
+      setError(`${migrationError(text)}${names}`)
     }
   }
 
@@ -707,9 +801,24 @@ export default function BatchFormModal({ onClose, onCreated }) {
           {step === 1 && (
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="sm:col-span-2">
-              <label className="mb-1 block text-xs font-bold text-ink">Batch name <span className="text-red-600">*</span></label>
-              <input required className={inputClass} placeholder="e.g. August foodpack distribution"
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <label className="block text-xs font-bold text-ink">Batch name <span className="text-red-600">*</span></label>
+                <button
+                  type="button"
+                  onClick={() => setNameAuto(true)}
+                  disabled={nameAuto}
+                  className="rounded-full border border-line px-2 py-0.5 text-[10px] font-bold text-muted transition hover:border-admin hover:text-admin-dark disabled:cursor-default disabled:opacity-50"
+                >
+                  {nameAuto ? 'Automatic' : 'Use automatic name'}
+                </button>
+              </div>
+              <input required className={inputClass} placeholder="e.g. Rice distribution · Brgy. Alae"
                 value={form.name} onChange={(e) => update('name', e.target.value)} />
+              <p className="mt-1 text-[10px] text-faint">
+                {nameAuto
+                  ? 'Follows the chosen items and barangay. Type your own name to override it.'
+                  : 'Custom name. Tap “Use automatic name” to follow the items and barangay again.'}
+              </p>
             </div>
             <div>
               <label className="mb-1 block text-xs font-bold text-ink">Batch number <span className="text-red-600">*</span></label>
@@ -1032,12 +1141,12 @@ export default function BatchFormModal({ onClose, onCreated }) {
             {step < 3 ? (
               <button type="button" onClick={goNext}
                 className="rounded-lg bg-admin px-4 py-2 text-xs font-bold text-white hover:bg-admin-dark">
-                Next →
+                {step === 1 ? 'Next: choose donations →' : 'Next: choose households →'}
               </button>
             ) : (
               <button type="submit" disabled={saving || loading}
                 className="rounded-lg bg-admin px-4 py-2 text-xs font-bold text-white hover:bg-admin-dark disabled:cursor-not-allowed disabled:opacity-50">
-                {saving ? 'Creating batch…' : 'Create batch & QRs'}
+                {saving ? 'Creating batch…' : 'Create batch & generate QR codes'}
               </button>
             )}
           </div>

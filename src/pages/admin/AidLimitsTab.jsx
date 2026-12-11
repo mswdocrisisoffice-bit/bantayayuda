@@ -45,6 +45,10 @@ function limitLabel(settings) {
     : `${settings.max_aid_per_beneficiary} per ${settings.limit_period === 'month' ? 'month' : settings.limit_period === 'year' ? 'year' : 'lifetime'}`
 }
 
+function barangayKey(household) {
+  return String(household?.barangay || '').trim() || 'Unspecified'
+}
+
 export default function AidLimitsTab() {
   const [settings, setSettings] = useState({ ...DEFAULT_AID_LIMIT_SETTINGS })
   const [maxInput, setMaxInput] = useState('')
@@ -53,6 +57,7 @@ export default function AidLimitsTab() {
   const [distributions, setDistributions] = useState([])
   const [overrides, setOverrides] = useState({})
   const [search, setSearch] = useState('')
+  const [barangayFilter, setBarangayFilter] = useState('all')
   const [adminId, setAdminId] = useState(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -160,13 +165,36 @@ export default function AidLimitsTab() {
     [householdStates]
   )
 
+  const barangayCounts = useMemo(() => {
+    const map = new Map()
+    householdStates.forEach(({ household }) => {
+      const key = barangayKey(household)
+      map.set(key, (map.get(key) || 0) + 1)
+    })
+    return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0]))
+  }, [householdStates])
+
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase()
-    if (!q) return householdStates
-    return householdStates.filter(({ household: h }) =>
-      [h.household_head, h.barangay].filter(Boolean).some((v) => String(v).toLowerCase().includes(q))
-    )
-  }, [householdStates, search])
+    return householdStates.filter(({ household: h }) => {
+      if (barangayFilter !== 'all' && barangayKey(h) !== barangayFilter) return false
+      if (!q) return true
+      return [h.household_head, h.barangay].filter(Boolean).some((v) => String(v).toLowerCase().includes(q))
+    })
+  }, [householdStates, search, barangayFilter])
+
+  // Keep the list grouped per barangay so limits are easy to compare.
+  const grouped = useMemo(() => {
+    const map = new Map()
+    shown.forEach((row) => {
+      const key = barangayKey(row.household)
+      if (!map.has(key)) map.set(key, [])
+      map.get(key).push(row)
+    })
+    return [...map.entries()]
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([barangay, rows]) => ({ barangay, rows }))
+  }, [shown])
 
   async function saveSettings() {
     const parsed = parseLimit(maxInput)
@@ -346,16 +374,30 @@ export default function AidLimitsTab() {
               Used = assigned QRs + released aid this period. A custom value replaces the global limit.
             </p>
           </div>
-          <div className="relative w-full sm:w-64">
-            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-faint">
-              <Icon path={icons.search} className="h-4 w-4" />
-            </span>
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search household or barangay"
-              className="w-full rounded-lg border border-line bg-white py-2 pl-9 pr-3 text-xs outline-none focus:border-admin focus:ring-2 focus:ring-admin/15"
-            />
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+            <select
+              value={barangayFilter}
+              onChange={(e) => setBarangayFilter(e.target.value)}
+              className="rounded-lg border border-line bg-white px-3 py-2 text-xs font-semibold text-muted outline-none transition hover:border-admin focus:border-admin focus:ring-2 focus:ring-admin/15"
+            >
+              <option value="all">All barangays · {households.length}</option>
+              {barangayCounts.map(([barangay, count]) => (
+                <option key={barangay} value={barangay}>
+                  {barangay === 'Unspecified' ? 'Unspecified' : `Brgy. ${barangay}`} · {count}
+                </option>
+              ))}
+            </select>
+            <div className="relative w-full sm:w-64">
+              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-faint">
+                <Icon path={icons.search} className="h-4 w-4" />
+              </span>
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search household or barangay"
+                className="w-full rounded-lg border border-line bg-white py-2 pl-9 pr-3 text-xs outline-none focus:border-admin focus:ring-2 focus:ring-admin/15"
+              />
+            </div>
           </div>
         </div>
 
@@ -364,100 +406,114 @@ export default function AidLimitsTab() {
         ) : shown.length === 0 ? (
           <p className="rounded-lg bg-line-soft/40 px-3 py-3 text-xs text-faint">No households match.</p>
         ) : (
-          <div className="space-y-2">
-            {shown.map(({ household: h, state }) => {
-              const input = overrides[h.id] ?? ''
-              const busy = savingHousehold === h.id
-              return (
-                <div key={h.id} className="rounded-xl border border-line-soft p-3">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="truncate text-xs font-bold text-ink">
-                        {h.household_head || 'Unnamed household'}
-                      </p>
-                      <p className="text-[10px] text-faint">
-                        {h.barangay ? `Brgy. ${h.barangay}` : 'No barangay'}
-                        {h.status === 'deceased' ? ' · Deceased' : ''}
-                        {state.custom ? ' · Custom limit' : ''}
-                      </p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      <span className="text-[11px] font-bold text-ink">
-                        {state.limit == null ? 'No limit' : `${state.used} / ${state.limit} used`}
-                      </span>
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
-                          state.reached
-                            ? 'bg-admin-light text-admin-dark'
-                            : state.limit != null
-                              ? 'bg-donor-light text-donor-dark'
-                              : 'bg-line-soft text-muted'
-                        }`}
-                      >
-                        {state.reached ? 'Limit reached' : state.limit == null ? 'Unlimited' : `${state.remaining} left`}
-                      </span>
-                    </div>
-                  </div>
-
-                  {state.limit != null && (
-                    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-line-soft">
-                      <div
-                        className={`h-full rounded-full ${state.reached ? 'bg-admin' : 'bg-donor'}`}
-                        style={{ width: `${Math.min(100, Math.round((state.used / state.limit) * 100))}%` }}
-                      />
-                    </div>
-                  )}
-
-                  <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-end">
-                    <label className="block flex-1">
-                      <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-muted">
-                        Custom limit (blank follows global)
-                      </span>
-                      <input
-                        value={input}
-                        onChange={(e) =>
-                          setOverrides((current) => ({
-                            ...current,
-                            [h.id]: e.target.value.replace(/[^0-9]/g, ''),
-                          }))
-                        }
-                        inputMode="numeric"
-                        placeholder={`Global: ${settings.max_aid_per_beneficiary ?? 'No limit'}`}
-                        className={inputClass}
-                      />
-                    </label>
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        onClick={() => saveHouseholdLimit(h, input)}
-                        disabled={busy}
-                        className="rounded-lg bg-admin px-3 py-2 text-[11px] font-bold text-white hover:bg-admin-dark disabled:opacity-50"
-                      >
-                        {busy ? 'Saving…' : 'Save limit'}
-                      </button>
-                      {state.custom && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setOverrides((current) => ({ ...current, [h.id]: '' }))
-                            saveHouseholdLimit(h, '')
-                          }}
-                          disabled={busy}
-                          className="rounded-lg border border-line bg-white px-3 py-2 text-[11px] font-bold text-muted hover:border-admin disabled:opacity-50"
-                        >
-                          Use global
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                  <p className="mt-1.5 text-[10px] text-faint">
-                    {state.limit == null
-                      ? 'This household can receive aid without a limit.'
-                      : `Counting aid over ${aidLimitPeriodLabel(state.period).toLowerCase()}: ${state.used} used, ${state.remaining} slot${state.remaining === 1 ? '' : 's'} remaining.`}
-                  </p>
+          <div className="space-y-4">
+            {grouped.map((group) => (
+              <section key={group.barangay}>
+                <div className="mb-1.5 flex items-center justify-between gap-2 border-b border-line-soft pb-1">
+                  <h3 className="text-[11px] font-bold uppercase tracking-wide text-admin-dark">
+                    {group.barangay === 'Unspecified' ? 'Unspecified barangay' : `Brgy. ${group.barangay}`}
+                  </h3>
+                  <span className="rounded-full bg-admin-light px-2 py-0.5 text-[10px] font-bold text-admin-dark">
+                    {group.rows.length} household{group.rows.length === 1 ? '' : 's'}
+                  </span>
                 </div>
-              )
-            })}
+                <div className="space-y-2">
+                  {group.rows.map(({ household: h, state }) => {
+                    const input = overrides[h.id] ?? ''
+                    const busy = savingHousehold === h.id
+                    return (
+                      <div key={h.id} className="rounded-xl border border-line-soft p-3">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-bold text-ink">
+                              {h.household_head || 'Unnamed household'}
+                            </p>
+                            <p className="text-[10px] text-faint">
+                              {h.barangay ? `Brgy. ${h.barangay}` : 'No barangay'}
+                              {h.status === 'deceased' ? ' · Deceased' : ''}
+                              {state.custom ? ' · Custom limit' : ''}
+                            </p>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-2">
+                            <span className="text-[11px] font-bold text-ink">
+                              {state.limit == null ? 'No limit' : `${state.used} / ${state.limit} used`}
+                            </span>
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
+                                state.reached
+                                  ? 'bg-admin-light text-admin-dark'
+                                  : state.limit != null
+                                    ? 'bg-donor-light text-donor-dark'
+                                    : 'bg-line-soft text-muted'
+                              }`}
+                            >
+                              {state.reached ? 'Limit reached' : state.limit == null ? 'Unlimited' : `${state.remaining} left`}
+                            </span>
+                          </div>
+                        </div>
+
+                        {state.limit != null && (
+                          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-line-soft">
+                            <div
+                              className={`h-full rounded-full ${state.reached ? 'bg-admin' : 'bg-donor'}`}
+                              style={{ width: `${Math.min(100, Math.round((state.used / state.limit) * 100))}%` }}
+                            />
+                          </div>
+                        )}
+
+                        <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-end">
+                          <label className="block flex-1">
+                            <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-muted">
+                              Custom limit (blank follows global)
+                            </span>
+                            <input
+                              value={input}
+                              onChange={(e) =>
+                                setOverrides((current) => ({
+                                  ...current,
+                                  [h.id]: e.target.value.replace(/[^0-9]/g, ''),
+                                }))
+                              }
+                              inputMode="numeric"
+                              placeholder={`Global: ${settings.max_aid_per_beneficiary ?? 'No limit'}`}
+                              className={inputClass}
+                            />
+                          </label>
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              onClick={() => saveHouseholdLimit(h, input)}
+                              disabled={busy}
+                              className="rounded-lg bg-admin px-3 py-2 text-[11px] font-bold text-white hover:bg-admin-dark disabled:opacity-50"
+                            >
+                              {busy ? 'Saving…' : 'Save limit'}
+                            </button>
+                            {state.custom && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOverrides((current) => ({ ...current, [h.id]: '' }))
+                                  saveHouseholdLimit(h, '')
+                                }}
+                                disabled={busy}
+                                className="rounded-lg border border-line bg-white px-3 py-2 text-[11px] font-bold text-muted hover:border-admin disabled:opacity-50"
+                              >
+                                Use global
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                        <p className="mt-1.5 text-[10px] text-faint">
+                          {state.limit == null
+                            ? 'This household can receive aid without a limit.'
+                            : `Counting aid over ${aidLimitPeriodLabel(state.period).toLowerCase()}: ${state.used} used, ${state.remaining} slot${state.remaining === 1 ? '' : 's'} remaining.`}
+                        </p>
+                      </div>
+                    )
+                  })}
+                </div>
+              </section>
+            ))}
           </div>
         )}
       </Card>
