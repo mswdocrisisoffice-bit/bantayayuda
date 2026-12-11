@@ -10,6 +10,122 @@ html {
 body {
   @apply bg-cream text-ink;
   -webkit-tap-highlight-color: transparent;
+  font-family: 'Inter', "Segoe UI", Arial, Helvetica, sans-serif;
+  line-height: 1.6;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* ── Role identity tokens ──
+   Every portal root carries exactly one scope class:
+     .role-donor        → green  (#639922)
+     .role-beneficiary  → blue   (follows the Appearance accent)
+     .role-admin        → red    (#A32D2D)
+   Components read --primary (and its shades) from here, so each role's colour
+   is defined in one place. Only lighter / darker shades of the same hue are
+   used for backgrounds, borders and hover states. */
+:root {
+  --primary: var(--beneficiary);
+  --primary-rgb: var(--beneficiary-rgb);
+  --primary-dark: var(--beneficiary-dark);
+  --primary-dark-rgb: var(--beneficiary-dark-rgb);
+  --primary-light: var(--beneficiary-light);
+  --primary-light-rgb: var(--beneficiary-light-rgb);
+  --primary-border: var(--beneficiary-border);
+  --primary-border-rgb: var(--beneficiary-border-rgb);
+  --primary-strong: var(--beneficiary-dark);
+  --primary-strong-rgb: var(--beneficiary-dark-rgb);
+  --primary-contrast: #ffffff;
+}
+
+.role-beneficiary {
+  --primary: var(--beneficiary);
+  --primary-rgb: var(--beneficiary-rgb);
+  --primary-dark: var(--beneficiary-dark);
+  --primary-dark-rgb: var(--beneficiary-dark-rgb);
+  --primary-light: var(--beneficiary-light);
+  --primary-light-rgb: var(--beneficiary-light-rgb);
+  --primary-border: var(--beneficiary-border);
+  --primary-border-rgb: var(--beneficiary-border-rgb);
+  --primary-strong: var(--beneficiary-dark);
+  --primary-strong-rgb: var(--beneficiary-dark-rgb);
+  --primary-contrast: #ffffff;
+}
+
+.role-donor {
+  --primary: #639922;
+  --primary-rgb: 99 153 34;
+  --primary-dark: #3B6D11;
+  --primary-dark-rgb: 59 109 17;
+  --primary-light: #EAF3DE;
+  --primary-light-rgb: 234 243 222;
+  --primary-border: #D6E8BC;
+  --primary-border-rgb: 214 232 188;
+  --primary-strong: #4D7C0F;
+  --primary-strong-rgb: 77 124 15;
+  --primary-contrast: #ffffff;
+}
+
+.role-admin {
+  --primary: #A32D2D;
+  --primary-rgb: 163 45 45;
+  --primary-dark: #501313;
+  --primary-dark-rgb: 80 19 19;
+  --primary-light: #FCEBEB;
+  --primary-light-rgb: 252 235 235;
+  --primary-border: #F8D5D5;
+  --primary-border-rgb: 248 213 213;
+  --primary-strong: #A32D2D;
+  --primary-strong-rgb: 163 45 45;
+  --primary-contrast: #ffffff;
+}
+
+/* ── Typography system ──
+   Sora gives headings a confident, modern voice; Inter keeps long forms and
+   tables readable. Weight and tracking build a clear hierarchy. */
+h1, h2, h3, h4, h5, h6 {
+  font-family: 'Sora', 'Inter', "Segoe UI", Arial, sans-serif;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+h1 { font-weight: 800; letter-spacing: -0.03em; }
+h2 { font-weight: 700; }
+h3, h4 { font-weight: 700; }
+h1, h2, h3 { text-wrap: balance; }
+
+p { text-wrap: pretty; }
+
+/* Numbers line up in the data-heavy admin tables. */
+table { font-variant-numeric: tabular-nums; }
+
+::selection {
+  background: rgb(var(--primary-rgb) / 0.2);
+  color: inherit;
+}
+
+:where(a, button, [role='button'], summary):focus-visible {
+  outline: 2px solid rgb(var(--primary-rgb) / 0.55);
+  outline-offset: 2px;
+}
+
+/* A slim, quiet scrollbar keeps long tables from feeling heavy. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(100, 116, 139, 0.35) transparent;
+}
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.3);
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.5);
+  background-clip: content-box;
 }
 
 /* Never let a wide image or canvas push the whole page sideways on a phone. */
@@ -32,9 +148,70 @@ canvas {
 }
 
 @layer components {
+  /* Form control. Focus follows the signed-in role's primary colour. */
   .input-base {
-  @apply w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-beneficiary focus:ring-2 focus:ring-beneficiary/20 disabled:bg-slate-50;
-}
+    @apply w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-sm text-slate-900 shadow-inset outline-none transition duration-150 placeholder:text-faint focus:border-primary focus:ring-4 focus:ring-primary/15 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-faint;
+  }
+
+  /* Shared surface + control primitives. Every dashboard keeps the same
+     geometry and motion; only the --primary tokens differ per role. */
+  .app-card {
+    @apply rounded-card border border-line bg-white shadow-card transition-shadow duration-200;
+  }
+
+  .app-card-interactive {
+    @apply rounded-card border border-line bg-white shadow-card transition-all duration-200 ease-out-soft hover:-translate-y-0.5 hover:shadow-card-hover;
+  }
+
+  .app-btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-all duration-150 ease-out-soft focus:outline-none focus-visible:ring-4 focus-visible:ring-primary/25 active:translate-y-px disabled:pointer-events-none disabled:opacity-50;
+  }
+
+  .app-btn-primary {
+    background-color: var(--primary-strong);
+    color: var(--primary-contrast);
+    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.14), 0 8px 20px -10px rgb(var(--primary-strong-rgb) / 0.7);
+  }
+
+  .app-btn-primary:hover {
+    background-color: var(--primary-dark);
+    box-shadow: 0 2px 4px rgba(16, 24, 40, 0.16), 0 12px 24px -10px rgb(var(--primary-strong-rgb) / 0.8);
+    transform: translateY(-1px);
+  }
+
+  .app-btn-primary:active {
+    transform: translateY(0);
+  }
+
+  .app-btn-neutral {
+    @apply border border-line bg-white text-ink hover:border-slate-300 hover:bg-slate-50;
+  }
+
+  .app-btn-ghost {
+    @apply text-muted hover:bg-black/5 hover:text-ink;
+  }
+
+  .app-chip {
+    @apply inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold;
+  }
+
+  /* KPI tile shared by all three dashboards: same radius, motion and focus
+     treatment; only the accent colour inside differs per role. */
+  .app-stat-card {
+    @apply relative h-full overflow-hidden rounded-card border border-line/80 bg-white text-left shadow-card transition-all duration-200 ease-out-soft hover:-translate-y-0.5 hover:shadow-card-hover focus:outline-none focus-visible:ring-4 focus-visible:ring-primary/20;
+  }
+
+  .app-stat-accent {
+    @apply absolute inset-x-0 top-0 h-1;
+  }
+
+  .app-eyebrow {
+    @apply text-[10px] font-bold uppercase tracking-label;
+  }
+
+  .app-kpi-value {
+    @apply font-display text-2xl font-bold leading-none tracking-tight text-ink;
+  }
 }
 
 /* ── Login pages: soft, slow-moving background blobs ── */
@@ -474,6 +651,26 @@ canvas {
   color: #e6edf6;
 }
 .dark .input-base:disabled { background-color: #0c1626; }
+.dark .app-card,
+.dark .app-card-interactive,
+.dark .app-stat-card {
+  background-color: #111a2b;
+  border-color: #26344a;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+.dark .app-btn-neutral {
+  background-color: #111a2b;
+  border-color: #2a3a52;
+  color: #e6edf6;
+}
+.dark .app-btn-neutral:hover {
+  background-color: #1a2740;
+  border-color: #334a68;
+}
+.dark .app-btn-ghost:hover {
+  background-color: rgba(255, 255, 255, 0.08);
+  color: #e6edf6;
+}
 .dark input::placeholder,
 .dark textarea::placeholder { color: #7c8ba1; }
 .dark select option { background-color: #111a2b; color: #e6edf6; }

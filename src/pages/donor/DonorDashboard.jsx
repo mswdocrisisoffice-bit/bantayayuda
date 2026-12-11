@@ -674,7 +674,7 @@ export default function DonorDashboard() {
   }
 
   return (
-    <div className="relative min-h-screen overflow-x-hidden bg-cream">
+    <div className="role-donor relative min-h-screen overflow-x-hidden bg-cream">
       {/* Toast */}
       {toast && (
         <div
@@ -734,12 +734,12 @@ export default function DonorDashboard() {
       <div className="flex min-h-screen">
         {/* ── Sidebar (desktop only; phones use the bottom navigation) ── */}
         <aside
-          className={`no-print sticky top-0 hidden h-screen flex-col bg-navy text-white transition-all duration-200 lg:flex
+          className={`no-print sticky top-0 hidden h-screen flex-col border-r border-white/10 bg-navy text-white shadow-2xl transition-all duration-200 lg:flex
             ${collapsed ? 'w-[72px]' : 'w-64'}`}
         >
           <button
             onClick={() => goToTab('overview')}
-            className="flex items-center gap-3 border-b border-white/10 px-4 py-4 text-left"
+            className="flex items-center gap-3 border-b border-white/10 px-4 py-4 text-left transition-colors hover:bg-white/5"
           >
             <img src={bantayayudaSeal} alt="BantayAyuda seal" className="h-10 w-10 shrink-0" />
             {showLabels && (
@@ -766,8 +766,10 @@ export default function DonorDashboard() {
                         key={t.key}
                         onClick={() => goToTab(t.key)}
                         title={showLabels ? undefined : t.label}
-                        className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2.5 text-xs font-bold transition-colors ${
-                          active ? 'bg-[#4d7c0f] text-white' : 'text-white/65 hover:bg-white/10 hover:text-white'
+                        className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2.5 text-xs font-bold transition-all duration-150 ${
+                          active
+                            ? 'bg-[#4d7c0f] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_6px_14px_-8px_rgba(77,124,15,0.9)] ring-1 ring-white/10'
+                            : 'text-white/65 hover:bg-white/10 hover:text-white'
                         } ${showLabels ? '' : 'justify-center'}`}
                       >
                         <Icon path={icons[t.icon]} className="h-4 w-4 shrink-0" />
@@ -782,14 +784,14 @@ export default function DonorDashboard() {
 
           <div className="space-y-2 border-t border-white/10 px-2.5 py-3">
             {showLabels && (
-              <span className="flex w-fit items-center gap-1.5 rounded-full bg-[#4d7c0f] px-3 py-1.5 text-[11px] font-bold text-white">
+              <span className="flex w-fit items-center gap-1.5 rounded-full bg-[#4d7c0f] px-3 py-1.5 text-[11px] font-bold text-white ring-1 ring-white/15">
                 <span className="h-1.5 w-1.5 rounded-full bg-white" />
                 Donor
               </span>
             )}
             <button
               onClick={() => setLogoutConfirm(true)}
-              className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2.5 text-xs font-semibold text-white/70 transition-colors hover:bg-white/10 hover:text-white ${showLabels ? '' : 'justify-center'}`}
+              className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2.5 text-xs font-semibold text-white/70 transition-colors hover:bg-white/10 hover:text-white ${showLabels ? '' : 'justify-center'}`}
             >
               <Icon path={icons.logout} className="h-4 w-4 shrink-0" />
               {showLabels && 'Log out'}
@@ -807,7 +809,7 @@ export default function DonorDashboard() {
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="mx-auto w-full max-w-5xl flex-1 px-3 pb-28 pt-4 sm:px-4 sm:py-8">
             {/* Banner */}
-            <div className="relative mb-4 overflow-hidden rounded-card bg-gradient-to-r from-[#1c3d12] via-[#2f5417] to-[#0b2545] p-4 text-white shadow-[0_4px_14px_rgba(0,0,0,0.2)] sm:mb-6 sm:p-6">
+            <div className="relative mb-4 overflow-hidden rounded-card bg-gradient-to-r from-[#1c3d12] via-[#2f5417] to-[#0b2545] p-4 text-white shadow-[0_10px_30px_-14px_rgba(28,61,18,0.7)] ring-1 ring-inset ring-white/10 sm:mb-6 sm:p-6">
               <div className="pointer-events-none absolute -right-10 -top-12 h-44 w-44 rounded-full bg-white/10" />
               <div className="pointer-events-none absolute -bottom-20 right-28 h-44 w-44 rounded-full bg-white/5" />
               <div className="relative flex flex-wrap items-center justify-between gap-3 sm:gap-4">
@@ -861,9 +863,9 @@ export default function DonorDashboard() {
                     onClick={() => goToTab(s.tab)}
                     aria-label={`${s.label}: ${s.value}. Open ${s.hint}.`}
                     title={`Open ${s.hint}`}
-                    className="group relative h-full overflow-hidden rounded-card bg-white p-2.5 pt-3 text-left shadow-[0_2px_8px_rgba(0,0,0,0.1)] transition hover:-translate-y-0.5 hover:shadow-[0_6px_16px_rgba(0,0,0,0.14)] focus:outline-none focus-visible:ring-2 focus-visible:ring-donor/50 sm:p-3 sm:pt-3.5"
+                    className="app-stat-card group p-2.5 pt-3 sm:p-3 sm:pt-3.5"
                   >
-                    <div className="absolute inset-x-0 top-0 h-1" style={{ background: s.accent }} />
+                    <div className="app-stat-accent" style={{ background: s.accent }} />
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="text-[9px] font-semibold leading-tight text-faint sm:text-[10px]">{s.label}</div>
@@ -1853,7 +1855,7 @@ export default function DonorDashboard() {
 
       {/* ── Phone bottom navigation ── */}
       {/* z-[38] keeps it above the map (z-[35]) so its buttons stay tappable. */}
-      <nav className="no-print fixed inset-x-0 bottom-0 z-[38] border-t border-line bg-white/95 shadow-[0_-2px_10px_rgba(0,0,0,0.06)] backdrop-blur lg:hidden">
+      <nav className="no-print fixed inset-x-0 bottom-0 z-[38] border-t border-line/80 bg-white/90 shadow-[0_-8px_24px_-12px_rgba(16,24,40,0.28)] backdrop-blur-xl lg:hidden">
         <div className="mx-auto flex max-w-lg items-stretch" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
           {TABS.map((t) => {
             const active = tab === t.key
@@ -1861,13 +1863,15 @@ export default function DonorDashboard() {
               <button
                 key={t.key}
                 onClick={() => goToTab(t.key)}
-                className={`flex flex-1 flex-col items-center gap-0.5 px-1 pb-1.5 pt-2 text-[10px] font-bold transition-colors ${
-                  active ? '' : 'text-faint'
+                className={`group flex flex-1 flex-col items-center gap-0.5 px-1 pb-1.5 pt-2 text-[10px] font-bold transition-colors ${
+                  active ? '' : 'text-faint hover:text-muted'
                 }`}
                 style={active ? { color: GREEN } : undefined}
               >
                 <span
-                  className="flex h-9 w-9 items-center justify-center rounded-xl"
+                  className={`flex h-9 w-9 items-center justify-center rounded-xl transition-colors ${
+                    active ? 'ring-1 ring-donor-border' : 'group-hover:bg-line-soft'
+                  }`}
                   style={active ? { background: GREEN_SOFT } : undefined}
                 >
                   <Icon path={icons[t.icon]} className="h-5 w-5" />

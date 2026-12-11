@@ -22,7 +22,7 @@ export default function PageBanner({
 }) {
   return (
     <div
-      className={`relative overflow-hidden rounded-card bg-gradient-to-r from-admin-dark to-admin p-4 text-white shadow-[0_4px_14px_rgba(0,0,0,0.2)] sm:p-6 ${className}`}
+      className={`relative overflow-hidden rounded-card bg-gradient-to-r from-admin-dark to-admin p-4 text-white shadow-[0_10px_30px_-14px_rgba(80,19,19,0.65)] ring-1 ring-inset ring-white/10 sm:p-6 ${className}`}
     >
       <div className="pointer-events-none absolute -right-10 -top-12 h-44 w-44 rounded-full bg-white/10" />
       <div className="pointer-events-none absolute -bottom-20 right-28 h-44 w-44 rounded-full bg-white/5" />
@@ -35,7 +35,7 @@ export default function PageBanner({
             </span>
           )}
           <div className="min-w-0">
-            <h1 className="text-lg font-bold leading-tight sm:text-xl">{title}</h1>
+            <h1 className="font-display text-lg font-bold leading-tight tracking-tight sm:text-xl">{title}</h1>
             {description && (
               <p className="mt-0.5 text-[11px] leading-snug text-white/75 sm:text-xs">
                 {description}

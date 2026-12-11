@@ -1,6 +1,11 @@
 import { useMemo, useState } from 'react'
 import Card from '../../components/ui/Card.jsx'
 import { BARANGAY_POSITIONS } from '../../components/ui/BarangayMap.jsx'
+import {
+  createHouseholdBarangayLookup,
+  normalizeBarangayName,
+  resolveDistributionBarangay,
+} from '../../lib/barangay.js'
 
 const norm = (s) => String(s || '').trim().toLowerCase()
 
@@ -88,26 +93,35 @@ export default function ReportCharts({ donations, distributions, inventory, bene
   const [pickedItem, setPickedItem] = useState(null)
   const [pickedMonth, setPickedMonth] = useState(null)
 
+  /* A distribution saved before the household had a barangay can fall back to
+     the household's current barangay instead of being reported as unknown. */
+  const householdBarangay = useMemo(
+    () => createHouseholdBarangayLookup(beneficiaries),
+    [beneficiaries]
+  )
+
   /* Three states per barangay, matching the map:
        Served      – every registered household got aid
        Underserved – some aid, but registered households are still waiting
        Not yet     – no aid at all                                            */
   const coverage = useMemo(() => {
     const official = BARANGAY_POSITIONS.map((b) => b.name)
-    const officialKeys = new Set(official.map(norm))
+    /* Same normaliser as the map: "Brgy. Alae", "Sto. Niño", accents and
+       hyphens all resolve to one official barangay instead of being dropped. */
+    const officialKeys = new Set(official.map(normalizeBarangayName))
 
     const registered = {}
     beneficiaries.forEach((b) => {
       // Deceased households cannot receive aid, so they are not "waiting".
       if (b.status === 'deceased') return
-      const key = norm(b.barangay)
+      const key = normalizeBarangayName(b.barangay)
       if (!key || !officialKeys.has(key)) return
       registered[key] = (registered[key] || 0) + 1
     })
 
     const servedHouseholds = {}
     distributions.forEach((d) => {
-      const key = norm(d.barangay)
+      const key = normalizeBarangayName(resolveDistributionBarangay(d, householdBarangay))
       if (!key) return
       if (!servedHouseholds[key]) servedHouseholds[key] = new Set()
       servedHouseholds[key].add(norm(d.household_head) || d.household_id || d.id)
@@ -117,12 +131,17 @@ export default function ReportCharts({ donations, distributions, inventory, bene
     const underserved = []
     const notYet = []
     official.forEach((name) => {
-      const key = norm(name)
+      const key = normalizeBarangayName(name)
       const got = servedHouseholds[key]?.size || 0
       const totalHouseholds = registered[key] || 0
       if (got === 0) notYet.push(name)
       else if (totalHouseholds === 0 || got >= totalHouseholds) served.push(name)
       else underserved.push(name)
+    })
+
+    const unmatchedRows = distributions.filter((d) => {
+      const resolved = resolveDistributionBarangay(d, householdBarangay)
+      return !!String(resolved).trim() && !officialKeys.has(normalizeBarangayName(resolved))
     })
 
     return {
@@ -131,13 +150,25 @@ export default function ReportCharts({ donations, distributions, inventory, bene
       notYet,
       registered,
       servedHouseholds,
-      unmatched: distributions.filter((d) => d.barangay && !officialKeys.has(norm(d.barangay))).length,
+      unmatched: unmatchedRows.length,
+      unmatchedNames: [...new Set(unmatchedRows.map((d) => String(d.barangay).trim()))],
+      /* Enough detail to find the exact row that still needs fixing. */
+      unmatchedRows: unmatchedRows.slice(0, 5).map((d) => ({
+        id: d.id,
+        name: d.household_head || d.household_id || 'Household',
+        barangay: String(d.barangay || '').trim(),
+        date: d.created_at,
+      })),
     }
-  }, [distributions, beneficiaries])
+  }, [distributions, beneficiaries, householdBarangay])
 
   const brgyDetail = useMemo(() => {
     if (!pickedBrgy) return null
-    const rows = distributions.filter((d) => norm(d.barangay) === norm(pickedBrgy))
+    const rows = distributions.filter(
+      (d) =>
+        normalizeBarangayName(resolveDistributionBarangay(d, householdBarangay)) ===
+        normalizeBarangayName(pickedBrgy)
+    )
     const households = new Set(rows.map((d) => norm(d.household_head)).filter(Boolean))
     return {
       rows,
@@ -145,7 +176,7 @@ export default function ReportCharts({ donations, distributions, inventory, bene
       registered: coverage.registered[norm(pickedBrgy)] || 0,
       items: sumByItem(rows),
     }
-  }, [pickedBrgy, distributions, coverage])
+  }, [pickedBrgy, distributions, coverage, householdBarangay])
 
   /* Items with the most stock */
   const topStock = useMemo(
@@ -328,9 +359,30 @@ export default function ReportCharts({ donations, distributions, inventory, bene
             )}
 
             {coverage.unmatched > 0 && (
-              <p className="mt-3 text-[11px] text-warn-text">
-                ⚠ {coverage.unmatched} record(s) have a barangay name that doesn't match the official list (possible typo), so they aren't counted above.
-              </p>
+              <div className="mt-3 rounded-xl border border-warn-border bg-warn-bg/60 px-3 py-2 text-[11px] leading-snug text-warn-text">
+                <p className="font-semibold">
+                  ⚠ {coverage.unmatched} distribution record(s) still have a barangay name that isn't in the official list, so they aren't counted above.
+                </p>
+                {coverage.unmatchedRows.length > 0 && (
+                  <ul className="mt-1 space-y-0.5">
+                    {coverage.unmatchedRows.map((r) => (
+                      <li key={r.id} className="flex flex-wrap gap-x-1">
+                        <span className="font-bold">{r.name}</span>
+                        <span>· “{r.barangay}”</span>
+                        {r.date && <span>· {fmtDate(r.date)}</span>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {coverage.unmatched > coverage.unmatchedRows.length && (
+                  <p>+{coverage.unmatched - coverage.unmatchedRows.length} more.</p>
+                )}
+                <p className="mt-1">
+                  When the distribution has no barangay, the household's registered barangay is used.
+                  If it is still listed here, correct the barangay on the distribution record or on the
+                  household profile, then reload. Editing the donation does not change a released distribution.
+                </p>
+              </div>
             )}
           </div>
         </div>

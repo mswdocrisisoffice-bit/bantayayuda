@@ -23,7 +23,7 @@ export default function DistributionStatus() {
   }, [])
 
   return (
-    <div className="min-h-screen bg-cream px-4 py-8">
+    <div className="role-donor min-h-screen bg-cream px-4 py-8">
       <div className="mx-auto max-w-3xl">
         <div className="mb-6 flex items-center justify-between">
           <div>

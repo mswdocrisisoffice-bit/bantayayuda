@@ -1,5 +1,10 @@
 import { useMemo } from 'react'
 import { BARANGAY_POSITIONS } from '../../components/ui/BarangayMap.jsx'
+import {
+  createHouseholdBarangayLookup,
+  normalizeBarangayName,
+  resolveDistributionBarangay,
+} from '../../lib/barangay.js'
 
 const norm = (s) => String(s || '').trim().toLowerCase()
 const qty = (v) => Number(v) || 0
@@ -61,12 +66,22 @@ export default function PrintableReport({ donations = [], distributions = [], in
     const claimedItems = claimedRows.reduce((s, d) => s + qty(d.quantity), 0)
     const donors = new Set(donations.map((d) => d.donor_id || norm(d.donor_name)).filter(Boolean)).size
 
+    const householdBarangay = createHouseholdBarangayLookup(beneficiaries)
     const official = BARANGAY_POSITIONS.map((b) => b.name)
-    const servedKeys = new Set(distributions.map((d) => norm(d.barangay)).filter(Boolean))
-    const served = official.filter((n) => servedKeys.has(norm(n)))
-    const notYet = official.filter((n) => !servedKeys.has(norm(n)))
-    const officialKeys = new Set(official.map(norm))
-    const unmatched = distributions.filter((d) => d.barangay && !officialKeys.has(norm(d.barangay))).length
+    const servedKeys = new Set(
+      distributions
+        .map((d) => normalizeBarangayName(resolveDistributionBarangay(d, householdBarangay)))
+        .filter(Boolean)
+    )
+    const served = official.filter((n) => servedKeys.has(normalizeBarangayName(n)))
+    const notYet = official.filter((n) => !servedKeys.has(normalizeBarangayName(n)))
+    const officialKeys = new Set(official.map(normalizeBarangayName))
+    const unmatchedRows = distributions.filter((d) => {
+      const resolved = resolveDistributionBarangay(d, householdBarangay)
+      return !!String(resolved).trim() && !officialKeys.has(normalizeBarangayName(resolved))
+    })
+    const unmatched = unmatchedRows.length
+    const unmatchedNames = [...new Set(unmatchedRows.map((d) => String(d.barangay).trim()))]
 
     const now = new Date()
     const monthly = []
@@ -109,11 +124,11 @@ export default function PrintableReport({ donations = [], distributions = [], in
 
     const brgyMap = {}
     const ensure = (raw) => {
-      const key = norm(raw) || 'unspecified'
+      const key = normalizeBarangayName(raw) || 'unspecified'
       if (!brgyMap[key]) {
         brgyMap[key] = {
           key,
-          label: raw && norm(raw) !== 'unspecified' ? String(raw).trim() : 'No barangay recorded',
+          label: raw && key !== 'unspecified' ? String(raw).trim() : 'No barangay recorded',
           donations: 0,
           confirmed: 0,
           distributions: 0,
@@ -128,7 +143,7 @@ export default function PrintableReport({ donations = [], distributions = [], in
       if (d.status === 'confirmed') r.confirmed += 1
     })
     distributions.forEach((d) => {
-      const r = ensure(d.barangay)
+      const r = ensure(resolveDistributionBarangay(d, householdBarangay))
       r.distributions += 1
       const id = d.serial_number || d.household_head
       if (id) r.households.add(id)
@@ -151,6 +166,7 @@ export default function PrintableReport({ donations = [], distributions = [], in
       served,
       notYet,
       unmatched,
+      unmatchedNames,
       monthly,
       monthlyMax,
       stockRows,
@@ -159,7 +175,7 @@ export default function PrintableReport({ donations = [], distributions = [], in
       barangayRows,
       distributionRows,
     }
-  }, [donations, distributions, inventory])
+  }, [donations, distributions, inventory, beneficiaries])
 
   const servedPct = BARANGAY_POSITIONS.length ? report.served.length / BARANGAY_POSITIONS.length : 0
   const circleR = 44
@@ -264,7 +280,8 @@ export default function PrintableReport({ donations = [], distributions = [], in
             </div>
             {report.unmatched > 0 && (
               <p className="text-[10px] text-gray-700">
-                Note: {report.unmatched} distribution record{report.unmatched === 1 ? '' : 's'} use a barangay name that is not in the official list.
+                Note: {report.unmatched} distribution record{report.unmatched === 1 ? '' : 's'} use a barangay name that is not in the official list
+                {report.unmatchedNames.length > 0 ? ` (${report.unmatchedNames.join(', ')})` : ''}.
               </p>
             )}
           </div>

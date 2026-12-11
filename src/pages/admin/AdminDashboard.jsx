@@ -83,13 +83,13 @@ export function AdminTabs({ collapsed, setCollapsed, mobileOpen, setMobileOpen }
         />
       )}
       <aside
-        className={`no-print fixed inset-y-0 left-0 z-50 flex flex-col bg-navy text-white transition-all duration-200 lg:sticky lg:top-0 lg:h-screen
+        className={`no-print fixed inset-y-0 left-0 z-50 flex flex-col border-r border-white/10 bg-navy text-white shadow-2xl transition-all duration-200 lg:sticky lg:top-0 lg:h-screen
           w-64 ${collapsed ? 'lg:w-[72px]' : 'lg:w-64'}
           ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
       >
         <Link
           to="/admin/dashboard"
-          className="flex items-center gap-3 border-b border-white/10 px-4 py-4"
+          className="flex items-center gap-3 border-b border-white/10 px-4 py-4 transition-colors hover:bg-white/5"
           onClick={() => setMobileOpen(false)}
         >
           <img src={bantayayudaSeal} alt="BantayAyuda seal" className="h-10 w-10 shrink-0" />
@@ -120,8 +120,10 @@ export function AdminTabs({ collapsed, setCollapsed, mobileOpen, setMobileOpen }
                       onClick={() => setMobileOpen(false)}
                       title={t.label}
                       aria-current={active ? 'page' : undefined}
-                      className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-bold transition-colors ${
-                        active ? 'bg-admin text-white' : 'text-white/65 hover:bg-white/10 hover:text-white'
+                      className={`flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-bold transition-all duration-150 ${
+                        active
+                          ? 'bg-admin text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_6px_14px_-8px_rgba(163,45,45,0.9)] ring-1 ring-white/10'
+                          : 'text-white/65 hover:bg-white/10 hover:text-white'
                       } ${showLabels ? '' : 'justify-center'}`}
                     >
                       <Icon path={icons[t.icon]} className="h-4 w-4 shrink-0" />
@@ -136,14 +138,14 @@ export function AdminTabs({ collapsed, setCollapsed, mobileOpen, setMobileOpen }
 
         <div className="space-y-2 border-t border-white/10 px-2.5 py-3">
           {showLabels && (
-            <span className="flex w-fit items-center gap-1.5 rounded-full bg-admin/90 px-3 py-1.5 text-[11px] font-bold text-white">
+            <span className="flex w-fit items-center gap-1.5 rounded-full bg-admin/90 px-3 py-1.5 text-[11px] font-bold text-white ring-1 ring-white/15">
               <span className="h-1.5 w-1.5 rounded-full bg-white" />
               Administrator
             </span>
           )}
           <button
             onClick={handleLogout}
-            className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2.5 text-xs font-semibold text-white/70 transition-colors hover:bg-white/10 hover:text-white ${showLabels ? '' : 'justify-center'}`}
+            className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2.5 text-xs font-semibold text-white/70 transition-colors hover:bg-white/10 hover:text-white ${showLabels ? '' : 'justify-center'}`}
           >
             <Icon path={icons.logout} className="h-4 w-4 shrink-0" />
             {showLabels && 'Log out'}
@@ -410,7 +412,7 @@ export default function AdminDashboard() {
   return (
     <>
       {/* ── Banner ── */}
-      <div className="relative mb-4 overflow-hidden rounded-card bg-gradient-to-r from-admin-dark to-admin p-4 text-white sm:mb-6 sm:p-6 shadow-[0_4px_14px_rgba(0,0,0,0.2)]">
+      <div className="relative mb-4 overflow-hidden rounded-card bg-gradient-to-r from-admin-dark to-admin p-4 text-white shadow-[0_10px_30px_-14px_rgba(80,19,19,0.65)] ring-1 ring-inset ring-white/10 sm:mb-6 sm:p-6">
         <div className="pointer-events-none absolute -right-10 -top-12 h-44 w-44 rounded-full bg-white/10" />
         <div className="pointer-events-none absolute -bottom-20 right-28 h-44 w-44 rounded-full bg-white/5" />
         <div className="relative flex flex-wrap items-center justify-between gap-3 sm:gap-4">
@@ -420,7 +422,7 @@ export default function AdminDashboard() {
               <div className="text-[10px] font-semibold uppercase tracking-wider text-white/70 sm:text-[11px]">
                 {greeting}<span className="hidden sm:inline"> · {dateLabel}</span>
               </div>
-              <h1 className="text-lg font-bold leading-tight sm:text-xl">Administrator dashboard</h1>
+              <h1 className="font-display text-lg font-bold leading-tight tracking-tight sm:text-xl">Administrator dashboard</h1>
               <p className="mt-0.5 text-[11px] text-white/75 sm:hidden">{dateLabel}</p>
             </div>
           </div>
@@ -448,10 +450,8 @@ export default function AdminDashboard() {
       <div className="grid grid-cols-3 gap-2 sm:gap-4">
         {statCards.map((s) => {
           const card = (
-            <div
-              className="relative h-full overflow-hidden rounded-card border border-line bg-white p-2.5 pt-3 shadow-[0_2px_8px_rgba(0,0,0,0.1)] transition group-hover:-translate-y-0.5 group-hover:shadow-[0_8px_20px_rgba(0,0,0,0.16)] sm:p-4 sm:pt-4"
-            >
-              <div className="absolute inset-x-0 top-0 h-1" style={{ background: s.accent }} />
+            <div className="app-stat-card group p-2.5 pt-3 sm:p-4 sm:pt-4">
+              <div className="app-stat-accent" style={{ background: s.accent }} />
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <div className="text-[10px] font-semibold leading-tight text-muted sm:text-[11px]">

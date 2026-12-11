@@ -92,7 +92,7 @@ export default function AidHistory() {
     }`
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-cream">
+    <div className="role-beneficiary min-h-screen overflow-x-hidden bg-cream">
       {/* Sidebar — desktop only. Phones use the bottom navigation below. */}
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col bg-navy text-white lg:flex">
         <Link to="/beneficiary/dashboard" className="border-b border-white/10 px-5 py-5">

@@ -9,6 +9,11 @@ import DonorRegistry from './DonorRegistry.jsx'
 import PrivateDonorList from './PrivateDonorList.jsx'
 import PrintableReport from './PrintableReport.jsx'
 import { BARANGAY_POSITIONS } from '../../components/ui/BarangayMap.jsx'
+import {
+  createHouseholdBarangayLookup,
+  normalizeBarangayName,
+  resolveDistributionBarangay,
+} from '../../lib/barangay.js'
 import { printArea, usePrintArea } from '../../lib/print.js'
 import { supabase } from '../../lib/supabase.js'
 
@@ -1257,6 +1262,13 @@ export default function ReportsTab() {
     }
   }
 
+  /* Distribution rows saved before the household had a barangay fall back to
+     the household's current barangay instead of showing as "Unspecified". */
+  const householdBarangay = useMemo(
+    () => createHouseholdBarangayLookup(beneficiaries),
+    [beneficiaries]
+  )
+
   const byBarangay = useMemo(() => {
     const map = {}
     filteredDonations.forEach((d) => {
@@ -1271,21 +1283,23 @@ export default function ReportsTab() {
   const distributionsByBarangay = useMemo(() => {
     const map = {}
     filteredDistributions.forEach((d) => {
-      const b = d.barangay || 'Unspecified'
+      const b = resolveDistributionBarangay(d, householdBarangay) || 'Unspecified'
       map[b] = map[b] || { barangay: b, distributions: 0 }
       map[b].distributions += 1
     })
     return Object.values(map).sort((a, b) => b.distributions - a.distributions)
-  }, [filteredDistributions])
+  }, [filteredDistributions, householdBarangay])
 
   /* One row per barangay: donations FROM it + aid given TO it (date range applies) */
   const barangaySummary = useMemo(() => {
     const officialByKey = {}
-    BARANGAY_POSITIONS.forEach((b) => { officialByKey[b.name.trim().toLowerCase()] = b.name })
+    /* Same normaliser as the map, so "Brgy. Alae", "Sto. Niño", accents and
+       hyphens all count as the official barangay instead of a separate row. */
+    BARANGAY_POSITIONS.forEach((b) => { officialByKey[normalizeBarangayName(b.name)] = b.name })
 
     const map = {}
     function ensure(raw) {
-      const key = String(raw || '').trim().toLowerCase() || 'unspecified'
+      const key = normalizeBarangayName(raw) || 'unspecified'
       if (!map[key]) {
         const official = officialByKey[key]
         map[key] = {
@@ -1312,7 +1326,7 @@ export default function ReportsTab() {
       addItem(r.donated, d)
     })
     filteredDistributions.forEach((d) => {
-      const r = ensure(d.barangay)
+      const r = ensure(resolveDistributionBarangay(d, householdBarangay))
       r.distributions += 1
       const id = d.serial_number || d.household_head
       if (id) r.households.add(id)
@@ -1327,7 +1341,7 @@ export default function ReportsTab() {
         givenItems: Object.values(r.given).sort((a, b) => b.total - a.total),
       }))
       .sort((a, b) => b.donations + b.distributions - (a.donations + a.distributions))
-  }, [filteredDonations, filteredDistributions])
+  }, [filteredDonations, filteredDistributions, householdBarangay])
 
   const unofficialBarangays = barangaySummary.filter((r) => !r.official && r.key !== 'unspecified')
 

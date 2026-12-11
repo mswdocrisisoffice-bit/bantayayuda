@@ -1,8 +1,11 @@
+/* Role variants follow the portal's --primary tokens, so a donor button is
+   green, an admin button is red, and a beneficiary button is blue without
+   duplicating hex values here. */
 const variants = {
-  donor: 'bg-donor hover:bg-donor-dark text-white',
-  admin: 'bg-admin hover:bg-admin-dark text-white',
-  beneficiary: 'bg-beneficiary hover:bg-beneficiary-dark text-white',
-  neutral: 'bg-line-soft hover:bg-line text-ink',
+  donor: 'app-btn-primary',
+  admin: 'app-btn-primary',
+  beneficiary: 'app-btn-primary',
+  neutral: 'app-btn-neutral',
 }
 
 export default function Button({
@@ -13,7 +16,7 @@ export default function Button({
 }) {
   return (
     <button
-      className={`w-full rounded-lg px-5 py-3 text-sm font-bold shadow-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${variants[variant]} ${className}`}
+      className={`app-btn w-full ${variants[variant] || variants.neutral} ${className}`}
       {...props}
     >
       {children}

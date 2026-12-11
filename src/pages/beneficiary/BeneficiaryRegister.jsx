@@ -245,7 +245,7 @@ export default function BeneficiaryRegister() {
   const canSubmit = isStrongPassword(form.password) && form.password === form.confirmPassword && form.privacyConsent
 
   return (
-    <div className="min-h-screen bg-cream pb-10">
+    <div className="role-beneficiary min-h-screen bg-cream pb-10">
       <div className="bg-navy px-4 py-8 text-white">
         <div className="mx-auto flex max-w-2xl items-center gap-4">
           <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-beneficiary-light text-beneficiary-dark">

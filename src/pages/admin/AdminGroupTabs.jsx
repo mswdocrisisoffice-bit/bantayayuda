@@ -15,7 +15,7 @@ export default function AdminGroupTabs({ group }) {
   return (
     <>
       <div
-        className="no-print mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white/85 p-1.5 shadow-[0_1px_4px_rgba(0,0,0,0.05)]"
+        className="no-print mb-4 flex flex-wrap items-center gap-2 rounded-2xl border border-line/80 bg-white/90 p-1.5 shadow-soft backdrop-blur"
         aria-label={`${data.label} pages`}
       >
         <span className="hidden shrink-0 px-2 text-[10px] font-bold uppercase tracking-wide text-faint sm:inline">
@@ -28,10 +28,10 @@ export default function AdminGroupTabs({ group }) {
               key={tab.to}
               to={tab.to}
               aria-current={active ? 'page' : undefined}
-              className={`shrink-0 rounded-lg border px-3 py-2 text-[11px] font-bold transition sm:text-xs ${
+              className={`shrink-0 rounded-xl border px-3.5 py-2 text-[11px] font-bold transition-all duration-150 sm:text-xs ${
                 active
                   ? 'border-admin bg-admin text-white shadow-sm'
-                  : 'border-line bg-white text-muted hover:border-admin hover:text-admin-dark'
+                  : 'border-line bg-white text-muted hover:-translate-y-px hover:border-admin hover:text-admin-dark hover:shadow-sm'
               }`}
             >
               {tab.label}

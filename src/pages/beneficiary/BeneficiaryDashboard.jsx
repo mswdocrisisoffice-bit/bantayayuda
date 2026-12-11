@@ -451,14 +451,16 @@ export default function BeneficiaryDashboard() {
   ]
 
   const navItem = (active) =>
-    `flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold transition-colors ${
-      active ? 'bg-beneficiary text-white' : 'text-white/70 hover:bg-white/10 hover:text-white'
+    `flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-all duration-150 ${
+      active
+        ? 'bg-beneficiary text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_6px_14px_-8px_rgba(29,95,168,0.9)] ring-1 ring-white/10'
+        : 'text-white/70 hover:bg-white/10 hover:text-white'
     }`
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-cream">
+    <div className="role-beneficiary min-h-screen overflow-x-hidden bg-cream">
       {/* Sidebar — desktop only. Phones use the bottom navigation below. */}
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col bg-navy text-white lg:flex">
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-white/10 bg-navy text-white shadow-2xl lg:flex">
         <div className="border-b border-white/10 px-5 py-5">
           <div className="text-lg font-bold">BantayAyuda</div>
           <div className="text-xs text-white/60">Manolo Fortich</div>
@@ -483,8 +485,11 @@ export default function BeneficiaryDashboard() {
         </nav>
 
         <div className="border-t border-white/10 px-4 py-4">
-          <span className="inline-block rounded-full bg-beneficiary px-3 py-1 text-xs font-bold">Beneficiary</span>
-          <button onClick={askLogout} className="mt-3 flex w-full items-center gap-3 px-1 py-2 text-sm font-semibold text-white/70 hover:text-white">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-beneficiary px-3 py-1 text-xs font-bold ring-1 ring-white/15">
+            <span className="h-1.5 w-1.5 rounded-full bg-white/90" />
+            Beneficiary
+          </span>
+          <button onClick={askLogout} className="mt-3 flex w-full items-center gap-3 rounded-xl px-1 py-2 text-sm font-semibold text-white/70 transition-colors hover:bg-white/10 hover:text-white">
             <Icon path={icons.logout} className="h-4 w-4" /> Log out
           </button>
         </div>
@@ -552,7 +557,7 @@ export default function BeneficiaryDashboard() {
           {/* Hero banner — hidden on Settings so the page starts right at the
               settings controls and the log out button stays easy to reach. */}
           {tab !== 'settings' && (
-            <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#1e4a7a] to-[#0b2545] p-4 text-white shadow-lg sm:p-6">
+            <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#1e4a7a] to-[#0b2545] p-4 text-white shadow-[0_10px_30px_-14px_rgba(11,37,69,0.7)] ring-1 ring-inset ring-white/10 sm:p-6">
               <div className="pointer-events-none absolute -right-10 -top-16 h-56 w-56 rounded-full bg-white/10" />
               <div className="pointer-events-none absolute -bottom-20 left-1/3 h-48 w-48 rounded-full bg-beneficiary/20" />
               {/* Bell + log out live inside the header: pinned top-right on
@@ -636,7 +641,7 @@ export default function BeneficiaryDashboard() {
                     onClick={() => (s.section ? openSettings(s.section) : setTab(s.tab))}
                     aria-label={`${s.label}: ${s.value}. Open ${s.hint}.`}
                     title={`Open ${s.hint}`}
-                    className="group rounded-card bg-white p-3 pt-4 text-left shadow-[0_2px_6px_rgba(0,0,0,0.08)] transition hover:-translate-y-0.5 hover:shadow-[0_6px_14px_rgba(0,0,0,0.10)] focus:outline-none focus-visible:ring-2 focus-visible:ring-beneficiary/50 sm:p-5"
+                    className="app-stat-card group p-3 pt-4 sm:p-5"
                     style={{ borderTop: `4px solid ${s.accent}` }}
                   >
                     <div className="flex items-start justify-between gap-2">
@@ -1285,7 +1290,7 @@ export default function BeneficiaryDashboard() {
       )}
 
       {/* ── Phone bottom navigation ── */}
-      <nav className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white/95 shadow-[0_-2px_10px_rgba(0,0,0,0.06)] backdrop-blur lg:hidden">
+      <nav className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-line/80 bg-white/90 shadow-[0_-8px_24px_-12px_rgba(16,24,40,0.28)] backdrop-blur-xl lg:hidden">
         <div className="mx-auto flex max-w-lg items-stretch" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
           <button
             onClick={() => setTab('overview')}
@@ -1293,7 +1298,7 @@ export default function BeneficiaryDashboard() {
               tab === 'overview' ? 'text-beneficiary' : 'text-faint'
             }`}
           >
-            <span className={`flex h-9 w-9 items-center justify-center rounded-xl ${tab === 'overview' ? 'bg-beneficiary-light' : ''}`}>
+            <span className={`flex h-9 w-9 items-center justify-center rounded-xl transition-colors ${tab === 'overview' ? 'bg-beneficiary-light ring-1 ring-beneficiary-border' : 'hover:bg-line-soft'}`}>
               <Icon path={icons.home} className="h-5 w-5" />
             </span>
             <span className="truncate">Overview</span>
@@ -1315,7 +1320,7 @@ export default function BeneficiaryDashboard() {
               tab === 'settings' ? 'text-beneficiary' : 'text-faint'
             }`}
           >
-            <span className={`flex h-9 w-9 items-center justify-center rounded-xl ${tab === 'settings' ? 'bg-beneficiary-light' : ''}`}>
+            <span className={`flex h-9 w-9 items-center justify-center rounded-xl transition-colors ${tab === 'settings' ? 'bg-beneficiary-light ring-1 ring-beneficiary-border' : 'hover:bg-line-soft'}`}>
               <Icon path={icons.settings} className="h-5 w-5" />
             </span>
             <span className="truncate">Settings</span>
@@ -1327,7 +1332,7 @@ export default function BeneficiaryDashboard() {
               tab === 'help' ? 'text-beneficiary' : 'text-faint'
             }`}
           >
-            <span className={`flex h-9 w-9 items-center justify-center rounded-xl ${tab === 'help' ? 'bg-beneficiary-light' : ''}`}>
+            <span className={`flex h-9 w-9 items-center justify-center rounded-xl transition-colors ${tab === 'help' ? 'bg-beneficiary-light ring-1 ring-beneficiary-border' : 'hover:bg-line-soft'}`}>
               <Icon path={icons.help} className="h-5 w-5" />
             </span>
             <span className="truncate">Help</span>

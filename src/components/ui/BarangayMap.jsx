@@ -6,6 +6,7 @@ import { supabase } from '../../lib/supabase.js'
 import { donorInitial } from '../../lib/donorDisplay.js'
 import ManoloFortichBoundary from './ManoloFortichBoundary.jsx'
 import { MANOLO_FORTICH_BOUNDS_ARRAY, MANOLO_FORTICH_PAN_BOUNDS_ARRAY } from '../../lib/manoloFortich.js'
+import { normalizeBarangayName } from '../../lib/barangay.js'
 
 // Official coordinates for all 22 barangays of Manolo Fortich, Bukidnon
 // Source: PhilAtlas / PSA barangay profiles
@@ -39,18 +40,8 @@ const DONOR_COLOR = '#2563A8'
 // Barangay names are typed freely in donations, beneficiaries and distributions
 // ("Alae", "Brgy. Alae", "Santo Nino"). Normalise both the official list and the
 // stored values before matching, otherwise a served barangay looks unserved.
-export function normalizeBarangayName(name) {
-  return String(name || '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/\b(brgy|barangay)\b\.?/g, ' ')
-    // Common short forms: "Sto. Niño" is the same barangay as "Santo Niño".
-    .replace(/\bsto\b/g, 'santo')
-    .replace(/\bsta\b/g, 'santa')
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim()
-}
+// Kept as a re-export so existing imports from this file keep working.
+export { normalizeBarangayName }
 
 // A distribution only counts as aid delivered once staff have approved it.
 // "pending" rows are still just an assignment.

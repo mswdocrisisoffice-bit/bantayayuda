@@ -56,7 +56,7 @@ export default function AuthLayout({ role = 'donor', title, subtitle, children }
   const t = THEMES[role] || THEMES.donor
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-cream">
+    <div className={`role-${role} relative min-h-screen overflow-hidden bg-cream`}>
       {/* Soft page background so the card never floats on a flat color */}
       <div className="pointer-events-none absolute inset-0 opacity-70" style={{ background: `radial-gradient(circle at 15% 10%, ${t.soft}, transparent 45%), radial-gradient(circle at 90% 90%, rgba(11,37,69,0.08), transparent 40%)` }} />
 
@@ -88,10 +88,10 @@ export default function AuthLayout({ role = 'donor', title, subtitle, children }
                 <span className="h-1.5 w-1.5 rounded-full" style={{ background: t.accent }} />
                 {t.role}
               </span>
-              <h1 className="mt-4 max-w-md text-2xl font-extrabold leading-tight sm:text-3xl lg:text-4xl">
+              <h1 className="mt-4 max-w-md font-display text-2xl font-extrabold leading-tight tracking-tight sm:text-3xl lg:text-4xl">
                 {t.headline}
               </h1>
-              <p className="mt-3 max-w-md text-sm leading-relaxed text-white/70">{t.blurb}</p>
+              <p className="mt-3 max-w-md text-sm leading-relaxed text-white/75">{t.blurb}</p>
             </div>
           </div>
         </aside>
@@ -100,15 +100,15 @@ export default function AuthLayout({ role = 'donor', title, subtitle, children }
         <main className="relative flex items-start justify-center px-4 pb-10 sm:px-6 lg:items-center lg:px-10 lg:py-12">
           <div className="-mt-10 w-full max-w-md lg:mt-0">
             <div
-              className="relative overflow-hidden rounded-2xl border border-white/70 bg-white p-5 shadow-[0_18px_50px_rgba(11,37,69,0.16)] sm:p-7"
-              style={{ borderTop: `4px solid ${t.accent}` }}
+              className="relative overflow-hidden rounded-2xl border border-white/70 bg-white p-5 shadow-pop sm:p-7"
+              style={{ borderTop: '4px solid var(--primary)' }}
             >
               <div className="mb-5 flex items-center gap-3">
                 <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${t.icon}`}>
                   <Icon path={t.iconPath} className="h-5 w-5" />
                 </span>
                 <div className="min-w-0">
-                  <h2 className="text-lg font-extrabold leading-tight text-ink">{title}</h2>
+                  <h2 className="font-display text-lg font-extrabold leading-tight text-ink">{title}</h2>
                   <p className="mt-0.5 text-[11px] leading-snug text-faint">{subtitle}</p>
                 </div>
               </div>

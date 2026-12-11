@@ -1,7 +1,7 @@
-export default function Card({ children, className = '', style, ...rest }) {
+export default function Card({ children, className = '', style, interactive = false, ...rest }) {
   return (
     <div
-      className={`rounded-card bg-white shadow-[0_2px_6px_rgba(0,0,0,0.08)] ${className}`}
+      className={`${interactive ? 'app-card-interactive' : 'app-card'} ${className}`}
       style={style}
       {...rest}
     >
