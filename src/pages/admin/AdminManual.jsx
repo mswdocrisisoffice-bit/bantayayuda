@@ -153,7 +153,7 @@ const SECTIONS = [
       'Once the household is verified, tap Assign aid: choose the item, quantity, unit, and which confirmed donation it comes from. The unit list only offers units that match the item. Tap Assign aid & create QR.',
       'Step 3 shows the QR. It appears immediately in the household’s beneficiary dashboard — show them where to find it under My aid & QR.',
       'For a household that is already verified, tap Assign aid to give more aid without repeating the check.',
-      'Tap Edit to correct the household head, barangay, household size, or contact number. The barangay list only has the 22 barangays of Manolo Fortich. Changing the barangay (for example Alae → Damilag) keeps the old barangay as a transfer note in the registry and Reports. A household outside Manolo Fortich is automatically unverified and cannot be given aid.',
+      'Tap Edit to correct the household head, barangay, household size, or contact number. The barangay list only has the 22 barangays of Manolo Fortich. Changing the barangay (for example Alae → Damilag) keeps the old barangay as a transfer note in the registry and Reports. A household outside Manolo Fortich is automatically unverified and cannot be given aid. When staff move it back to an official barangay, it is verified again automatically.',
       'If a beneficiary has died, tap Mark deceased and add an optional note. The record stays visible with a Deceased badge and cannot be given new aid; use Restore as active if the status was wrong.',
       'Tap Archive to remove a household that is no longer part of the program. In the archive window you can tick Return the items… to inventory, then confirm with Archive & return stock.',
     ],

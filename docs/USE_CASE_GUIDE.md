@@ -762,7 +762,8 @@ messages") describes the same function from three sides and is merged here.
   registry uses a fixed list), and a household outside the municipality cannot
   be verified, assigned aid, or released aid. If a household's barangay is
   outside the 22 (for example, a transfer to Cagayan de Oro), it is
-  automatically unverified.
+  automatically unverified. Moving the household back to an official barangay
+  restores verification automatically when staff make the transfer.
 
 ### UC-A18 - Manage staff profile
 
