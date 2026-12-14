@@ -1135,25 +1135,31 @@ export default function ReportsTab() {
       )
   }, [beneficiaries, beneficiaryDistributions, itemFilter, search])
 
-  /* Same barangay sections as the donor registry, so both reports read alike. */
+  /* Same barangay sections as the donor registry, so both reports read alike.
+     Only the 22 official barangays are shown: names are normalised ("Sto. Niño"
+     = "Santo Niño") and records with no/unknown barangay are left out. */
+  const officialBarangayByKey = useMemo(
+    () => new Map(BARANGAY_POSITIONS.map((b) => [normalizeBarangayName(b.name), b.name])),
+    []
+  )
+
   const beneficiaryByBarangay = useMemo(() => {
     const map = new Map()
     beneficiaryGroups.forEach((g) => {
-      const label = String(g.barangay || '').trim() || 'No barangay'
-      const key = label.toLowerCase()
+      const key = normalizeBarangayName(g.barangay)
+      const label = officialBarangayByKey.get(key)
+      if (!label) return
       if (!map.has(key)) map.set(key, { key, label, rows: [] })
       map.get(key).rows.push(g)
     })
-    return [...map.values()].sort((a, b) => {
-      if (a.label === 'No barangay') return 1
-      if (b.label === 'No barangay') return -1
-      return a.label.localeCompare(b.label)
-    })
-  }, [beneficiaryGroups])
+    return [...map.values()].sort((a, b) => a.label.localeCompare(b.label))
+  }, [beneficiaryGroups, officialBarangayByKey])
 
   const beneficiarySearchActive = search.trim().length > 0 || !!itemFilter
 
-  const beneficiariesRegisteredCount = beneficiaries.length
+  // Pending accounts (auth user but no household row yet) are listed separately
+  // and must not inflate the registered-beneficiary count.
+  const beneficiariesRegisteredCount = beneficiaries.filter((b) => !b.profile_incomplete).length
 
   /* Total quantity given out per (category, item, unit) within the filtered range */
   const givenOutByKey = useMemo(() => {
@@ -2356,7 +2362,7 @@ export default function ReportsTab() {
                       >
                         <span className="min-w-0">
                           <span className="block truncate text-xs font-bold text-ink">
-                            {bg.label === 'No barangay' ? bg.label : `Brgy. ${bg.label}`}
+                            Brgy. {bg.label}
                           </span>
                           <span className="block text-[10px] text-faint">
                             {bg.rows.length} record{bg.rows.length === 1 ? '' : 's'}
