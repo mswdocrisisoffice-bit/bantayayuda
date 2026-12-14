@@ -7,6 +7,7 @@ import PasswordChecklist, { isStrongPassword } from '../../components/ui/Passwor
 import { AVATAR_PRESETS, PresetAvatarIcon } from '../../components/ui/AvatarPresets.jsx'
 import { supabase } from '../../lib/supabase.js'
 import { rememberRole, signInToPortal, watchEmailConfirmation } from '../../lib/portalRole.js'
+import { BARANGAY_POSITIONS } from '../../components/ui/BarangayMap.jsx'
 
 const inputClass =
   'w-full rounded-lg border border-line bg-white px-4 py-3 text-sm outline-none transition focus:border-donor focus:ring-2 focus:ring-donor/15'
@@ -14,6 +15,7 @@ const inputClass =
 export default function DonorLogin() {
   const [fullName, setFullName] = useState('')
   const [username, setUsername] = useState('')
+  const [barangay, setBarangay] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -78,6 +80,7 @@ export default function DonorLogin() {
           role: 'donor',
           full_name: fullName,
           username,
+          barangay: barangay.trim() || null,
           avatar_preset: avatarMode === 'preset' ? avatarPreset : null,
         },
       },
@@ -140,6 +143,16 @@ export default function DonorLogin() {
               <label className="mb-1 block text-xs font-semibold text-muted">Username</label>
               <input required placeholder="e.g. maria_santos" value={username} onChange={(e) => setUsername(e.target.value)}
                 className={inputClass} />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-muted">Barangay</label>
+              <select required value={barangay} onChange={(e) => setBarangay(e.target.value)} className={inputClass}>
+                <option value="">Select your barangay</option>
+                {BARANGAY_POSITIONS.map((b) => (
+                  <option key={b.name} value={b.name}>{b.name}</option>
+                ))}
+              </select>
             </div>
 
             <div>

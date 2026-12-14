@@ -192,7 +192,7 @@ export default function DonorRegistry({ donors = [], donorBarangays = {} }) {
         <input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search name or email"
+          placeholder="Search name, email, or barangay"
           className="min-w-[200px] flex-1 rounded-lg border border-line bg-white px-3 py-2 text-xs outline-none focus:border-admin"
         />
         <div className="flex flex-wrap gap-1.5">
