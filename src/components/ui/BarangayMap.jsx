@@ -59,7 +59,6 @@ function servedHouseholdsOf(s) {
 const STATUS_COLORS = {
   none: '#888780',
   hasDonations: '#639922',
-  partial: '#E8A33D',
   served: '#4A7A2E',
   unserved: '#A32D2D',
 }
@@ -132,9 +131,9 @@ function ZoomTracker({ onZoom }) {
   return null
 }
 
-// Tapping a Served / Underserved chip moves the map to the next barangay in that
-// group and opens its pin, so the totals above the map are a shortcut rather
-// than just a label.
+// Tapping a Served / Not yet served chip moves the map to the next barangay in
+// that group and opens its pin, so the totals above the map are a shortcut
+// rather than just a label.
 function MapFocus({ focus, markerRefs }) {
   const map = useMap()
 
@@ -170,7 +169,7 @@ export default function BarangayMap({ height = '320px', privacy = 'initial', ref
   const [zoom, setZoom] = useState(0)
   const [focus, setFocus] = useState(null)
   const markerRefs = useRef({})
-  const cycleRef = useRef({ served: -1, underserved: -1, notYet: -1 })
+  const cycleRef = useRef({ served: -1, notYet: -1 })
 
   const handleZoom = useCallback((nextZoom) => setZoom(nextZoom), [])
 
@@ -320,11 +319,11 @@ export default function BarangayMap({ height = '320px', privacy = 'initial', ref
     load()
   }, [privacy, refreshKey])
 
-  /* Three clear states, the same wording everywhere (map, reports, dashboard):
-       Served       – every registered household got aid (or none are registered)
-       Underserved  – aid reached the barangay, but some households are waiting
+  /* Two clear states, the same wording everywhere (map, reports, dashboard):
+       Served         – aid reached the barangay (any household)
        Not yet served – no aid at all
-     The classification lives in lib/barangay.js so every screen agrees. */
+     The shared classification still tracks households that are waiting; the
+     map shows them inside the Served popup instead of a third colour. */
   const coverage = useMemo(() => {
     const stats = {}
     Object.entries(statsByBarangay).forEach(([key, s]) => {
@@ -338,23 +337,26 @@ export default function BarangayMap({ height = '320px', privacy = 'initial', ref
   }, [statsByBarangay])
 
   const statusCounts = {
-    served: coverage.served.length,
-    underserved: coverage.underserved.length,
+    served: coverage.served.length + coverage.underserved.length,
     notYet: coverage.notYet.length,
   }
 
   // Split the 22 barangays once so each chip can cycle through its own group.
+  // Any barangay that received aid counts as Served, even if some households
+  // are still waiting (the popup shows how many).
   const barangayGroups = useMemo(() => {
     const byName = new Map(BARANGAY_POSITIONS.map((b) => [b.name, b]))
     return {
-      served: coverage.served.map((n) => byName.get(n)),
-      underserved: coverage.underserved.map((n) => byName.get(n)),
+      served: [...coverage.served, ...coverage.underserved].map((n) => byName.get(n)),
       notYet: coverage.notYet.map((n) => byName.get(n)),
     }
   }, [coverage])
 
   const servedNames = useMemo(() => new Set(coverage.served), [coverage])
-  const underservedNames = useMemo(() => new Set(coverage.underserved), [coverage])
+  const aidNames = useMemo(
+    () => new Set([...coverage.served, ...coverage.underserved]),
+    [coverage]
+  )
 
   function jumpTo(kind) {
     const list = barangayGroups[kind]
@@ -408,17 +410,6 @@ export default function BarangayMap({ height = '320px', privacy = 'initial', ref
         </button>
         <button
           type="button"
-          onClick={() => jumpTo('underserved')}
-          disabled={barangayGroups.underserved.length === 0}
-          title="Show an underserved barangay on the map"
-          className="inline-flex items-center gap-1.5 rounded-full bg-[#E8A33D]/15 px-2.5 py-1 text-[#8a5a10] transition hover:bg-[#E8A33D]/25 disabled:cursor-default disabled:opacity-60"
-        >
-          <StatusDot color={STATUS_COLORS.partial} />
-          Underserved: {statusCounts.underserved}
-          <span aria-hidden="true" className="text-[10px] opacity-70">›</span>
-        </button>
-        <button
-          type="button"
           onClick={() => jumpTo('notYet')}
           disabled={barangayGroups.notYet.length === 0}
           title="Show a barangay that has not received aid yet"
@@ -430,13 +421,12 @@ export default function BarangayMap({ height = '320px', privacy = 'initial', ref
         </button>
       </div>
       <p className="mb-2 text-[10px] font-semibold text-faint">
-        Tap a total to jump to a barangay. Served = all households covered ·
-        Underserved = some aid, some waiting · Not yet served = no aid.
+        Tap a total to jump to a barangay. Served = aid reached the barangay ·
+        Not yet served = no aid.
       </p>
 
       <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-faint">
         <span className="flex items-center gap-1"><StatusDot color={STATUS_COLORS.served} /> Served</span>
-        <span className="flex items-center gap-1"><StatusDot color={STATUS_COLORS.partial} /> Underserved</span>
         <span className="flex items-center gap-1"><StatusDot color={STATUS_COLORS.unserved} /> Not yet served</span>
         <span className="flex items-center gap-1"><StatusDot color={DONOR_COLOR} shape="diamond" /> Donor location (where aid came from)</span>
       </div>
@@ -478,23 +468,16 @@ export default function BarangayMap({ height = '320px', privacy = 'initial', ref
             const households = s?.households || 0
             const distributedCount = s?.distributedCount || 0
             const hasDonations = (s?.donationCount || 0) > 0
-            // Same classification as the totals above and the report charts.
+            // Same two-state classification as the totals above: any aid
+            // counts as Served; the popup still lists waiting households.
             const fullyServed = servedNames.has(b.name)
-            const isServed = fullyServed || underservedNames.has(b.name)
+            const isServed = aidNames.has(b.name)
 
             // Served comes only from distributions/beneficiaries. Donations
             // are "where aid came from" and are drawn as the donor diamond.
-            const color = fullyServed
-              ? STATUS_COLORS.served
-              : isServed
-                ? STATUS_COLORS.partial
-                : STATUS_COLORS.unserved
-            const statusLabel = fullyServed ? 'Served' : isServed ? 'Underserved' : 'Not yet served'
-            const statusColor = fullyServed
-              ? STATUS_COLORS.served
-              : isServed
-                ? '#B77917'
-                : STATUS_COLORS.unserved
+            const color = isServed ? STATUS_COLORS.served : STATUS_COLORS.unserved
+            const statusLabel = isServed ? 'Served' : 'Not yet served'
+            const statusColor = isServed ? STATUS_COLORS.served : STATUS_COLORS.unserved
 
             // Alternate above/below so neighbouring barangay names do not
             // stack on top of each other. At the fitted zoom only barangays
