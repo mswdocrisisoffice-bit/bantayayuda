@@ -4,6 +4,7 @@ import ClaimQr from '../../components/ClaimQr.jsx'
 import { supabase } from '../../lib/supabase.js'
 import { getLocalUser } from '../../lib/offlineQueue.js'
 import { onlyDigits, positiveWholeNumber } from '../../lib/quantity.js'
+import { UNITS, suggestUnit, unitMismatch } from '../../lib/units.js'
 import { donorDisplayLabel } from '../../lib/donorDisplay.js'
 import { makeClaimCode } from '../../lib/claimQr.js'
 import { aidStatus } from '../../lib/aidStatus.js'
@@ -15,12 +16,6 @@ import {
 } from '../../lib/aidLimits.js'
 
 const MIGRATION = 'supabase/migrations/20261201_verified_assigned_aid.sql'
-
-const UNITS = [
-  'pcs', 'kg', 'g', 'L', 'mL', 'sacks', 'boxes', 'packs', 'bottles', 'cans',
-  'sets', 'pairs', 'rolls', 'cartons', 'sachets', 'tubes', 'sheets', 'meters',
-  'bundles', 'kits', 'dozen', 'gallons', 'PHP',
-]
 
 const inputClass =
   'w-full rounded-lg border border-line bg-white px-3 py-2 text-xs text-ink outline-none transition focus:border-admin focus:ring-2 focus:ring-admin/15'
@@ -135,12 +130,20 @@ export default function VerifyAssignModal({ household, mode = 'assign', onClose,
   const needsDonor = availableDonors.length > 0
   const giftQty = positiveWholeNumber(quantity)
   const overStock = selected && giftQty != null && giftQty > Number(selected.quantity_on_hand)
+  const assignUnit = unit || selected?.unit || ''
+  const suggestedUnit = selected ? suggestUnit(selected.category, selected.item) : ''
+  const unitWarning = Boolean(selected && assignUnit && unitMismatch(suggestedUnit, assignUnit))
+  // "house" is only offered when the item itself is a house/shelter.
+  const compatibleUnits = selected
+    ? UNITS.filter((u) => !unitMismatch(suggestedUnit, u) && (u !== 'house' || suggestedUnit === 'house'))
+    : UNITS
   const canAssign =
     household.status !== 'deceased' &&
     !!verified &&
     !!selected &&
     giftQty != null &&
     !overStock &&
+    !unitWarning &&
     (!needsDonor || !!donationId) &&
     !limitState.reached &&
     !busy
@@ -438,8 +441,12 @@ export default function VerifyAssignModal({ household, mode = 'assign', onClose,
                     disabled={loadingOptions}
                     onChange={(e) => {
                       const chosen = inventory.find((i) => i.item === e.target.value)
+                      const suggested = suggestUnit(chosen?.category, chosen?.item)
+                      const stored = chosen?.unit || ''
                       setItem(e.target.value)
-                      setUnit(chosen?.unit || '')
+                      // Keep the recorded unit when it fits; otherwise use the
+                      // item's suggestion (a house becomes "house", not "pcs").
+                      setUnit(chosen ? (stored && !unitMismatch(suggested, stored) ? stored : suggested) : '')
                       setQuantity('')
                       setDonationId('')
                     }}
@@ -505,9 +512,14 @@ export default function VerifyAssignModal({ household, mode = 'assign', onClose,
                 <div>
                   <label className="mb-1 block text-xs font-bold text-ink">Unit</label>
                   <select className={inputClass} value={unit} onChange={(e) => setUnit(e.target.value)}>
-                    {unit && !UNITS.includes(unit) && <option value={unit}>{unit}</option>}
-                    {UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+                    {assignUnit && !compatibleUnits.includes(assignUnit) && <option value={assignUnit}>{assignUnit}</option>}
+                    {compatibleUnits.map((u) => <option key={u} value={u}>{u}</option>)}
                   </select>
+                  {unitWarning && (
+                    <p className="mt-1 text-[11px] font-semibold text-warn-text">
+                      “{assignUnit}” doesn’t match {selected.item}. Use “{suggestedUnit}”.
+                    </p>
+                  )}
                 </div>
               </div>
 

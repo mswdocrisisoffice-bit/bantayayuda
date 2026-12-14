@@ -3,7 +3,8 @@ import Card from '../../components/ui/Card.jsx'
 import Button from '../../components/ui/Button.jsx'
 import Avatar from '../../components/ui/Avatar.jsx'
 import PageBanner from '../../components/ui/PageBanner.jsx'
-import { CATEGORIES, UNITS } from './DonationsTab.jsx'
+import { CATEGORIES } from './DonationsTab.jsx'
+import { UNITS } from '../../lib/units.js'
 import ReportCharts from './ReportCharts.jsx'
 import DonorRegistry from './DonorRegistry.jsx'
 import PrivateDonorList from './PrivateDonorList.jsx'
@@ -135,7 +136,7 @@ function dayKey(iso) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-/* ── Weekly summary helpers (weeks run Monday → Sunday) ── */
+/* ── Summary helpers (the Days view runs Monday → Sunday) ── */
 function startOfWeek(date) {
   const x = new Date(date)
   x.setHours(0, 0, 0, 0)
@@ -153,6 +154,137 @@ function weekLabel(start) {
   const end = addDays(start, 6)
   const fmt = (d) => d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
   return `${fmt(start)} – ${fmt(end)}, ${end.getFullYear()}`
+}
+
+/* ── Summary helpers: one window, four granularities ── */
+const SUMMARY_MODES = [
+  { key: 'days', label: 'Days', count: 7 },
+  { key: 'weeks', label: 'Weeks', count: 8 },
+  { key: 'months', label: 'Months', count: 12 },
+  { key: 'years', label: 'Years', count: 5 },
+]
+
+function startOfMonth(date) {
+  const x = new Date(date)
+  x.setHours(0, 0, 0, 0)
+  x.setDate(1)
+  return x
+}
+
+function addMonths(date, months) {
+  const x = new Date(date)
+  x.setDate(1)
+  x.setMonth(x.getMonth() + months)
+  return x
+}
+
+function addYears(date, years) {
+  const x = new Date(date)
+  x.setFullYear(x.getFullYear() + years)
+  return x
+}
+
+const summaryShortDate = (d) => d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+const summaryMonth = (d) => d.toLocaleDateString(undefined, { month: 'short' })
+const summaryDay = (d) => d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
+
+/* Three series per bucket: donations in, aid assigned, aid released. */
+const SUMMARY_SERIES = [
+  { key: 'donations', label: 'Donations', color: 'var(--tone-blue)' },
+  { key: 'assigned', label: 'Aid assigned', color: 'var(--tone-amber)' },
+  { key: 'released', label: 'Aid released', color: 'var(--tone-green)' },
+]
+
+/* Fixed dark colors for paper: the theme variables can be too light in dark mode. */
+const PRINT_SERIES = [
+  { key: 'donations', label: 'Donations', color: '#2563A8' },
+  { key: 'assigned', label: 'Aid assigned', color: '#B45309' },
+  { key: 'released', label: 'Aid released', color: '#2F855A' },
+]
+
+/* SVG bars print reliably (fills print even when background graphics are off). */
+function PrintSummaryChart({ rows, series = PRINT_SERIES }) {
+  const max = Math.max(1, ...rows.flatMap((r) => series.map((s) => Number(r[s.key]) || 0)))
+  const height = 110
+  const width = Math.max(480, rows.length * 52)
+  const group = width / Math.max(1, rows.length)
+  const barW = Math.min(10, Math.max(3, (group - 14) / series.length))
+
+  return (
+    <svg viewBox={`0 0 ${width} ${height + 26}`} className="w-full" role="img" aria-label="Summary chart">
+      {[0.25, 0.5, 0.75, 1].map((f) => (
+        <line key={f} x1="0" x2={width} y1={height - f * height} y2={height - f * height} stroke="#d1d5db" strokeWidth="0.5" />
+      ))}
+      {rows.map((row, i) => {
+        const x0 = i * group + group / 2
+        return (
+          <g key={row.key}>
+            {series.map((s, j) => {
+              const value = Number(row[s.key]) || 0
+              const h = value ? Math.max(2, (value / max) * height) : 0
+              const x = x0 - (series.length * barW) / 2 + j * barW
+              return (
+                <g key={s.key}>
+                  <rect x={x} y={height - h} width={Math.max(1, barW - 1)} height={h} fill={s.color} />
+                  {value > 0 && (
+                    <text x={x + (barW - 1) / 2} y={height - h - 2} textAnchor="middle" fontSize="6" fill="#111827">
+                      {value}
+                    </text>
+                  )}
+                </g>
+              )
+            })}
+            <text x={x0} y={height + 10} textAnchor="middle" fontSize="7" fill="#374151">
+              {row.short}
+            </text>
+          </g>
+        )
+      })}
+      <line x1="0" x2={width} y1={height} y2={height} stroke="#6b7280" strokeWidth="0.8" />
+    </svg>
+  )
+}
+
+function SummaryChart({ rows, series = SUMMARY_SERIES, picked, onPick }) {
+  const max = Math.max(1, ...rows.flatMap((r) => series.map((s) => Number(r[s.key]) || 0)))
+  return (
+    <div className="overflow-x-auto">
+      <div className="flex min-w-[540px] items-end gap-1.5" style={{ height: '11rem' }}>
+        {rows.map((row) => (
+          <button
+            type="button"
+            key={row.key}
+            onClick={() => onPick?.(row.key)}
+            className={`flex h-full flex-1 flex-col items-center justify-end gap-1 rounded-lg px-0.5 transition ${
+              picked === row.key ? 'bg-admin-light/70' : 'hover:bg-black/[0.03]'
+            }`}
+            title={row.label}
+            aria-pressed={picked === row.key}
+          >
+            <div className="flex h-full w-full items-end justify-center gap-[2px]">
+              {series.map((s) => {
+                const value = Number(row[s.key]) || 0
+                return (
+                  <div key={s.key} className="flex h-full w-full max-w-[16px] flex-col items-center justify-end">
+                    <span className="mb-0.5 text-[9px] font-bold leading-none text-ink">{value || ''}</span>
+                    <div
+                      className="w-full rounded-t-[3px] transition-all"
+                      style={{
+                        height: `${value ? Math.max(3, (value / max) * 120) : 0}px`,
+                        background: s.color,
+                        opacity: value ? 1 : 0.25,
+                      }}
+                    />
+                  </div>
+                )
+              })}
+            </div>
+            <span className={`w-full truncate text-center text-[9px] font-semibold ${picked === row.key ? 'text-admin-dark' : 'text-faint'}`}>{row.short}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  )
 }
 
 /* One color family per category so every box is easy to tell apart. The values
@@ -845,7 +977,19 @@ export default function ReportsTab() {
   const [activeTab, setActiveTab] = useState('charts') // 'charts' | 'weekly' | 'stock' | 'beneficiaries' | 'barangays' | 'donors' | 'registry'
   const [showDays, setShowDays] = useState(false) // collapsible "days with activity" shortcuts
   const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()))
+  const [summaryMode, setSummaryMode] = useState('days') // 'days' | 'weeks' | 'months' | 'years'
+  const [summaryPick, setSummaryPick] = useState(null) // bucket key tapped in the chart
+  const [showAllHouseholds, setShowAllHouseholds] = useState(false)
   const tabsRef = useRef(null)
+
+  /* Previous / Next moves the summary anchor by one period. */
+  function shiftSummary(direction) {
+    setWeekStart((w) => {
+      if (summaryMode === 'months') return addMonths(w, direction)
+      if (summaryMode === 'years') return addYears(w, direction)
+      return addDays(w, direction * 7)
+    })
+  }
 
   // Open a tab and, if the user came from a shortcut while scrolled deep in a
   // long section, bring the tab content back to the top so it does not appear
@@ -1433,30 +1577,86 @@ export default function ReportsTab() {
     )
   }, [donations])
 
-  /* ── Weekly summary: Monday → Sunday, independent of the date filter ── */
+  /* ── Summary tab: days, weeks, months or years around the anchor date ──
+     Independent of the date filter above. The window always ends at the
+     period that contains `weekStart`, so Previous / Next only moves the anchor. */
   const weekly = useMemo(() => {
-    const end = addDays(weekStart, 7)
-    const inWeek = (iso) => {
-      if (!iso) return false
-      const t = new Date(iso)
-      return t >= weekStart && t < end
+    const mode = SUMMARY_MODES.find((m) => m.key === summaryMode) || SUMMARY_MODES[0]
+    const buckets = []
+    let start
+    let end
+
+    if (mode.key === 'days') {
+      start = startOfWeek(weekStart)
+      end = addDays(start, 7)
+      for (let i = 0; i < 7; i++) {
+        const s = addDays(start, i)
+        buckets.push({
+          key: dayKey(s), start: s, end: addDays(s, 1),
+          short: s.toLocaleDateString(undefined, { weekday: 'short' }),
+          label: summaryDay(s),
+        })
+      }
+    } else if (mode.key === 'weeks') {
+      const lastWeek = startOfWeek(weekStart)
+      start = addDays(lastWeek, -7 * (mode.count - 1))
+      end = addDays(lastWeek, 7)
+      for (let i = 0; i < mode.count; i++) {
+        const s = addDays(start, i * 7)
+        const e = addDays(s, 7)
+        buckets.push({
+          key: dayKey(s), start: s, end: e,
+          short: summaryShortDate(s),
+          label: `${summaryShortDate(s)} – ${summaryShortDate(addDays(e, -1))}`,
+        })
+      }
+    } else if (mode.key === 'months') {
+      end = addMonths(startOfMonth(weekStart), 1)
+      start = addMonths(end, -mode.count)
+      for (let i = 0; i < mode.count; i++) {
+        const s = addMonths(start, i)
+        const e = addMonths(s, 1)
+        buckets.push({
+          key: `${s.getFullYear()}-${s.getMonth()}`, start: s, end: e,
+          short: summaryMonth(s),
+          label: s.toLocaleDateString(undefined, { month: 'long', year: 'numeric' }),
+        })
+      }
+    } else {
+      end = new Date(weekStart.getFullYear() + 1, 0, 1)
+      start = new Date(end.getFullYear() - mode.count, 0, 1)
+      for (let i = 0; i < mode.count; i++) {
+        const y = start.getFullYear() + i
+        buckets.push({
+          key: String(y), start: new Date(y, 0, 1), end: new Date(y + 1, 0, 1),
+          short: String(y), label: String(y),
+        })
+      }
     }
 
-    const weekDonations = donations.filter((d) => d.status !== 'archived' && inWeek(d.created_at))
-    const weekAssigned = distributions.filter((d) => inWeek(d.created_at))
-    const weekReleased = distributions.filter((d) => inWeek(d.released_at))
+    const inWindow = (iso) => {
+      if (!iso) return false
+      const t = new Date(iso)
+      return t >= start && t < end
+    }
+    const inBucket = (bucket, iso) => {
+      if (!iso) return false
+      const t = new Date(iso)
+      return t >= bucket.start && t < bucket.end
+    }
 
-    const days = Array.from({ length: 7 }, (_, i) => {
-      const day = addDays(weekStart, i)
-      const key = dayKey(day)
-      const dRows = weekDonations.filter((d) => dayKey(d.created_at) === key)
+    const rangeDonations = donations.filter((d) => d.status !== 'archived' && inWindow(d.created_at))
+    const rangeAssigned = distributions.filter((d) => inWindow(d.created_at))
+    const rangeReleased = distributions.filter((d) => inWindow(d.released_at))
+
+    const rows = buckets.map((bucket) => {
+      const dRows = rangeDonations.filter((d) => inBucket(bucket, d.created_at))
       return {
-        key,
-        label: day.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }),
+        ...bucket,
         donations: dRows.length,
         items: dRows.reduce((s, d) => s + (Number(d.quantity) || 0), 0),
-        assigned: weekAssigned.filter((d) => dayKey(d.created_at) === key).length,
-        released: weekReleased.filter((d) => dayKey(d.released_at) === key).length,
+        assigned: rangeAssigned.filter((d) => inBucket(bucket, d.created_at)).length,
+        released: rangeReleased.filter((d) => inBucket(bucket, d.released_at)).length,
       }
     })
 
@@ -1466,16 +1666,16 @@ export default function ReportsTab() {
       byBarangay[key] = byBarangay[key] || { barangay: key, donations: 0, items: 0, assigned: 0, released: 0 }
       return byBarangay[key]
     }
-    weekDonations.forEach((d) => {
+    rangeDonations.forEach((d) => {
       const r = ensure(d.barangay)
       r.donations += 1
       r.items += Number(d.quantity) || 0
     })
-    weekAssigned.forEach((d) => { ensure(d.barangay).assigned += 1 })
-    weekReleased.forEach((d) => { ensure(d.barangay).released += 1 })
+    rangeAssigned.forEach((d) => { ensure(d.barangay).assigned += 1 })
+    rangeReleased.forEach((d) => { ensure(d.barangay).released += 1 })
 
     const donorMap = {}
-    weekDonations.forEach((d) => {
+    rangeDonations.forEach((d) => {
       const key = d.donor_id || normName(d.donor_name) || 'anonymous'
       donorMap[key] = donorMap[key] || { name: d.donor_name || 'Anonymous', count: 0, items: 0 }
       donorMap[key].count += 1
@@ -1483,7 +1683,7 @@ export default function ReportsTab() {
     })
 
     const householdMap = {}
-    weekReleased.forEach((d) => {
+    rangeReleased.forEach((d) => {
       const key = d.household_id || normName(d.household_head) || d.serial_number || 'unknown'
       householdMap[key] = householdMap[key] || {
         name: d.household_head || 'Unnamed household',
@@ -1501,21 +1701,30 @@ export default function ReportsTab() {
       }
     })
 
+    let label
+    if (mode.key === 'days') label = weekLabel(start)
+    else if (mode.key === 'weeks') label = `${summaryShortDate(start)} – ${summaryShortDate(addDays(end, -1))}, ${addDays(end, -1).getFullYear()}`
+    else if (mode.key === 'months') label = `${start.toLocaleDateString(undefined, { month: 'short', year: 'numeric' })} – ${addMonths(end, -1).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}`
+    else label = `${start.getFullYear()} – ${end.getFullYear() - 1}`
+
     return {
-      days,
+      mode: mode.key,
+      modeLabel: mode.label,
+      label,
+      buckets: rows,
       barangays: Object.values(byBarangay).sort((a, b) => (b.donations + b.released) - (a.donations + a.released)),
       donors: Object.values(donorMap).sort((a, b) => b.items - a.items),
       households: Object.values(householdMap).sort((a, b) => String(a.name).localeCompare(String(b.name))),
       totals: {
-        donations: weekDonations.length,
-        items: weekDonations.reduce((s, d) => s + (Number(d.quantity) || 0), 0),
-        assigned: weekAssigned.length,
-        released: weekReleased.length,
-        households: new Set(weekReleased.map((d) => d.household_id).filter(Boolean)).size,
+        donations: rangeDonations.length,
+        items: rangeDonations.reduce((s, d) => s + (Number(d.quantity) || 0), 0),
+        assigned: rangeAssigned.length,
+        released: rangeReleased.length,
+        households: new Set(rangeReleased.map((d) => d.household_id).filter(Boolean)).size,
         donors: Object.keys(donorMap).length,
       },
     }
-  }, [donations, distributions, weekStart])
+  }, [donations, distributions, summaryMode, weekStart])
 
   /* CSV for the tab that is open, so the file matches what staff see on screen. */
   function exportCsv() {
@@ -1525,7 +1734,7 @@ export default function ReportsTab() {
     if (activeTab === 'weekly') {
       const header = ['Section', 'Date', 'Barangay', 'Name', 'Donations', 'Items', 'Aid assigned', 'Aid released', 'Item details']
       const rows = [
-        ...weekly.days.map((d) => ['Day', d.key, '', '', d.donations, d.items, d.assigned, d.released, '']),
+        ...weekly.buckets.map((d) => ['Period', d.label, '', '', d.donations, d.items, d.assigned, d.released, '']),
         ...weekly.barangays.map((b) => ['Barangay', '', b.barangay, '', b.donations, b.items, b.assigned, b.released, '']),
         ...weekly.donors.map((d) => ['Donor', '', '', d.name, d.count, d.items, '', '', '']),
         ...weekly.households.map((h) => [
@@ -1533,7 +1742,7 @@ export default function ReportsTab() {
           h.items.map((i) => `${i.item}${i.quantity ? ` ${i.quantity} ${i.unit}` : ''}`).join('; '),
         ]),
       ]
-      downloadCsv(`bantayayuda_weekly_${dayKey(weekStart)}.csv`, header, rows)
+      downloadCsv(`bantayayuda_summary_${weekly.mode}_${dayKey(weekStart)}.csv`, header, rows)
       return
     }
 
@@ -1924,7 +2133,7 @@ export default function ReportsTab() {
           <div ref={tabsRef} className="no-print mb-3 grid scroll-mt-4 grid-cols-2 gap-2 rounded-2xl border border-line bg-white p-2 shadow-[0_2px_8px_rgba(0,0,0,0.10)] sm:flex sm:flex-wrap">
             {[
               { key: 'charts', label: 'Charts & insights', icon: 'chart' },
-              { key: 'weekly', label: 'Weekly summary', icon: 'calendar' },
+              { key: 'weekly', label: 'Summary', icon: 'calendar' },
               { key: 'stock', label: 'Stock status', icon: 'box', badge: needsAttentionCount > 0 ? needsAttentionCount : null, warn: true },
               { key: 'beneficiaries', label: 'Beneficiaries', icon: 'users', badge: beneficiariesRegisteredCount },
               { key: 'barangays', label: 'Barangay summary', icon: 'map' },
@@ -1972,42 +2181,57 @@ export default function ReportsTab() {
             />
           </div>
 
-          {/* ── Weekly summary: Monday–Sunday, per day, per barangay, per donor ── */}
+          {/* ── Summary: days / weeks / months / years, per barangay, per donor ── */}
           <div className={`rounded-card ${activeTab === 'weekly' ? 'block' : 'hidden'}`}>
             <Card className="mb-6 p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <h2 className="text-sm font-bold text-ink">Weekly summary</h2>
+                  <h2 className="text-sm font-bold text-ink">Summary</h2>
                   <p className="text-[11px] text-faint">
-                    Monday to Sunday · not affected by the date filter above.
+                    Donations, aid assigned, and aid released · not affected by the date filter above.
                   </p>
                 </div>
                 <div className="no-print flex flex-wrap items-center gap-2">
+                  <div className="flex rounded-lg border border-line bg-white p-0.5">
+                    {SUMMARY_MODES.map((m) => (
+                      <button
+                        key={m.key}
+                        onClick={() => setSummaryMode(m.key)}
+                        className={`rounded-md px-2.5 py-1 text-[11px] font-bold transition ${
+                          summaryMode === m.key
+                            ? 'bg-admin text-white shadow-sm'
+                            : 'text-muted hover:bg-admin-light hover:text-admin-dark'
+                        }`}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
+                  </div>
                   <button
-                    onClick={() => setWeekStart((w) => addDays(w, -7))}
+                    onClick={() => shiftSummary(-1)}
                     className="rounded-lg border-2 border-line bg-white px-3 py-1.5 text-xs font-bold text-ink shadow-sm transition hover:border-admin hover:bg-admin-light hover:text-admin-dark"
                   >
                     ← Previous
                   </button>
                   <span className="min-w-[9.5rem] text-center text-xs font-extrabold text-ink">
-                    {weekLabel(weekStart)}
+                    {weekly.label}
                   </span>
                   <button
-                    onClick={() => setWeekStart((w) => addDays(w, 7))}
+                    onClick={() => shiftSummary(1)}
                     className="rounded-lg border-2 border-line bg-white px-3 py-1.5 text-xs font-bold text-ink shadow-sm transition hover:border-admin hover:bg-admin-light hover:text-admin-dark"
                   >
                     Next →
                   </button>
                   <button
-                    onClick={() => setWeekStart(startOfWeek(new Date()))}
+                    onClick={() => setWeekStart(new Date())}
                     className="rounded-lg bg-admin px-3 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-admin-dark"
                   >
-                    This week
+                    Latest
                   </button>
                 </div>
               </div>
 
-              {/* Week totals */}
+              {/* Totals for the selected period */}
               <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
                 {[
                   ['Donations', weekly.totals.donations],
@@ -2024,39 +2248,27 @@ export default function ReportsTab() {
                 ))}
               </div>
 
-              {/* Per day */}
-              <div className="mt-5 overflow-x-auto">
-                <table className="w-full min-w-[520px] text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-line text-[10px] uppercase tracking-wide text-faint">
-                      <th className="py-1.5 pr-2 font-bold">Day</th>
-                      <th className="px-2 py-1.5 text-right font-bold">Donations</th>
-                      <th className="px-2 py-1.5 text-right font-bold">Items</th>
-                      <th className="px-2 py-1.5 text-right font-bold">Aid assigned</th>
-                      <th className="px-2 py-1.5 text-right font-bold">Aid released</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {weekly.days.map((d) => (
-                      <tr key={d.key} className="border-b border-line-soft/60">
-                        <td className="py-1.5 pr-2 font-semibold text-ink">{d.label}</td>
-                        <td className="px-2 py-1.5 text-right text-muted">{d.donations}</td>
-                        <td className="px-2 py-1.5 text-right text-muted">{d.items}</td>
-                        <td className="px-2 py-1.5 text-right text-muted">{d.assigned}</td>
-                        <td className="px-2 py-1.5 text-right font-semibold text-donor-dark">{d.released}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                  <tfoot>
-                    <tr className="text-[11px] font-bold text-ink">
-                      <td className="py-2 pr-2">Week total</td>
-                      <td className="px-2 py-2 text-right">{weekly.totals.donations}</td>
-                      <td className="px-2 py-2 text-right">{weekly.totals.items}</td>
-                      <td className="px-2 py-2 text-right">{weekly.totals.assigned}</td>
-                      <td className="px-2 py-2 text-right text-donor-dark">{weekly.totals.released}</td>
-                    </tr>
-                  </tfoot>
-                </table>
+              {/* Graphical summary for the selected period */}
+              <div className="mt-5 rounded-xl border border-line-soft bg-cream/40 p-3">
+                <SummaryChart rows={weekly.buckets} picked={summaryPick} onPick={setSummaryPick} />
+                <div className="mt-2 flex flex-wrap items-center gap-3 text-[10px] font-semibold text-muted">
+                  {SUMMARY_SERIES.map((s) => (
+                    <span key={s.key} className="inline-flex items-center gap-1">
+                      <span className="h-2 w-2 rounded-full" style={{ background: s.color }} />
+                      {s.label}
+                    </span>
+                  ))}
+                  <span className="text-faint">Tap a bar to see its numbers.</span>
+                </div>
+                {(() => {
+                  const b = weekly.buckets.find((x) => x.key === summaryPick) || weekly.buckets[weekly.buckets.length - 1]
+                  return b ? (
+                    <div className="mt-2 rounded-lg bg-white px-3 py-2 text-[11px] text-muted">
+                      <b className="text-ink">{b.label}</b> · {b.donations} donations · {b.items} items ·{' '}
+                      {b.assigned} aid assigned · {b.released} aid released
+                    </div>
+                  ) : null
+                })()}
               </div>
 
               <div className="mt-5 grid gap-4 md:grid-cols-2">
@@ -2064,30 +2276,32 @@ export default function ReportsTab() {
                 <div>
                   <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-faint">Per barangay</h3>
                   {weekly.barangays.length === 0 ? (
-                    <p className="text-xs text-faint">No activity this week.</p>
+                    <p className="text-xs text-faint">No activity in this period.</p>
                   ) : (
-                    <div className="overflow-x-auto rounded-xl border border-line-soft">
-                      <table className="w-full text-left text-xs">
-                        <thead>
-                          <tr className="border-b border-line bg-cream/50 text-[10px] uppercase tracking-wide text-faint">
-                            <th className="px-3 py-1.5 font-bold">Barangay</th>
-                            <th className="px-2 py-1.5 text-right font-bold">Donated</th>
-                            <th className="px-2 py-1.5 text-right font-bold">Assigned</th>
-                            <th className="px-3 py-1.5 text-right font-bold">Released</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {weekly.barangays.map((b) => (
-                            <tr key={b.barangay} className="border-b border-line-soft/60 last:border-0">
-                              <td className="px-3 py-1.5 font-semibold text-ink">{b.barangay}</td>
-                              <td className="px-2 py-1.5 text-right text-muted">{b.donations}</td>
-                              <td className="px-2 py-1.5 text-right text-muted">{b.assigned}</td>
-                              <td className="px-3 py-1.5 text-right font-semibold text-donor-dark">{b.released}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
+                    (() => {
+                      const max = Math.max(1, ...weekly.barangays.map((x) => x.donations + x.assigned + x.released))
+                      return (
+                        <div className="space-y-1.5 rounded-xl border border-line-soft p-3">
+                          {weekly.barangays.slice(0, 10).map((b) => {
+                            const activity = b.donations + b.assigned + b.released
+                            return (
+                              <div key={b.barangay} className="flex items-center gap-2 text-[11px]">
+                                <span className="w-24 shrink-0 truncate font-semibold text-ink" title={b.barangay}>{b.barangay}</span>
+                                <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-line-soft">
+                                  <div className="h-full rounded-full" style={{ width: `${Math.max(4, (activity / max) * 100)}%`, background: 'var(--tone-teal)' }} />
+                                </div>
+                                <span className="w-24 shrink-0 text-right text-[10px] font-semibold text-faint" title="Donated · assigned · released">
+                                  {b.donations} · {b.assigned} · {b.released}
+                                </span>
+                              </div>
+                            )
+                          })}
+                          {weekly.barangays.length > 10 && (
+                            <p className="pt-0.5 text-[10px] text-faint">+{weekly.barangays.length - 10} more barangays</p>
+                          )}
+                        </div>
+                      )
+                    })()
                   )}
                 </div>
 
@@ -2095,61 +2309,68 @@ export default function ReportsTab() {
                 <div>
                   <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-faint">Per donor</h3>
                   {weekly.donors.length === 0 ? (
-                    <p className="text-xs text-faint">No donations this week.</p>
+                    <p className="text-xs text-faint">No donations in this period.</p>
                   ) : (
-                    <div className="overflow-x-auto rounded-xl border border-line-soft">
-                      <table className="w-full text-left text-xs">
-                        <thead>
-                          <tr className="border-b border-line bg-cream/50 text-[10px] uppercase tracking-wide text-faint">
-                            <th className="px-3 py-1.5 font-bold">Donor</th>
-                            <th className="px-2 py-1.5 text-right font-bold">Donations</th>
-                            <th className="px-3 py-1.5 text-right font-bold">Items</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {weekly.donors.map((d) => (
-                            <tr key={d.name} className="border-b border-line-soft/60 last:border-0">
-                              <td className="px-3 py-1.5 font-semibold text-ink">{d.name}</td>
-                              <td className="px-2 py-1.5 text-right text-muted">{d.count}</td>
-                              <td className="px-3 py-1.5 text-right font-semibold text-ink">{d.items}</td>
-                            </tr>
+                    (() => {
+                      const max = Math.max(1, ...weekly.donors.map((x) => x.items))
+                      return (
+                        <div className="space-y-1.5 rounded-xl border border-line-soft p-3">
+                          {weekly.donors.slice(0, 10).map((d) => (
+                            <div key={d.name} className="flex items-center gap-2 text-[11px]">
+                              <span className="w-24 shrink-0 truncate font-semibold text-ink" title={d.name}>{d.name}</span>
+                              <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-line-soft">
+                                <div className="h-full rounded-full" style={{ width: `${Math.max(4, (d.items / max) * 100)}%`, background: 'var(--tone-blue)' }} />
+                              </div>
+                              <span className="w-24 shrink-0 text-right text-[10px] font-semibold text-faint">
+                                {d.count} don · {d.items} items
+                              </span>
+                            </div>
                           ))}
-                        </tbody>
-                      </table>
-                    </div>
+                          {weekly.donors.length > 10 && (
+                            <p className="pt-0.5 text-[10px] text-faint">+{weekly.donors.length - 10} more donors</p>
+                          )}
+                        </div>
+                      )
+                    })()
                   )}
                 </div>
               </div>
 
               {/* Households served */}
               <div className="mt-5">
-                <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-faint">Households served</h3>
+                <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-faint">
+                  Households served
+                  {weekly.households.length > 0 && (
+                    <span className="ml-1 font-semibold text-muted">({weekly.households.length})</span>
+                  )}
+                </h3>
                 {weekly.households.length === 0 ? (
-                  <p className="text-xs text-faint">No aid released this week.</p>
+                  <p className="text-xs text-faint">No aid released in this period.</p>
                 ) : (
-                  <div className="overflow-x-auto rounded-xl border border-line-soft">
-                    <table className="w-full text-left text-xs">
-                      <thead>
-                        <tr className="border-b border-line bg-cream/50 text-[10px] uppercase tracking-wide text-faint">
-                          <th className="px-3 py-1.5 font-bold">Household</th>
-                          <th className="px-2 py-1.5 font-bold">Barangay</th>
-                          <th className="px-2 py-1.5 font-bold">Items received</th>
-                          <th className="px-3 py-1.5 text-right font-bold">Released</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {weekly.households.map((h, i) => (
-                          <tr key={`${h.name}-${i}`} className="border-b border-line-soft/60 last:border-0">
-                            <td className="px-3 py-1.5 font-semibold text-ink">{h.name}</td>
-                            <td className="px-2 py-1.5 text-muted">{h.barangay || '—'}</td>
-                            <td className="px-2 py-1.5 text-muted">
+                  <div className="space-y-1.5">
+                    <div className={`space-y-1.5 ${showAllHouseholds ? 'max-h-80 overflow-y-auto pr-1' : ''}`}>
+                      {(showAllHouseholds ? weekly.households : weekly.households.slice(0, 5)).map((h, i) => (
+                        <div key={`${h.name}-${i}`} className="flex flex-wrap items-start justify-between gap-2 rounded-lg border border-line-soft px-3 py-2 text-[11px]">
+                          <div className="min-w-0">
+                            <span className="font-semibold text-ink">{h.name}</span>
+                            <span className="text-faint"> · {h.barangay || '—'}</span>
+                            <div className="truncate text-faint" title={h.items.map((it) => `${it.item}${it.quantity ? ` (${it.quantity} ${it.unit})` : ''}`).join(', ')}>
                               {h.items.map((it) => `${it.item}${it.quantity ? ` (${it.quantity} ${it.unit})` : ''}`).join(', ')}
-                            </td>
-                            <td className="px-3 py-1.5 text-right text-faint">{formatDateTime(h.releasedAt)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                            </div>
+                          </div>
+                          <span className="shrink-0 text-faint">{formatDateTime(h.releasedAt)}</span>
+                        </div>
+                      ))}
+                    </div>
+                    {weekly.households.length > 5 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAllHouseholds((v) => !v)}
+                        className="rounded-lg border border-line bg-white px-3 py-1.5 text-[11px] font-bold text-admin-dark transition hover:bg-admin-light"
+                      >
+                        {showAllHouseholds ? 'Show less' : `Show all ${weekly.households.length}`}
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
@@ -2497,13 +2718,13 @@ export default function ReportsTab() {
       )}
       </div>{/* ── end on-screen report UI ── */}
 
-      {/* ── Print-only document: the formal report, plus the weekly summary when that tab is open ── */}
+      {/* ── Print-only document: the formal report, plus the graphical summary when that tab is open ── */}
       <div ref={printRef} className="hidden print:block">
         {activeTab === 'weekly' && (
           <div className="mb-6 break-after-page text-black">
             <div className="mb-3 border-b-2 border-black pb-2">
-              <h1 className="text-base font-bold uppercase">BantayAyuda – Weekly Summary</h1>
-              <p className="text-[11px]">MSWDO Manolo Fortich, Bukidnon · {weekLabel(weekStart)}</p>
+              <h1 className="text-base font-bold uppercase">BantayAyuda – Summary Report</h1>
+              <p className="text-[11px]">MSWDO Manolo Fortich, Bukidnon · {weekly.label}</p>
               <p className="text-[10px] text-gray-600">Generated {formatDateTime(new Date().toISOString())}</p>
             </div>
 
@@ -2523,124 +2744,98 @@ export default function ReportsTab() {
               ))}
             </div>
 
-            <h2 className="mb-1 text-xs font-bold">Per day</h2>
-            <table className="mb-3 w-full border-collapse text-[10px]">
-              <thead>
-                <tr>
-                  {['Day', 'Donations', 'Items', 'Aid assigned', 'Aid released'].map((h) => (
-                    <th key={h} className="border border-gray-400 bg-gray-100 px-2 py-1 text-left font-bold uppercase tracking-wide text-gray-800">
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {weekly.days.map((d) => (
-                  <tr key={d.key}>
-                    <td className="border border-gray-300 px-2 py-1">{d.label}</td>
-                    <td className="border border-gray-300 px-2 py-1">{d.donations}</td>
-                    <td className="border border-gray-300 px-2 py-1">{d.items}</td>
-                    <td className="border border-gray-300 px-2 py-1">{d.assigned}</td>
-                    <td className="border border-gray-300 px-2 py-1">{d.released}</td>
-                  </tr>
+            <h2 className="mb-1 text-xs font-bold">Activity per period</h2>
+            <div className="mb-3 border border-gray-300 p-2">
+              <PrintSummaryChart rows={weekly.buckets} />
+              <div className="mt-1 flex flex-wrap gap-3 text-[8px] font-semibold text-gray-700">
+                {PRINT_SERIES.map((s) => (
+                  <span key={s.key} className="inline-flex items-center gap-1">
+                    <span className="h-2 w-2" style={{ background: s.color }} />
+                    {s.label}
+                  </span>
                 ))}
-                <tr className="font-bold">
-                  <td className="border border-gray-400 px-2 py-1">Week total</td>
-                  <td className="border border-gray-400 px-2 py-1">{weekly.totals.donations}</td>
-                  <td className="border border-gray-400 px-2 py-1">{weekly.totals.items}</td>
-                  <td className="border border-gray-400 px-2 py-1">{weekly.totals.assigned}</td>
-                  <td className="border border-gray-400 px-2 py-1">{weekly.totals.released}</td>
-                </tr>
-              </tbody>
-            </table>
+              </div>
+            </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <h2 className="mb-1 text-xs font-bold">Per barangay</h2>
-                <table className="w-full border-collapse text-[10px]">
-                  <thead>
-                    <tr>
-                      {['Barangay', 'Donated', 'Assigned', 'Released'].map((h) => (
-                        <th key={h} className="border border-gray-400 bg-gray-100 px-2 py-1 text-left font-bold uppercase tracking-wide text-gray-800">
-                          {h}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {weekly.barangays.length === 0 ? (
-                      <tr>
-                        <td colSpan={4} className="border border-gray-300 px-2 py-1 text-gray-600">No activity this week.</td>
-                      </tr>
-                    ) : weekly.barangays.map((b) => (
-                      <tr key={b.barangay}>
-                        <td className="border border-gray-300 px-2 py-1">{b.barangay}</td>
-                        <td className="border border-gray-300 px-2 py-1">{b.donations}</td>
-                        <td className="border border-gray-300 px-2 py-1">{b.assigned}</td>
-                        <td className="border border-gray-300 px-2 py-1">{b.released}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                {weekly.barangays.length === 0 ? (
+                  <p className="text-[9px] text-gray-600">No activity in this period.</p>
+                ) : (
+                  (() => {
+                    const max = Math.max(1, ...weekly.barangays.map((x) => x.donations + x.assigned + x.released))
+                    return (
+                      <div className="space-y-1">
+                        {weekly.barangays.slice(0, 12).map((b) => {
+                          const activity = b.donations + b.assigned + b.released
+                          return (
+                            <div key={b.barangay} className="flex items-center gap-1 text-[9px]">
+                              <span className="w-20 shrink-0 truncate font-semibold">{b.barangay}</span>
+                              <span className="h-2 flex-1 border border-gray-400">
+                                <span className="block h-full" style={{ width: `${Math.max(2, (activity / max) * 100)}%`, background: '#0E7490' }} />
+                              </span>
+                              <span className="w-16 shrink-0 text-right text-gray-700">
+                                {b.donations} / {b.assigned} / {b.released}
+                              </span>
+                            </div>
+                          )
+                        })}
+                        {weekly.barangays.length > 12 && (
+                          <p className="text-[8px] text-gray-600">+{weekly.barangays.length - 12} more barangays</p>
+                        )}
+                      </div>
+                    )
+                  })()
+                )}
               </div>
 
               <div>
                 <h2 className="mb-1 text-xs font-bold">Per donor</h2>
-                <table className="w-full border-collapse text-[10px]">
-                  <thead>
-                    <tr>
-                      {['Donor', 'Donations', 'Items'].map((h) => (
-                        <th key={h} className="border border-gray-400 bg-gray-100 px-2 py-1 text-left font-bold uppercase tracking-wide text-gray-800">
-                          {h}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {weekly.donors.length === 0 ? (
-                      <tr>
-                        <td colSpan={3} className="border border-gray-300 px-2 py-1 text-gray-600">No donations this week.</td>
-                      </tr>
-                    ) : weekly.donors.map((d) => (
-                      <tr key={d.name}>
-                        <td className="border border-gray-300 px-2 py-1">{d.name}</td>
-                        <td className="border border-gray-300 px-2 py-1">{d.count}</td>
-                        <td className="border border-gray-300 px-2 py-1">{d.items}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                {weekly.donors.length === 0 ? (
+                  <p className="text-[9px] text-gray-600">No donations in this period.</p>
+                ) : (
+                  (() => {
+                    const max = Math.max(1, ...weekly.donors.map((x) => x.items))
+                    return (
+                      <div className="space-y-1">
+                        {weekly.donors.slice(0, 12).map((d) => (
+                          <div key={d.name} className="flex items-center gap-1 text-[9px]">
+                            <span className="w-20 shrink-0 truncate font-semibold">{d.name}</span>
+                            <span className="h-2 flex-1 border border-gray-400">
+                              <span className="block h-full" style={{ width: `${Math.max(2, (d.items / max) * 100)}%`, background: '#2563A8' }} />
+                            </span>
+                            <span className="w-16 shrink-0 text-right text-gray-700">
+                              {d.count} · {d.items}
+                            </span>
+                          </div>
+                        ))}
+                        {weekly.donors.length > 12 && (
+                          <p className="text-[8px] text-gray-600">+{weekly.donors.length - 12} more donors</p>
+                        )}
+                      </div>
+                    )
+                  })()
+                )}
               </div>
             </div>
 
-            <h2 className="mb-1 mt-3 text-xs font-bold">Households served</h2>
-            <table className="mb-3 w-full border-collapse text-[10px]">
-              <thead>
-                <tr>
-                  {['Household', 'Barangay', 'Items received', 'Released'].map((h) => (
-                    <th key={h} className="border border-gray-400 bg-gray-100 px-2 py-1 text-left font-bold uppercase tracking-wide text-gray-800">
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {weekly.households.length === 0 ? (
-                  <tr>
-                    <td colSpan={4} className="border border-gray-300 px-2 py-1 text-gray-600">No aid released this week.</td>
-                  </tr>
-                ) : weekly.households.map((h, i) => (
-                  <tr key={`${h.name}-${i}`}>
-                    <td className="border border-gray-300 px-2 py-1">{h.name}</td>
-                    <td className="border border-gray-300 px-2 py-1">{h.barangay || '—'}</td>
-                    <td className="border border-gray-300 px-2 py-1">
+            <h2 className="mb-1 mt-3 text-xs font-bold">Households served ({weekly.households.length})</h2>
+            {weekly.households.length === 0 ? (
+              <p className="text-[9px] text-gray-600">No aid released in this period.</p>
+            ) : (
+              <div>
+                {weekly.households.map((h, i) => (
+                  <div key={`${h.name}-${i}`} className="flex justify-between gap-2 border-b border-gray-300 py-0.5 text-[9px]">
+                    <span className="min-w-0">
+                      <b>{h.name}</b> · {h.barangay || '—'} ·{' '}
                       {h.items.map((it) => `${it.item}${it.quantity ? ` (${it.quantity} ${it.unit})` : ''}`).join(', ')}
-                    </td>
-                    <td className="border border-gray-300 px-2 py-1">{formatDateTime(h.releasedAt)}</td>
-                  </tr>
+                    </span>
+                    <span className="shrink-0 text-gray-600">{formatDateTime(h.releasedAt)}</span>
+                  </div>
                 ))}
-              </tbody>
-            </table>
+              </div>
+            )}
 
             <div className="mt-8 grid grid-cols-2 gap-8 text-[10px]">
               <div>Prepared by: ______________________________</div>

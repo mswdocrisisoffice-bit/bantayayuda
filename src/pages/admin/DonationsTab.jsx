@@ -8,8 +8,9 @@ import PageBanner from '../../components/ui/PageBanner.jsx'
 import { supabase } from '../../lib/supabase.js'
 import { submitDonation, cachedFetch } from '../../lib/offlineQueue.js'
 import { onlyDigits, positiveWholeNumber } from '../../lib/quantity.js'
-import { expiryInfo } from '../../lib/expiry.js'
+import { expiryInfo, itemCanExpire } from '../../lib/expiry.js'
 import { loadStaffIdentity } from '../../lib/staffIdentity.js'
+import { UNITS, suggestUnit, unitMismatch } from '../../lib/units.js'
 import { BARANGAY_POSITIONS } from '../../components/ui/BarangayMap.jsx'
 
 /* ── Built-in donation category → item list ── */
@@ -54,16 +55,13 @@ export const CATEGORIES = {
   ],
 }
 
-export const UNITS = [
-  'pcs', 'kg', 'g', 'L', 'mL', 'sacks', 'bags', 'boxes', 'packs', 'bottles', 'cans',
-  'sets', 'pairs', 'rolls', 'cartons', 'sachets', 'tubes', 'sheets', 'meters',
-  'bundles', 'kits', 'dozen', 'gallons', 'vials', 'ampoules', 'tablets', 'capsules', 'PHP',
-]
-
 /* Free-text unit with common units as suggestions, so staff can enter units
    that are not in the list yet (for example bags of blood). */
-function UnitField({ value, onChange, required = false, className = '' }) {
+function UnitField({ value, onChange, required = false, className = '', suggested = '' }) {
   const listId = useId()
+  const options = suggested
+    ? UNITS.filter((u) => !unitMismatch(suggested, u) && (u !== 'house' || suggested === 'house'))
+    : UNITS
   return (
     <>
       <input
@@ -76,7 +74,7 @@ function UnitField({ value, onChange, required = false, className = '' }) {
         className={className}
       />
       <datalist id={listId}>
-        {UNITS.map((u) => <option key={u} value={u} />)}
+        {options.map((u) => <option key={u} value={u} />)}
       </datalist>
     </>
   )
@@ -129,30 +127,6 @@ export function useAllCategories() {
   }, [custom])
 
   return { categories, custom, reload }
-}
-
-/* ── Unit that usually goes with an item (pants → pcs, rice → kg, canned goods → cans …).
-   First matching rule wins; otherwise fall back on the category. ── */
-const UNIT_RULES = [
-  [/^blood$|blood bag|blood transfusion|whole blood|packed red|platelets|plasma/, 'bags'],
-  [/cash|pera/, 'PHP'],
-  [/^canned |infant formula/, 'cans'],
-  [/bottled water|hand sanitizer|shampoo|conditioner|body wash|peanut butter|cooking oil|soy sauce|vinegar/, 'bottles'],
-  [/socks|sneakers|boots|sandals|shoes|slippers|crutches|^gloves/, 'pairs'],
-  [/toilet paper|medical tape|duct tape|ropes|gauze/, 'rolls'],
-  [/face masks|medical gloves|pain relievers|antacids|cold medicine|tampons|baby cereals|granola|crayons|markers|pencils|pens|shelf-stable milk/, 'boxes'],
-  [/wipes|tissues|trash bags|pads|diapers|paper|batteries|crackers|powdered milk|rehydration|utensils|hand warmers|noodles/, 'packs'],
-  [/\b(rice|pasta|oats|lentils|dried beans|flour|nuts|dried fruit|sugar|salt)\b/, 'kg'],
-]
-
-export function suggestUnit(category, item, customItem = '') {
-  const name = String((item === OTHER ? customItem : item) || '').trim().toLowerCase()
-  if (name) {
-    for (const [pattern, unit] of UNIT_RULES) {
-      if (pattern.test(name)) return unit
-    }
-  }
-  return category === 'Food & Nutrition' ? 'kg' : 'pcs'
 }
 
 function donorDisplayName(d) {
@@ -633,6 +607,13 @@ export function EditDonationRow({ donation, categories, onCancel, onSaved, sugge
   })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const suggestedUnit = suggestUnit(form.category, form.item, form.customItem)
+  const canExpire = itemCanExpire(form.category, form.item === OTHER ? form.customItem : form.item)
+
+  // A non-expiring item must not keep an old expiry date from a previous item.
+  useEffect(() => {
+    if (!canExpire) setForm((f) => (f.expirationDate ? { ...f, expirationDate: '' } : f))
+  }, [canExpire])
 
   function update(field, value) {
     setForm((f) => ({ ...f, [field]: value }))
@@ -645,9 +626,14 @@ export function EditDonationRow({ donation, categories, onCancel, onSaved, sugge
       return
     }
     setError('')
-    setSaving(true)
     const finalItem = form.item === OTHER ? form.customItem : form.item
-    const unit = form.unit.trim() || suggestUnit(form.category, finalItem)
+    const suggested = suggestUnit(form.category, form.item, form.customItem)
+    const unit = form.unit.trim() || suggested
+    if (unitMismatch(suggested, unit)) {
+      setError(`“${unit}” does not match “${finalItem}”. Suggested unit: “${suggested}”.`)
+      return
+    }
+    setSaving(true)
     const { error: saveError } = await supabase
       .from('donations')
       .update({
@@ -659,7 +645,7 @@ export function EditDonationRow({ donation, categories, onCancel, onSaved, sugge
         donor_type: form.donorType,
         description: form.description,
         is_private: form.isPrivate,
-        expiration_date: form.expirationDate || null,
+        expiration_date: canExpire ? (form.expirationDate || null) : null,
         donation_date: form.donationDate || null,
       })
       .eq('id', donation.id)
@@ -706,8 +692,14 @@ export function EditDonationRow({ donation, categories, onCancel, onSaved, sugge
           <UnitField
             value={form.unit}
             onChange={(v) => update('unit', v)}
+            suggested={suggestedUnit}
             className="w-full rounded-lg border border-line bg-white px-3 py-2 text-sm outline-none focus:border-admin"
           />
+          {form.item && unitMismatch(suggestedUnit, form.unit) && (
+            <p className="mt-1 text-[11px] font-semibold text-warn-text">
+              Unit doesn’t match the item. Suggested: {suggestedUnit}.
+            </p>
+          )}
         </div>
 
         <div>
@@ -720,20 +712,22 @@ export function EditDonationRow({ donation, categories, onCancel, onSaved, sugge
           />
         </div>
 
-        <div>
-          <label className="mb-1.5 block text-xs font-bold text-ink">
-            Expiration date <span className="font-normal text-faint">(optional)</span>
-          </label>
-          <input
-            type="date"
-            value={form.expirationDate}
-            onChange={(e) => update('expirationDate', e.target.value)}
-            className="w-full rounded-lg border border-line bg-white px-3 py-2 text-sm outline-none focus:border-admin"
-          />
-          <p className="mt-1 text-[11px] text-faint">
-            Saved on the donation and copied to Inventory so the expiry is correct.
-          </p>
-        </div>
+        {canExpire && (
+          <div>
+            <label className="mb-1.5 block text-xs font-bold text-ink">
+              Expiration date <span className="font-normal text-faint">(optional)</span>
+            </label>
+            <input
+              type="date"
+              value={form.expirationDate}
+              onChange={(e) => update('expirationDate', e.target.value)}
+              className="w-full rounded-lg border border-line bg-white px-3 py-2 text-sm outline-none focus:border-admin"
+            />
+            <p className="mt-1 text-[11px] text-faint">
+              Saved on the donation and copied to Inventory so the expiry is correct.
+            </p>
+          </div>
+        )}
 
         <div className="sm:col-span-2">
           <BarangaySuggestInput
@@ -1131,6 +1125,12 @@ export default function DonationsTab() {
 
   /* Unit recommended for the chosen item (pants → pcs, rice → kg …) */
   const suggestedUnit = form.category ? suggestUnit(form.category, form.item, form.customItem) : ''
+  const canExpire = itemCanExpire(form.category, form.item === OTHER ? form.customItem : form.item)
+
+  // A non-expiring item must not keep an old expiry date from a previous item.
+  useEffect(() => {
+    if (!canExpire) setForm((f) => (f.expirationDate ? { ...f, expirationDate: '' } : f))
+  }, [canExpire])
 
   /* Items with no stock or ≤10 on hand are the ones to ask donors for first.
      Out-of-stock comes first, then the smallest remaining quantity. */
@@ -1390,7 +1390,15 @@ export default function DonationsTab() {
     }
 
     const finalItem = (form.item === OTHER ? form.customItem : form.item).trim()
-    const unit = form.unit.trim() || suggestUnit(finalCategory, form.item, form.customItem)
+    const suggested = suggestUnit(finalCategory, form.item, form.customItem)
+    const unit = form.unit.trim() || suggested
+
+    // Do not confirm an impossible pair such as a house measured in mL.
+    if (unitMismatch(suggested, unit)) {
+      setStatus('error')
+      setSavedNote(`“${unit}” does not match “${finalItem}”. The suggested unit is “${suggested}”. Choose a matching unit.`)
+      return
+    }
 
     const row = {
       donor_id: donorId,
@@ -1404,7 +1412,7 @@ export default function DonationsTab() {
       recorded_by: form.recordedBy,
       description: form.description,
       is_private: form.isPrivate,
-      expiration_date: form.expirationDate || null,
+      expiration_date: canExpire ? (form.expirationDate || null) : null,
       donation_date: form.donationDate || null,
       status: 'confirmed',
     }
@@ -1847,6 +1855,7 @@ export default function DonationsTab() {
             <UnitField
               required
               value={form.unit}
+              suggested={suggestedUnit}
               onChange={(v) => {
                 setUnitTouched(true)
                 update('unit', v)
@@ -1855,6 +1864,11 @@ export default function DonationsTab() {
             />
             {form.item && suggestedUnit && form.unit === suggestedUnit && (
               <p className="mt-1 text-xs text-faint">✨ Unit suggested from the item.</p>
+            )}
+            {form.item && suggestedUnit && unitMismatch(suggestedUnit, form.unit) && (
+              <p className="mt-1 text-xs font-semibold text-warn-text">
+                “{form.unit}” doesn’t match this item. Use “{suggestedUnit}” or another matching unit.
+              </p>
             )}
             {form.item && suggestedUnit && form.unit !== suggestedUnit && (
               <button
@@ -1883,20 +1897,22 @@ export default function DonationsTab() {
             </p>
           </div>
 
-          <div>
-            <label className="mb-1.5 block text-xs font-bold text-ink">
-              Expiration date <span className="font-normal text-faint">(optional)</span>
-            </label>
-            <input
-              type="date"
-              value={form.expirationDate}
-              onChange={(e) => update('expirationDate', e.target.value)}
-              className="w-full rounded-xl border-2 border-line bg-white px-4 py-3 text-sm outline-none transition focus:border-admin focus:ring-4 focus:ring-admin/10"
-            />
-            <p className="mt-1 text-[11px] text-faint">
-              Copied to Inventory when this donation is saved, so the expiry date is correct.
-            </p>
-          </div>
+          {canExpire && (
+            <div>
+              <label className="mb-1.5 block text-xs font-bold text-ink">
+                Expiration date <span className="font-normal text-faint">(optional)</span>
+              </label>
+              <input
+                type="date"
+                value={form.expirationDate}
+                onChange={(e) => update('expirationDate', e.target.value)}
+                className="w-full rounded-xl border-2 border-line bg-white px-4 py-3 text-sm outline-none transition focus:border-admin focus:ring-4 focus:ring-admin/10"
+              />
+              <p className="mt-1 text-[11px] text-faint">
+                Copied to Inventory when this donation is saved, so the expiry date is correct.
+              </p>
+            </div>
+          )}
 
           {manageableCategories.length > 0 && (
             <details className="sm:col-span-2 rounded-xl border border-line-soft bg-line-soft/30 px-3 py-2.5">

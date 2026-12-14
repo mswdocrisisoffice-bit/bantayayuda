@@ -238,8 +238,13 @@ distribution stock via `return_distribution_stock`) → restore from Archive.
 
 Triggers call `push_notification` for: household verified, aid assigned, batch
 household, donation recorded for a donor (generic message - no item or health
-details), donation distributed to donor, and comment replies. The UI reads them
-with `NotificationBell` and `PortalInboxBell`.
+details), donation distributed to donor, and comment replies. `admin_send_message`
+also writes an `admin_message` notification when staff start a new thread.
+
+The donor and household portals read notifications with `NotificationBell`. The
+admin portal uses `AdminInboxBell` (comments waiting for a reply) and the
+`AdminMessages` page (all threads). `PortalInboxBell` is an older chat-style
+variant that is not mounted in any route.
 
 ### Data privacy (RA 10173)
 

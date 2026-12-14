@@ -25,6 +25,22 @@ export function isUnspecifiedBarangay(value) {
   return UNSPECIFIED_KEYS.has(normalizeBarangayName(value))
 }
 
+/* The 22 barangays of Manolo Fortich. Keep in step with BARANGAY_POSITIONS
+   (the map needs coordinates, this list only needs names). */
+export const OFFICIAL_BARANGAYS = [
+  'Agusan Canyon', 'Alae', 'Dahilayan', 'Dalirig', 'Damilag', 'Diclum',
+  'Guilang-guilang', 'Kalugmanan', 'Lindaban', 'Lingion', 'Lunocan', 'Maluko',
+  'Mambatangan', 'Mampayag', 'Mantibugao', 'Minsuro', 'San Miguel', 'Sankanan',
+  'Santiago', 'Santo Niño', 'Tankulan', 'Ticala',
+]
+
+/** True when the name belongs to one of Manolo Fortich's 22 barangays. */
+export function isOfficialBarangay(value) {
+  const key = normalizeBarangayName(value)
+  if (!key) return false
+  return OFFICIAL_BARANGAYS.some((name) => normalizeBarangayName(name) === key)
+}
+
 /**
  * Look up a household's barangay from the beneficiary registry, by household id
  * first and then by household-head name. Used when a distribution row was saved

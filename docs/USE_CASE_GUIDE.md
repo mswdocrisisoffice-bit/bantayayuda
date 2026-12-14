@@ -1,37 +1,47 @@
 # BantayAyuda - Use Case Guide
 
-> Companion to `docs/SYSTEM_ARCHITECTURE.md`. Hand both files to Claude before
-> asking it to add, change, or review a feature. This guide describes **who does
-> what, when, and what must stay true afterwards**; the architecture guide
+> Companion to `docs/SYSTEM_ARCHITECTURE.md`. This guide lists **what the system
+> can do, who does it, and how the functions connect**. The architecture guide
 > describes how the code is built.
 
 ## 1. Purpose and scope
 
 BantayAyuda is a relief-goods and aid-distribution tracking PWA for the MSWDO of
-Manolo Fortich, Bukidnon (22 barangays). This document covers:
+Manolo Fortich, Bukidnon (22 barangays).
+
+This document covers:
 
 - Every actor that interacts with the system
-- Every user-visible use case (goal, trigger, flow, exceptions, result)
-- System/background use cases (triggers, RLS, offline sync, notifications)
-- Business invariants that no change may break
-- Out-of-scope behaviour, so Claude does not invent features
+- Every user-facing function (use case), with its goal, flow, exceptions, and result
+- The connections between use cases, especially the shared messaging and
+  notification module
+- Business rules that no change may break
+- Out-of-scope behaviour, so no one invents features
 
 It is **not** a UI specification. Labels and layouts may change; the flows and
 rules below are the contract.
 
+It is also **not** an infrastructure document. Deployment, hosting, service
+workers, database internals, and migration history belong in
+`docs/SYSTEM_ARCHITECTURE.md` and are not use cases.
+
 ---
 
-## 2. Actors and stakeholders
+## 2. Actors
+
+The four people actors below appear in the use case diagrams. Supabase is the
+supporting system in the context diagram and is not a user actor.
 
 | Actor | Type | Description |
 | --- | --- | --- |
 | **Public visitor** | Primary | Anyone on the landing page. No account. Sees only confirmed, public, non-archived donations and barangay coverage. |
-| **Donor** | Primary | Registered account with `profiles.role = 'donor'`. Can see their donations, distribution status, news, and leave notes. |
-| **Household head / beneficiary** | Primary | Registered account with `profiles.role = 'beneficiary'` linked to one `beneficiaries` row. Receives aid and shows a QR code. |
-| **MSWDO staff / admin** | Primary | Account with `profiles.role = 'admin'`. Records donations, verifies households, assigns/releases aid, manages stock, reports, news, and archives. |
-| **Supabase** | Supporting system | Auth (email/password), PostgreSQL + Row Level Security, Storage (`avatars`, `news`), Realtime. |
-| **Service worker / PWA** | Supporting system | Caches the app shell, queues offline donation writes, enables installation. |
-| **Vercel / static host** | Supporting system | Serves the built SPA and rewrites deep links to `index.html`. |
+| **Donor** | Primary | Registered account with `profiles.role = 'donor'`. Can see their donations, distribution status, news, notifications, and leave notes for the MSWDO. |
+| **Household head / beneficiary** | Primary | Registered account with `profiles.role = 'beneficiary'` linked to one `beneficiaries` row. Receives aid, shows a QR code, and can message the MSWDO. |
+| **MSWDO staff / admin** | Primary | Account with `profiles.role = 'admin'`. Records donations, verifies households, assigns/releases aid, manages stock, reports, news, messages, and archives. |
+| **Supabase** | Supporting system | Auth (email/password), PostgreSQL + Row Level Security, Storage (`avatars`, `news`), Realtime. Not a user; it has no use cases of its own. |
+
+The PWA service worker and Vercel/static hosting are part of how the app runs.
+They are described in the architecture guide, not here.
 
 **Stakeholder goals**
 
@@ -48,113 +58,183 @@ rules below are the contract.
 
 ```mermaid
 flowchart LR
-  PV[Public visitor] -->|browse| SYS
-  D[Donor] -->|login, view, comment| SYS
+  PV[Public visitor] -->|browse, read notice| SYS
+  D[Donor] -->|register, view, message| SYS
   H[Household / beneficiary] -->|register, view QR, message| SYS
-  S[MSWDO staff] -->|manage| SYS
-  SYS[BantayAyuda PWA] -->|auth, data, storage| SB[(Supabase)]
-  SYS -->|offline cache / queue| SW[Service worker]
-  SYS -->|served by| VH[Vercel / static host]
+  S[MSWDO staff / admin] -->|manage, reply| SYS
+  SYS[BantayAyuda PWA] -->|auth, data, storage, realtime| SB[(Supabase)]
 ```
 
 ---
 
 ## 4. Use case map
 
+The map shows the functions and the connections between them. The shared
+messaging module sits in the middle because the donor dashboard, the household
+dashboard, and the admin Messages page all use it.
+
 ```mermaid
 flowchart TB
-  subgraph Public
+  PV([Public visitor])
+  DN([Donor])
+  HH([Household / beneficiary])
+  AD([MSWDO staff / admin])
+
+  subgraph Access[1. Access and accounts]
     P1[UC-P01 Browse public dashboard]
     P2[UC-P02 Choose a portal]
-  end
-  subgraph Donor
-    D1[UC-D01 Register / sign in]
+    P3[UC-P03 Read the privacy notice]
+    D1[UC-D01 Register or sign in as donor]
     D2[UC-D02 View donor dashboard]
-    D3[UC-D03 Track distribution status]
-    D4[UC-D04 Comment on a donation]
-  end
-  subgraph Household
+    D5[UC-D05 Reset or change a password]
     H1[UC-H01 Register household]
     H2[UC-H02 Complete household details]
-    H3[UC-H03 View aid and QR]
-    H4[UC-H04 View aid history]
-    H5[UC-H05 Message the MSWDO]
+    H6[UC-H06 Manage privacy settings and requests]
+    A1[UC-A01 Staff sign in and PIN lock]
   end
-  subgraph Staff
-    A1[UC-A01 Sign in and PIN lock]
-    A2[UC-A02 Overview dashboard]
-    A3[UC-A03 Record / correct / archive donation]
+
+  subgraph Aid[2. Aid lifecycle]
+    A3[UC-A03 Record, correct or archive a donation]
+    A11[UC-A11 Manage inventory]
     A4[UC-A04 Verify household]
     A5[UC-A05 Assign aid individually]
     A6[UC-A06 Plan batch distribution]
+    H3[UC-H03 View aid and QR]
     A7[UC-A07 Release aid by QR]
     A8[UC-A08 Decline assigned aid]
     A9[UC-A09 Configure aid limits]
     A10[UC-A10 Review distribution record]
-    A11[UC-A11 Manage inventory]
-    A12[UC-A12 Reports / RIS / report generator]
-    A13[UC-A13 Reply to messages]
+    A12[UC-A12 Reports, RIS and report generator]
+    D3[UC-D03 Track distribution status]
+    H4[UC-H04 View aid history]
+  end
+
+  subgraph Shared[3. One shared module: messages and notifications]
+    M1[UC-M01 Send, receive and reply to messages]
+    M2[UC-M02 See notifications in the bell]
+  end
+
+  subgraph Admin[4. Other staff functions]
+    A2[UC-A02 Overview dashboard]
     A14[UC-A14 Publish news]
-    A15[UC-A15 Archive / restore / delete forever]
+    A15[UC-A15 Archive, restore or delete forever]
     A16[UC-A16 Manage donor registry]
-    A17[UC-A17 Transfer / deceased / archive household]
+    A17[UC-A17 Transfer, mark deceased or archive a household]
     A18[UC-A18 Manage staff profile]
-    A19[UC-A19 Handle sensitive data - RA 10173]
+    A19[UC-A19 Handle sensitive personal data]
+    A20[UC-A20 Read the user manual]
   end
-  subgraph System
-    S1[UC-S01 Stock sync]
-    S2[UC-S02 Aid-limit enforcement]
-    S3[UC-S03 Duplicate-batch prevention]
-    S4[UC-S04 Notifications]
-    S5[UC-S05 Offline queue and sync]
-    S6[UC-S06 Portal separation and RLS]
-    S7[UC-S07 Realtime refresh]
-  end
+
+  PV --> P1 & P2 & P3
+  DN --> D1 & D2 & D3 & D5 & M1 & M2
+  HH --> H1 & H2 & H3 & H4 & H6 & M1 & M2
+  AD --> A1 & A2 & A3 & A4 & A5 & A6 & A7 & A8 & A9 & A10 & A11 & A12 & A14 & A15 & A16 & A17 & A18 & A19 & A20 & M1 & M2
+
+  A3 --> A11
+  A4 --> A5 & A6
+  A5 --> H3
+  A6 --> H3
+  H3 --> A7
+  A7 --> A10 & D3 & H4
+  A8 --> A9
+  A9 --> A5 & A7
+  A10 --> A12
+  A15 --> A3 & A10 & A16 & A17
+  A16 --> D1
+  A17 --> A4
+  A14 --> D2
+  M1 --> M2
+  H6 --> A19
+  A19 --> A15
 ```
+
+**Reading the connections**
+
+- A donation recorded by staff (UC-A03) becomes inventory (UC-A11).
+- Verifying a household (UC-A04) unlocks individual or batch aid assignment
+  (UC-A05, UC-A06).
+- Assignment puts a QR on the household dashboard (UC-H03).
+- Releasing that QR (UC-A07) feeds the distribution record (UC-A10), the donor
+  status (UC-D03), and the household history (UC-H04).
+- Messaging (UC-M01) always produces a notification (UC-M02) for the other side.
+- A privacy request from a household (UC-H06) is reviewed by staff (UC-A19) and
+  carried out through Archive (UC-A15).
+
+### 4.1 Use case relationships
+
+| Base use case | Relationship | Related use case | Why |
+| --- | --- | --- | --- |
+| UC-A05 Assign aid individually | `<<include>>` | UC-A04 Verify household | An unverified household is verified during the flow. |
+| UC-A06 Plan batch distribution | `<<include>>` | UC-A04 Verify household | Unverified households in the batch are verified automatically. |
+| UC-A07 Release aid by QR | `<<include>>` | Aid-limit guard (section 8) | The database rejects an over-limit release. |
+| UC-A05 Assign aid individually | `<<include>>` | Aid-limit guard (section 8) | The database rejects an over-limit assignment. |
+| UC-M01 Messaging | `<<include>>` | UC-M02 Notifications | A reply, or a new staff message, creates a bell notification. |
+| UC-H03 View aid and QR | `<<include>>` | UC-M02 Notifications | Assignment notifies the household. |
+| UC-H06 Privacy requests | `<<extend>>` | UC-A19 Sensitive data | Staff resolve requests only when one is filed. |
+| UC-A19 Sensitive data | `<<extend>>` | UC-A15 Archive | Erasure is carried out through archive/delete forever. |
+| UC-D03 Track distribution status | `<<extend>>` | UC-A07 Release aid by QR | Status changes when aid is released. |
 
 ---
 
 ## 5. Use case catalog
 
-| ID | Use case | Primary actor | Goal | Priority |
+### 5.1 Access and accounts
+
+| ID | Function | Actor(s) | Entry point | Priority |
 | --- | --- | --- | --- | --- |
-| UC-P01 | Browse public dashboard | Public visitor | See public donations, map, totals | High |
-| UC-P02 | Choose a portal | Public visitor | Reach donor / beneficiary / admin login | High |
-| UC-D01 | Register or sign in as donor | Donor | Get a donor session | High |
-| UC-D02 | View donor dashboard | Donor | See own donations, status, news | High |
-| UC-D03 | Track distribution status | Donor / public | See where a donation went | Medium |
-| UC-D04 | Comment on a donation | Donor | Ask or note something to staff | Medium |
-| UC-H01 | Register household | Household | Create account + household row | High |
-| UC-H02 | Complete household details | Household | Keep registry data current | High |
-| UC-H03 | View aid and QR | Household | Know what aid is ready and show QR | High |
-| UC-H04 | View aid history | Household | See past aid | Medium |
-| UC-H05 | Message the MSWDO | Household | Ask staff a question | Medium |
-| UC-A01 | Staff sign in and PIN lock | Staff | Secure workspace access | High |
-| UC-A02 | Overview dashboard | Staff | Snapshot of operations | Medium |
-| UC-A03 | Record / correct / archive donation | Staff | Keep stock and records accurate | High |
-| UC-A04 | Verify household | Staff | Confirm a household is real | High |
-| UC-A05 | Assign aid individually | Staff | Give a QR to one household | High |
-| UC-A06 | Plan batch distribution | Staff | Give aid to many households at once | High |
-| UC-A07 | Release aid by QR | Staff | Hand over aid and record it | High |
-| UC-A08 | Decline assigned aid | Staff | Cancel a wrong assignment | Medium |
-| UC-A09 | Configure aid limits | Staff | Cap aid per household | Medium |
-| UC-A10 | Review distribution record | Staff | Audit what was actually released | High |
-| UC-A11 | Manage inventory | Staff | See stock on hand and expiries | High |
-| UC-A12 | Reports, RIS, report generator | Staff | Produce official documents | Medium |
-| UC-A13 | Reply to messages | Staff | Answer donors/households | Medium |
-| UC-A14 | Publish news | Staff | Inform donors | Low |
-| UC-A15 | Archive / restore / delete | Staff | Remove and recover records safely | High |
-| UC-A16 | Manage donor registry | Staff | Keep donor accounts tidy | Medium |
-| UC-A17 | Transfer / deceased / archive household | Staff | Handle household lifecycle | Medium |
-| UC-A18 | Manage staff profile | Staff | Set the name on records | Low |
-| UC-A19 | Handle sensitive donation data (RA 10173) | Staff | Lawful, consented blood/health data | High |
-| UC-S01 | Stock synchronization | System | Move stock only through donations | Critical |
-| UC-S02 | Aid-limit enforcement | System | Block over-limit aid | Critical |
-| UC-S03 | Duplicate-batch prevention | System | One donation/household per active batch | High |
-| UC-S04 | Push notifications | System | Tell users about events | Medium |
-| UC-S05 | Offline queue and sync | System | Never lose an offline donation | High |
-| UC-S06 | Portal separation and RLS | System | Enforce access in the database | Critical |
-| UC-S07 | Realtime refresh | System | Show changes without reload | Medium |
+| UC-P01 | Browse public dashboard | Public visitor | `/` | High |
+| UC-P02 | Choose a portal | Public visitor | `/` | High |
+| UC-P03 | Read the privacy notice | Anyone | `/privacy` | Medium |
+| UC-D01 | Register or sign in as donor | Donor | `/donor/login` | High |
+| UC-D02 | View donor dashboard | Donor | `/donor/dashboard` | High |
+| UC-D03 | Track distribution status | Donor / public | `/donor/status` | Medium |
+| UC-D05 | Reset or change a password | Donor / household | `/reset-password?role=…`, Settings · Security | Medium |
+| UC-H01 | Register household | Household | `/beneficiary/register` | High |
+| UC-H02 | Complete household details | Household | `/beneficiary/dashboard` → Settings · Profile | High |
+| UC-H03 | View aid and QR | Household | `/beneficiary/dashboard` → My aid & QR | High |
+| UC-H04 | View aid history | Household | `/beneficiary/history` | Medium |
+| UC-H06 | Manage privacy settings and requests | Household | Settings · Privacy | High |
+| UC-A01 | Staff sign in and PIN lock | Staff | `/admin/login`, `PinGate` | High |
+
+### 5.2 Aid lifecycle
+
+| ID | Function | Actor(s) | Entry point | Priority |
+| --- | --- | --- | --- | --- |
+| UC-A03 | Record, correct or archive a donation | Staff | `/admin/donations`, `/admin/inventory` | High |
+| UC-A04 | Verify household | Staff | `/admin/batches/individual` | High |
+| UC-A05 | Assign aid individually | Staff | Individual aid → Verify & assign | High |
+| UC-A06 | Plan batch distribution | Staff | `/admin/batches` | High |
+| UC-A07 | Release aid by QR | Staff | `/admin/distribution` | High |
+| UC-A08 | Decline assigned aid | Staff | Release aid review | Medium |
+| UC-A09 | Configure aid limits | Staff | `/admin/aid-limits` | Medium |
+| UC-A10 | Review distribution record | Staff | `/admin/distribution-record` | High |
+| UC-A11 | Manage inventory | Staff | `/admin/inventory` | High |
+| UC-A12 | Reports, RIS and report generator | Staff | `/admin/reports`, `/admin/ris`, `/admin/report-generator` | Medium |
+
+### 5.3 Shared module (all three account roles)
+
+| ID | Function | Actor(s) | Entry point | Priority |
+| --- | --- | --- | --- | --- |
+| UC-M01 | Send, receive and reply to messages | Donor, Household, Staff | Donor note panel, Household message panel, `/admin/messages` | High |
+| UC-M02 | See notifications in the bell | Donor, Household, Staff | `NotificationBell`, `AdminInboxBell` | Medium |
+
+**UC-M01 is one use case, not three.** The bell is one module with one
+conversation model and three entry points (donor, household, admin). The old
+per-portal wording ("comment on a donation", "message the MSWDO", "reply to
+messages") describes the same function from three sides and is merged here.
+
+### 5.4 Other staff functions
+
+| ID | Function | Actor(s) | Entry point | Priority |
+| --- | --- | --- | --- | --- |
+| UC-A02 | Overview dashboard | Staff | `/admin/dashboard` | Medium |
+| UC-A14 | Publish news | Staff | `/admin/news` | Low |
+| UC-A15 | Archive, restore or delete forever | Staff | `/admin/archive` | High |
+| UC-A16 | Manage donor registry | Staff | Reports → Donor registry | Medium |
+| UC-A17 | Transfer, mark deceased or archive household | Staff | Beneficiary registry | Medium |
+| UC-A18 | Manage staff profile | Staff | `/admin/staff-profile` | Low |
+| UC-A19 | Handle sensitive personal data (RA 10173) | Beneficiary, donor, Staff | Privacy screens, donation form, privacy card | High |
+| UC-A20 | Read the user manual | Staff | `/admin/manual` | Low |
 
 ---
 
@@ -167,7 +247,8 @@ flowchart TB
 - **Preconditions:** None.
 - **Main flow:**
   1. Visitor opens `/`.
-  2. System shows role entry points and the public feed/map.
+  2. System shows role entry points, programme information, and the public
+     feed/map.
   3. System lists only **confirmed**, **public**, **non-archived** donations with
      donor names masked to the first letter.
   4. Visitor may open the barangay map of the 22 barangays.
@@ -188,6 +269,15 @@ flowchart TB
 - **Rules:** Portals stay visually and functionally separate (green donor, blue
   beneficiary, red admin).
 
+### UC-P03 - Read the privacy notice
+
+- **Actor:** Anyone. **Screens:** `/privacy` (`PrivacyNotice.jsx`).
+- **Goal:** Know what personal data is collected, why, how it is protected, how
+  long it is kept, and what rights the person has.
+- **Main flow:** Visitor or account holder opens `/privacy` and reads the notice.
+- **Rules:** The notice is public and needs no account. Consent from an account is
+  recorded separately (UC-A19).
+
 ---
 
 ### UC-D01 - Register or sign in as donor
@@ -197,7 +287,8 @@ flowchart TB
 - **Preconditions:** None for registration.
 - **Main flow (register):**
   1. Donor switches to Register.
-  2. Enters name, email, password, confirmation.
+  2. Enters full name, username, barangay, email, password, and confirmation;
+     optionally picks a preset avatar or uploads one.
   3. System checks password strength and match.
   4. `supabase.auth.signUp` creates `auth.users`; trigger `handle_new_user`
      creates `profiles` with `role = 'donor'`.
@@ -215,14 +306,18 @@ flowchart TB
 
 - **Actor:** Donor. **Screens:** `/donor/dashboard` (`DonorDashboard.jsx`,
   `PortalThemeScope`).
-- **Goal:** See own donations, their distribution status, news, and notes.
+- **Goal:** See own donations, their distribution status, news, notifications, and
+  notes.
 - **Preconditions:** Signed in as donor.
 - **Main flow:**
-  1. System loads the donor's profile, donations, stock hints, news, and flags.
+  1. System loads the donor's profile, donations, stock hints, news, flags, and
+     notifications.
   2. Donor sees each donation and whether it was distributed.
   3. Donor sees the news carousel (one frame per photo, looping).
-  4. Donor can open distribution status and the message thread.
-- **Postconditions:** Read-only; theme preference may be saved per account.
+  4. Donor can open distribution status, the note thread per donation, and the
+     notification bell.
+  5. Donor can edit profile, avatar, theme, and password in Settings.
+- **Postconditions:** Read-only; profile and theme preferences may be saved.
 - **Rules:** RLS restricts rows to the donor's own data. The household name in
   distribution results is first-name only (`donor_donation_distribution`).
 
@@ -235,19 +330,24 @@ flowchart TB
   distribution state.
 - **Rules:** Never expose household full names or contact details.
 
-### UC-D04 - Comment on a donation
+### UC-D05 - Reset or change a password
 
-- **Actor:** Donor. **Screens:** Donor dashboard thread, `PortalInboxBell`.
-- **Goal:** Leave a note or question on a donation.
-- **Main flow:**
-  1. Donor writes a message (max 500 characters).
-  2. System inserts a `donation_flags` row with `donor_id`, optional
-     `donation_id`, `kind`, and `message`.
-  3. Admin sees it in the inbox bell / Messages; replies are stored on the same
-     row and pushed back to the donor.
-- **Postconditions:** One open flag exists until staff resolves/archives it.
-- **Rules:** A donor may only create/read their own flags; only admins may read
-  all flags and reply.
+- **Actor:** Donor or household. **Screens:** `DonorLogin.jsx`,
+  `BeneficiaryLogin.jsx` → `/reset-password` (`ResetPassword.jsx`), Settings →
+  Security (`PasswordSecurityCard.jsx`).
+- **Goal:** Get back into the account, or replace a known password.
+- **Main flow (forgotten password):**
+  1. Sign-in screen → **Forgot password?**
+  2. Enters the account email; Supabase sends a recovery link.
+  3. Link opens `/reset-password?role=donor` or `?role=beneficiary`.
+  4. Enters and confirms a new strong password.
+  5. Signs in again with the new password.
+- **Main flow (change password):** Signed in → Settings → Security → enter the
+  current and new password → save.
+- **Alternate flows:** Unknown email → no account is revealed. Expired link →
+  request a new one. Weak password → blocked by the strength checklist.
+- **Rules:** This route is for the donor and household portals. Staff PIN
+  recovery is not done here (see UC-A01).
 
 ---
 
@@ -258,7 +358,7 @@ flowchart TB
 - **Goal:** Create a beneficiary account and household registry row.
 - **Main flow:**
   1. Household enters name, username, email, password, barangay, and initial
-     household details.
+     household details, and accepts the Data Privacy Notice.
   2. `auth.signUp` creates the account; `handle_new_user` creates `profiles`
      with `role = 'beneficiary'`.
   3. System inserts one `beneficiaries` row linked to the user id.
@@ -270,8 +370,7 @@ flowchart TB
 
 ### UC-H02 - Complete household details
 
-- **Actor:** Household. **Screens:** `/beneficiary/dashboard` → Profile →
-  Household details.
+- **Actor:** Household. **Screens:** `/beneficiary/dashboard` → Settings · Profile.
 - **Goal:** Give staff accurate verification data.
 - **Main flow:**
   1. Household fills head's full name, barangay, address, contact number, 4Ps
@@ -283,17 +382,20 @@ flowchart TB
 
 ### UC-H03 - View aid and QR
 
-- **Actor:** Household. **Screens:** Beneficiary dashboard, "My aid & QR".
+- **Actor:** Household. **Screens:** Beneficiary dashboard → My aid & QR
+  (`BeneficiaryClaimForm.jsx`, `ClaimQr.jsx`).
 - **Goal:** Know what aid is ready and present the claim QR.
 - **Main flow:**
   1. Staff assigns aid → a `distributions` row with `serial_number`.
-  2. Dashboard refreshes in realtime.
-  3. Household sees item, quantity, status, the QR (`ClaimQr.jsx`) and the
-     readable code. QR payload is `BANTAYAYUDA-CLAIM:<serial_number>`.
+  2. Dashboard refreshes in realtime (and the bell shows the assignment).
+  3. Household sees item, quantity, status, the QR and the readable code. QR
+     payload is `BANTAYAYUDA-CLAIM:<serial_number>`.
   4. Household shows the QR to staff, who releases it.
 - **Alternate flows:** Aid declined → disappears from the dashboard and moves to
-  Archive. Aid released → shown as received, no QR.
-- **Rules:** The household cannot release its own aid; only staff can.
+  Archive. Aid released → shown as received, no QR. Household details missing →
+  panel asks them to complete the profile first.
+- **Rules:** The household cannot release its own aid; only staff can. The
+  household does not choose items or submit a claim.
 
 ### UC-H04 - View aid history
 
@@ -301,14 +403,21 @@ flowchart TB
 - **Goal:** See past and current aid records.
 - **Main flow:** List assigned/released/archived aid with dates and status.
 
-### UC-H05 - Message the MSWDO
+### UC-H06 - Manage privacy settings and requests
 
-- **Actor:** Household. **Screens:** Beneficiary dashboard message panel,
-  `PortalInboxBell`.
-- **Goal:** Ask staff a question.
-- **Main flow:** Household writes a message → `donation_flags` row with
-  `beneficiary_id` → admin replies → household sees the reply.
-- **Rules:** Same ownership rules as UC-D04.
+- **Actor:** Household. **Screens:** Settings · Privacy (`PrivacySettings.jsx`),
+  `/privacy`.
+- **Goal:** Exercise data-subject rights under RA 10173.
+- **Main flow:**
+  1. Household reads the current notice and accepts it if needed
+     (`record_my_consent` RPC).
+  2. Household can download their data as JSON.
+  3. Household can file a `privacy_requests` row: correction, erasure, access,
+     objection, or portability.
+  4. Staff review and resolve/reject the request with a note.
+- **Postconditions:** Consent timestamp/version or a privacy request is stored.
+- **Rules:** Erasure is carried out through Archive/delete forever, never by the
+  household directly.
 
 ---
 
@@ -341,7 +450,7 @@ flowchart TB
      covered.
   2. Barangay aid map.
   3. Stock alerts: out of stock, ≤ 10 units, expiring within 30 days.
-  4. Inbox bell for unanswered comments.
+  4. Inbox bell for unanswered messages (`AdminInboxBell`).
   5. Data refreshes every 30 seconds and on tab return; manual Refresh.
 - **Rules:** Archived records are excluded. Assigned aid counts as confirmed but
   only counts as received after release. Barangay spelling variants are merged.
@@ -354,7 +463,10 @@ flowchart TB
 - **Main flow (record):**
   1. Donations → Record donation.
   2. Choose category/item (priority list shows low/out-of-stock items).
-  3. Enter donor (or Anonymous), quantity, unit, expiry, barangay, recorder.
+  3. Enter donor (or Anonymous), quantity, unit, barangay, recorder, and the
+     date the donation was given. The expiry field appears only for items that
+     can expire (food, medicine, hygiene, blood); equipment, clothing, and
+     shelter items hide it.
   4. Optionally tick **Keep donor private**.
   5. For blood/health-related items, tick the **Data Privacy Act** consent box
      (see UC-A19).
@@ -365,13 +477,17 @@ flowchart TB
 - **Main flow (archive):** Archive the donation → `status = 'archived'`,
   `archived_at` set → stock decreases → hidden from inventory/reports/public.
 - **Alternate flows:** Offline → saved to the device queue and uploaded later
-  (UC-S05). Invalid quantity (zero/negative/fraction) → ignored by
+  (appendix 11.2). Invalid quantity (zero/negative/fraction) → ignored by
   `positive_whole_qty`.
 - **Postconditions:** `donations` and `inventory` agree.
 - **Rules:** Stock moves **only** through donations (confirmed insert,
   correction, archive/delete). Claims and releases never change stock. Blood or
   health-related items require the donor's explicit consent (RA 10173) before
-  the form can be submitted; never put medical details in public fields.
+  the form can be submitted; never put medical details in public fields. The
+  unit must match the item: housing items suggest `house`, and an impossible
+  pair (for example House with `mL`) is blocked instead of confirmed. Discrete
+  items cannot use weight/volume/length units; measured items may still be
+  packed in count units (rice in sacks).
 
 ### UC-A04 - Verify household
 
@@ -383,8 +499,10 @@ flowchart TB
   2. Staff check details and tap Verify.
   3. `verify_household` RPC marks it verified and pushes a notification.
 - **Postconditions:** Household is eligible for aid assignment.
-- **Rules:** Verification requires internet. Staff see last-seen/activity
-  (admin-only), never email/phone in that view.
+- **Rules:** Verification requires internet. The household barangay must be one
+  of the 22 barangays of Manolo Fortich; `verify_household` rejects anything
+  else. Staff see last-seen/activity (admin-only), never email/phone in that
+  view.
 
 ### UC-A05 - Assign aid individually
 
@@ -394,10 +512,11 @@ flowchart TB
 - **Preconditions:** Household verified (or auto-verified during the flow).
 - **Main flow:**
   1. Choose household, item, quantity, and donation source.
-  2. Aid-limit check runs (UC-S02).
+  2. Aid-limit check runs (section 8).
   3. System creates a `distributions` row: `serial_number`, status
      `confirmed`, `assigned_by`.
-  4. QR appears in the household's **My aid & QR** immediately.
+  4. QR appears in the household's **My aid & QR** immediately, and the
+     household gets a notification.
 - **Alternate flows:** Limit reached → assignment blocked with a warning.
   Existing unreleased QR for the same item → reused, not duplicated.
 - **Postconditions:** One assigned (unreleased) aid record.
@@ -419,7 +538,7 @@ flowchart TB
      `distributions.batch_id`.
   7. Move the batch Pending → Ongoing → Completed as aid is released.
 - **Alternate flows:** Donation or household already in another active batch →
-  rejected (UC-S03). Quantity exceeds donation/inventory → blocked.
+  rejected (section 8). Quantity exceeds donation/inventory → blocked.
   Reused QR → detached rather than deleted.
 - **Postconditions:** Batch with `batch_donations`, `batch_beneficiaries`, and
   linked distributions.
@@ -440,7 +559,7 @@ flowchart TB
 - **Alternate flows:** Already released → rejected (a QR releases once). Over
   limit → rejected. Unknown code → error.
 - **Postconditions:** Aid appears in the Distribution record; household sees it
-  as received.
+  as received; donor status and household history update.
 - **Rules:** Requires internet. Releasing never changes inventory.
 
 ### UC-A08 - Decline assigned aid
@@ -473,8 +592,7 @@ flowchart TB
 - **Goal:** Audit what was actually handed over.
 - **Main flow:** List every released QR with item, quantity, household,
   barangay, batch, release date/time, releasing staff, code. **What was
-  distributed** totals quantity per item/unit. Filter → print. (CSV export of
-  the open Reports tab is in UC-A12.)
+  distributed** totals quantity per item/unit. Filter → print.
 - **Rules:** Assigned but unreleased aid is excluded.
 
 ### UC-A11 - Manage inventory
@@ -496,21 +614,22 @@ flowchart TB
 - **Main flow:**
   - Date filter: Today, Yesterday, Last 7 days, This month, All time, or a
     custom From/To range. **Days with activity** jumps to one day.
-  - Tabs: Charts & insights, Weekly summary, Stock status, Beneficiaries,
+  - Tabs: Charts & insights, Summary, Stock status, Beneficiaries,
     Barangay summary, Donors, Donor registry.
-  - **Weekly summary:** Monday–Sunday totals (donations, items, aid assigned,
-    aid released, households served, donors) with per-day, per-barangay,
-    per-donor, and households-served tables; Previous / Next / This week
-    navigation. It ignores the date filter above.
+  - **Summary:** totals (donations, items, aid assigned, aid released,
+    households served, donors) and a grouped bar chart. Toggle **Days**,
+    **Weeks**, **Months**, or **Years**; Previous / Next / Latest move the
+    window. Per-barangay and per-donor activity are shown as ranked bars, and
+    households served as a list. It ignores the date filter above.
   - Beneficiaries: all registered households (including "No aid yet"),
     claimed vs unclaimed counts, walk-in records.
   - Barangay summary: donations from + aid given to each barangay in range.
   - Donors: each registered donor's donations grouped by item (all time).
   - **Download CSV** exports the open tab: beneficiaries, barangays, donors,
-    stock, registry, weekly summary, or the donations behind the charts.
+    stock, registry, summary, or the donations behind the charts.
   - Print report prints the formal report document (filtered donations,
-    distributions, inventory, beneficiaries, and date range). When the Weekly
-    summary tab is open, the weekly summary is printed before it.
+    distributions, inventory, beneficiaries, and date range). When the Summary
+    tab is open, the graphical summary is printed before it.
   - RIS: create, issue, track Requisition and Issue Slips.
   - Report generator: editable accomplishment report for print/PDF.
 - **Rules:** Staff reports keep full names (official use); public/donor views do
@@ -518,21 +637,88 @@ flowchart TB
   demand. CSV is plain text meant for Excel / Google Sheets; it is not a
   readable document when opened in Notepad or a code editor.
 
-### UC-A13 - Reply to messages
+---
 
-- **Actor:** Staff. **Screens:** `/admin/messages` (`AdminMessages.jsx`),
-  `AdminInboxBell`.
-- **Goal:** Answer donor/household notes.
-- **Main flow:** Open inbox → choose thread → reply → update flag status.
-- **Rules:** Admin-only page. Realtime subscription on `donation_flags`.
+### UC-M01 - Send, receive, and reply to messages (one shared module)
+
+- **Actors:** Donor, Household/beneficiary, MSWDO staff/admin.
+- **Screens / entry points (one module, three sides):**
+  - **Donor:** note form on each donation card in History (`FlagForm`), the
+    MSWDO reply shown under the note, and `NotificationBell` in the header.
+  - **Household:** **Message the MSWDO** panel on the beneficiary dashboard
+    (`BeneficiaryCommentForm`), the reply shown under each message, and
+    `NotificationBell`.
+  - **Staff:** `/admin/messages` (`AdminMessages.jsx`) and the
+    `AdminInboxBell` in the page header.
+- **Goal:** Keep one conversation between the MSWDO and each donor or
+  household, whichever side starts it.
+- **Trigger:** A person has a question or a correction, or staff needs to
+  contact a person.
+- **Main flow A - person writes, MSWDO replies:**
+  1. Donor or household writes a message (max 500 characters).
+  2. System inserts a `donation_flags` row with `donor_id` or
+     `beneficiary_id`, `kind`, and `message` (a donor note also stores
+     `donation_id`).
+  3. The admin inbox bell and Messages page update in realtime.
+  4. Staff open the conversation and write a reply.
+  5. Reply is saved to `donation_flags.admin_reply` + `replied_at`.
+  6. Trigger `notify_comment_reply` writes a `notifications` row
+     (`admin_reply`) with a link to the donor or household dashboard.
+  7. The person sees the reply under their message and in the bell.
+- **Main flow B - MSWDO writes first:**
+  1. Staff pick a donor or household in Messages.
+  2. If there is an unreplied comment, the text is saved as its reply.
+     Otherwise `admin_send_message(recipient, body, title)` writes an
+     `admin_message` notification with a link to that person's dashboard.
+  3. The person sees it in the bell.
+- **Alternate flows:**
+  - Empty message → send button disabled.
+  - Over 500 characters → blocked by the field.
+  - Archived comment → hidden from the inbox and the conversation.
+  - Admin sends to another admin → ignored by `admin_send_message` (only donor
+    and household recipients are allowed).
+  - `admin_send_message` missing in the database → the page says which
+    migration to run (`20261208_admin_inbox.sql`).
+- **Postconditions:** One thread per person; both sides see the latest state.
+- **Rules:**
+  - **The bell is one module, not one use case per portal.** The donor and
+    household portals share `NotificationBell`; the admin portal uses
+    `AdminInboxBell` plus the `AdminMessages` page.
+  - A person can read only their own messages (RLS on `donation_flags` and
+    `notifications`).
+  - Only staff can read all threads and reply.
+  - A reply notifies the owner once, and only when the reply text changes.
+  - Messages are short text; there are no attachments.
+  - Messages are not deleted by the sender; staff or Archive handle cleanup.
+
+### UC-M02 - See notifications in the bell
+
+- **Actors:** Donor, Household, Staff.
+- **Screens:** `NotificationBell.jsx` (donor and household, header and phone
+  nav), `AdminInboxBell.jsx` (admin header), `notifications.js`.
+- **Goal:** Notice aid, donation, and message events without reloading.
+- **Main flow:**
+  1. Bell loads the signed-in user's `notifications` rows.
+  2. A Supabase Realtime insert adds a new row immediately.
+  3. Unread count is shown as a badge (9+ above nine).
+  4. Tapping a row marks it read and follows its `link`.
+  5. **Mark all read** clears the badge.
+- **Notification types:** `household_verified`, `aid_assigned`,
+  `batch_assigned`, `donation_recorded`, `donation_distributed`,
+  `admin_message`, `admin_reply`, `new_comment`.
+- **Rules:** Notifications are per user and cascade on account deletion. The
+  admin bell is a count of comments waiting for a reply, not a copy of the
+  donor bell. Realtime is a convenience; RLS still decides what is visible.
+
+---
 
 ### UC-A14 - Publish news
 
 - **Actor:** Staff. **Screens:** `/admin/news` (`NewsTab.jsx`).
-- **Goal:** Inform donors.
+- **Goal:** Inform donors and the public.
 - **Main flow:** Create post (title, body, one or many photos uploaded to the
-  `news` bucket) → publish → shows in donor dashboard and admin overview through
-  `NewsCarousel`.
+  `news` bucket) → publish → shows in donor dashboard and admin overview
+  through `NewsCarousel`.
 - **Rules:** Only admins write to the `news` bucket.
 
 ### UC-A15 - Archive, restore, or delete forever
@@ -540,23 +726,26 @@ flowchart TB
 - **Actor:** Staff. **Screens:** `/admin/archive` (`ArchiveTab.jsx`).
 - **Goal:** Remove records without losing history, and purge when intended.
 - **Main flow:**
-  1. Lists archived donations, distributions, beneficiaries, comments, donors.
-  2. **Restore** clears the archive fields and re-runs stock sync where relevant.
+  1. Lists archived donations, distributions, beneficiaries, comments, and
+     donors.
+  2. **Restore** clears the archive fields and re-runs stock sync where
+     relevant.
   3. **Delete forever** calls `delete_archived_record(kind, id)`.
 - **Postconditions:** Restored records return to live lists; deleted records are
   gone permanently.
 - **Rules:** Permanent deletion is irreversible and must be confirmed. Archiving
-  a confirmed donation removes its stock.
+  a confirmed donation removes its stock. Comments in Archive are donor and
+  household messages that were already addressed.
 
 ### UC-A16 - Manage donor registry
 
 - **Actor:** Staff. **Screens:** Reports → Donor registry (`DonorRegistry.jsx`,
   `PrivateDonorList.jsx`).
 - **Goal:** Keep donor accounts and privacy settings tidy.
-- **Main flow:** View donors; enable a private donation for the aid-source picker
-  (shows first initial only); archive a donor (`profiles.archived_at`); restore;
-  delete forever (`admin_delete_donor` → removes login, keeps donations with
-  `donor_id = null`).
+- **Main flow:** View donors; enable a private donation for the aid-source
+  picker (shows first initial only); archive a donor (`profiles.archived_at`);
+  restore; delete forever (`admin_delete_donor` → removes login, keeps donations
+  with `donor_id = null`).
 - **Rules:** Archived donors cannot sign in. Historical donations must survive
   account deletion.
 
@@ -569,6 +758,11 @@ flowchart TB
   (`status = 'archived'`, may return distribution stock via
   `return_distribution_stock`) → restore from Archive if needed.
 - **Rules:** Archived households are excluded from active lists and batches.
+  A transfer can only target one of the 22 barangays of Manolo Fortich (the
+  registry uses a fixed list), and a household outside the municipality cannot
+  be verified, assigned aid, or released aid. If a household's barangay is
+  outside the 22 (for example, a transfer to Cagayan de Oro), it is
+  automatically unverified.
 
 ### UC-A18 - Manage staff profile
 
@@ -595,8 +789,7 @@ flowchart TB
      `privacy_consent_version`).
   2. An existing account can accept the current notice in Settings → Privacy
      (`record_my_consent` RPC).
-  3. Anyone can read the full notice at `/privacy`: data collected, purpose,
-     security, retention, rights, and breach reporting.
+  3. Anyone can read the full notice at `/privacy`.
   4. A beneficiary can download their data (JSON) or file a `privacy_requests`
      row (correction, erasure, access, objection, portability).
   5. Staff review those requests in the privacy card on the Individual aid page
@@ -616,66 +809,87 @@ flowchart TB
   beneficiary lists to personal phones, chats, or email. Report breaches to the
   MSWDO data protection officer.
 
----
+### UC-A20 - Read the user manual
 
-### UC-S01 - Stock synchronization
-
-- **Trigger:** Insert/update/delete of a donation.
-- **Behaviour:** `sync_donation_stock`:
-  - confirmed insert → `adjust_inventory_stock(+qty)`
-  - update → `-old qty` then `+new qty`
-  - archive/delete → `-qty`
-- **Related:** `sync_inventory_expiration` keeps the earliest expiry.
-- **Rules:** Only positive whole numbers count. Never add stock for claims.
-
-### UC-S02 - Aid-limit enforcement
-
-- **Trigger:** Assign aid, release aid.
-- **Behaviour:** Database functions count assigned + released records in the
-  configured period and reject anything over the limit.
-- **Rules:** Never rely on the UI alone; RLS/guards are the boundary.
-
-### UC-S03 - Duplicate-batch prevention
-
-- **Trigger:** Adding a donation or household to an active batch.
-- **Behaviour:** Unique constraints + triggers reject duplicates; reused QRs are
-  detached, not deleted.
-
-### UC-S04 - Push notifications
-
-- **Trigger:** Household verified, aid assigned, batch household added, donation
-  distributed to donor, comment reply.
-- **Behaviour:** `push_notification` writes a `notifications` row; UI shows it in
-  `NotificationBell` / `PortalInboxBell`.
-- **Rules:** Notifications are per-user and cascaded on account deletion.
-
-### UC-S05 - Offline queue and sync
-
-- **Trigger:** Saving a donation while offline.
-- **Behaviour:** `offlineQueue.js` stores the write on the device and uploads it
-  when the connection returns; `OfflineStatus.jsx` shows the state.
-- **Rules:** Only donation entry is queueable. Verification, assignment, and QR
-  release require internet.
-
-### UC-S06 - Portal separation and RLS
-
-- **Trigger:** Every request.
-- **Behaviour:** `PortalGuard` + `checkPortalRole()` keep UI portals separate and
-  cache the role offline; PostgreSQL RLS is the real security boundary.
-- **Rules:** Never put the service key in the frontend. Every table has RLS with
-  explicit policies. Admin access uses `public.is_admin()`.
-
-### UC-S07 - Realtime refresh
-
-- **Trigger:** Aid assigned/released, new flag, etc.
-- **Behaviour:** Supabase realtime subscriptions refresh the beneficiary
-  dashboard and inbox bells without a reload.
-- **Rules:** Realtime is a UX convenience; correctness still comes from RLS and
-  database guards.
+- **Actor:** Staff. **Screens:** `/admin/manual` (`AdminManual.jsx`).
+- **Goal:** Learn a workflow without asking another staff member.
+- **Main flow:** Open the manual → search or expand a section → read steps,
+  tips, and warnings → optionally print all sections.
+- **Rules:** The manual is guidance only; it does not change data.
 
 ---
 
-## 7. Business invariants (must never break)
+## 7. Shared modules and connections
+
+### 7.1 Messages - one module, three portals
+
+```mermaid
+sequenceDiagram
+  actor D as Donor
+  actor H as Household
+  actor S as MSWDO staff
+  participant UI as Portal dashboard
+  participant DB as donation_flags
+  participant NT as notifications
+
+  D->>UI: Leave a note on a donation
+  UI->>DB: insert (donor_id, donation_id, kind=donor, message)
+  H->>UI: Message the MSWDO
+  UI->>DB: insert (beneficiary_id, kind=beneficiary, message)
+  DB-->>S: Admin inbox bell / Messages page (realtime)
+  S->>DB: update admin_reply, replied_at
+  DB->>NT: notify_comment_reply trigger
+  NT-->>D: admin_reply notification → /donor/dashboard
+  NT-->>H: admin_reply notification → /beneficiary/dashboard
+  S->>NT: admin_send_message (no open comment)
+  NT-->>D: admin_message notification
+  NT-->>H: admin_message notification
+```
+
+- There is **one** conversation model: `donation_flags` for messages that start
+  from a person, `notifications` for staff-initiated messages and replies.
+- The bell is the same function in every portal; only the component and the
+  entry point differ by role.
+- A reply to an existing note stays in the dashboard thread. A brand-new staff
+  message appears in the bell only, because there is no note to attach it to.
+
+### 7.2 Notifications
+
+- Written by `push_notification` from database triggers (verification,
+  assignment, batch, donation distributed, comment reply) and by
+  `admin_send_message`.
+- Read by `NotificationBell` (donor, household) and by the admin inbox bell for
+  waiting comments.
+- A row has a type, title, body, optional link, and `read_at`.
+
+### 7.3 Aid lifecycle chain
+
+```
+Donation recorded (A03)
+  → Inventory updated (A11)
+  → Household verified (A04)
+  → Aid assigned individually or by batch (A05 / A06)
+  → Household sees QR (H03)
+  → Staff releases by QR (A07)
+  → Distribution record (A10) + donor status (D03) + household history (H04)
+```
+
+This chain is why assignment must never touch stock and release must never touch
+stock: the donation already moved the stock once.
+
+### 7.4 News
+
+`NewsTab` (admin) → `news` bucket + `news` table → `NewsCarousel` in the donor
+dashboard and admin overview. No other portal shows news.
+
+### 7.5 Privacy
+
+`/privacy` notice → consent at beneficiary signup or in Settings → data download
+or `privacy_requests` → staff privacy card → resolve, or erase through Archive.
+
+---
+
+## 8. Business invariants (must never break)
 
 1. **Stock moves only through donations** - confirmed insert, correction,
    archive/delete. Never through assignment, release, claims, or batches.
@@ -698,12 +912,16 @@ flowchart TB
 11. **Sensitive personal information needs explicit consent** - blood/health
     donations are blocked until staff attest the donor's consent (RA 10173),
     and medical details never go in public fields.
+12. **Messages stay private to their owner** - a donor or household sees only
+    their own thread; only staff see all threads. A reply notifies the owner
+    once.
 
 ---
 
-## 8. Out of scope / non-goals
+## 9. Out of scope / non-goals
 
-- Beneficiaries choosing items or submitting claims (staff assign aid).
+- Beneficiaries choosing items or submitting claims (staff assign aid; the
+  household panel only shows the assigned QR).
 - A custom backend server (the browser talks directly to Supabase).
 - Donor self-service account deletion (admin-driven).
 - Editing old migrations (always add a new idempotent migration).
@@ -711,44 +929,39 @@ flowchart TB
 - Storing the service-role key in the frontend.
 - Scheduled or emailed reports (no server; reports are generated on demand).
 - Storing a consent timestamp for blood donations (no schema change yet).
+- Message attachments, message editing, or self-deletion by the sender.
+- Separate bells or separate message use cases per portal - it is one module.
 
 ---
 
-## 9. Use case → code map
+## 10. Use case → code map
 
 | Area | Screens | Libraries / database |
 | --- | --- | --- |
-| Public | `LandingPage.jsx` | public RPC/view, `BarangayMap.jsx` |
-| Donor | `donor/*.jsx` | `donorDisplay.js`, `donor_donation_distribution` |
-| Household | `beneficiary/*.jsx` | `familyOptions.js`, `claimQr.js`, `ClaimQr.jsx` |
+| Public | `LandingPage.jsx`, `PrivacyNotice.jsx` | public RPC/view, `BarangayMap.jsx` |
+| Donor | `DonorLogin.jsx`, `DonorDashboard.jsx`, `DistributionStatus.jsx`, `ResetPassword.jsx` | `donorDisplay.js`, `donor_donation_distribution` |
+| Household | `BeneficiaryLogin.jsx`, `BeneficiaryRegister.jsx`, `BeneficiaryDashboard.jsx`, `AidHistory.jsx` | `familyOptions.js`, `claimQr.js`, `ClaimQr.jsx`, `BeneficiaryClaimForm.jsx` |
 | Data privacy | `BeneficiaryRegister.jsx`, `PrivacyNotice.jsx`, `PrivacySettings.jsx`, `PrivacyRequestsCard.jsx` | `privacy.js`, `record_my_consent`, `privacy_requests`, RA 10173 consent UI |
 | Staff auth | `AdminLogin.jsx`, `AdminLayout.jsx`, `PinGate.jsx` | `portalRole.js`, `staffIdentity.js` |
 | Donations / stock | `DonationsTab.jsx`, `InventoryTab.jsx` | `sync_donation_stock`, `adjust_inventory_stock`, `quantity.js`, `expiry.js`, RA 10173 consent UI |
 | Aid assignment | `BeneficiaryRegistryTab.jsx`, `VerifyAssignModal.jsx`, `BatchManagementTab.jsx` | `verify_household`, `aidLimits.js`, `aidStatus.js` |
 | Aid release | `ReviewDistributionsTab.jsx`, `QrScanField.jsx` | `release_distribution`, `claimQr.js` |
 | Records / reports | `DistributionRecordTab.jsx`, `ReportsTab.jsx`, `ReportGenerator.jsx`, `RisTab.jsx` | `print.js`, `inventoryReturns.js` |
-| Messages / news | `AdminMessages.jsx`, `AdminInboxBell.jsx`, `NewsTab.jsx` | `adminInbox.js`, `notifications.js` |
+| **Messages / notifications** | `AdminMessages.jsx`, `AdminInboxBell.jsx`, `NotificationBell.jsx`, donor and household message panels | `adminInbox.js`, `notifications.js`, `donation_flags`, `notifications`, `admin_send_message`, `notify_comment_reply` |
+| News | `NewsTab.jsx`, `NewsCarousel.jsx` | `news` table and bucket |
 | Archive | `ArchiveTab.jsx` | `delete_archived_record` |
+| Manual | `AdminManual.jsx` | static guide content |
 | Offline / PWA | `OfflineStatus.jsx` | `offlineQueue.js`, `vite-plugin-pwa` |
 
----
-
-## 10. How Claude should use this guide
-
-1. Identify the use case(s) affected by the request.
-2. Read the matching screen(s), library, and migration(s).
-3. Check the **Rules** of that use case and the **Business invariants**.
-4. Keep the change inside the use case's scope - do not add features that are
-   listed as out of scope.
-5. If the database changes, add a new idempotent migration and state which one
-   must be run in Supabase.
-6. Run `npm run build` before finishing.
-7. Summarize which use case changed, which files changed, and which migration
-   must be run.
+`PortalInboxBell.jsx` is an older chat-style bell variant that is not mounted in
+any route. The live module is `NotificationBell` (donor and household) plus
+`AdminInboxBell` and `AdminMessages` (staff).
 
 ---
 
-## 11. Coverage checklist (capstone / defense topics)
+## 11. Appendices
+
+### 11.1 Coverage checklist (capstone / defense topics)
 
 Status legend: **Covered** = implemented · **Partial** = implemented with a known
 gap · **Design** = handled by design, not measured · **Gap** = not implemented.
@@ -772,14 +985,15 @@ gap · **Design** = handled by design, not measured · **Gap** = not implemented
 | Sensitive info not leaked / misused / shared without consent | Partial | RLS, private flags, blood consent, `/privacy` notice | RLS and masked public views protect data; blood/health entries require consent. 4Ps status still has no separate consent step. |
 | Beneficiary dies after registration | Covered | `20261203_beneficiary_transfer_deceased.sql` | Mark deceased, blocked from aid, restorable. |
 | Beneficiary relocates after registration | Covered | Same migration | Barangay transfer keeps `previous_barangay` and `barangay_changed_at`. |
+| Messages connected across donor, household, admin | Covered | UC-M01, UC-M02, `donation_flags`, `notifications`, `admin_send_message`, `notify_comment_reply` | One module; the bell is shared by role, not duplicated per portal. |
 
-### 11.1 Offline capability and sync
+### 11.2 Offline capability and sync
 
 **Works offline (admin device):**
 
 - Viewing the cached app shell (PWA) and previously cached lists.
-- Recording a donation in `DonationsTab` - stored in IndexedDB (`bantayayuda-offline`)
-  and uploaded later.
+- Recording a donation in `DonationsTab` - stored in IndexedDB
+  (`bantayayuda-offline`) and uploaded later.
 
 **Does not work offline:**
 
@@ -787,6 +1001,7 @@ gap · **Design** = handled by design, not measured · **Gap** = not implemented
 - Verifying a household, assigning aid, or releasing a QR.
 - Creating a new donation category/item (it is saved to Supabase).
 - Fresh reports or inventory reads that are not cached.
+- Sending or reading messages in realtime (the cached list may still show).
 
 **How sync works (`offlineQueue.js`):**
 
@@ -804,7 +1019,7 @@ gap · **Design** = handled by design, not measured · **Gap** = not implemented
 the PWA loses pending entries. There is no conflict merge because queued items
 are inserts only.
 
-### 11.2 Peak load in a major disaster
+### 11.3 Peak load in a major disaster
 
 There is no load test or capacity plan in the repository. Facts that matter:
 
@@ -820,7 +1035,7 @@ queries, realtime subscriptions, storage uploads, and simultaneous releases.
 Recommended before claiming capacity: a load test, indexes on hot columns
 (`household_id`, `serial_number`), paginating Reports, and monitoring Supabase.
 
-### 11.3 Conflicts and concurrency
+### 11.4 Conflicts and concurrency
 
 - **Two donors, same barangay:** no conflict exists. Each donation is an
   independent row; the barangay is just a field. Both are recorded.
@@ -833,9 +1048,11 @@ Recommended before claiming capacity: a load test, indexes on hot columns
   second staff member gets "already released".
 - **Batch duplicates:** unique constraints reject the same donation or household
   in two active batches.
-- There is no optimistic version column and no offline conflict merge.
+- **Messages:** each note is its own row; a reply updates that row. Realtime and
+  reloads show the newest text. There is no optimistic version column.
+- There is no offline conflict merge.
 
-### 11.4 Data privacy (RA 10173)
+### 11.5 Data privacy (RA 10173)
 
 **Personal data the system collects**
 
@@ -848,6 +1065,7 @@ Recommended before claiming capacity: a load test, indexes on hot columns
 | Donations and aid records | `donations`, `distributions` |
 | Blood/health-related items | `donations` (with the consent box; the consent itself is not stored per donation) |
 | Consent timestamp + notice version | `profiles.privacy_consent_at`, `profiles.privacy_consent_version` |
+| Messages and replies | `donation_flags`, `notifications` |
 
 **Not collected:** date of birth (only age for family members), government IDs,
 or e-signatures. Printed RIS/report signature lines are signed by hand.
@@ -874,7 +1092,7 @@ staff resolve.
    breach-response procedure and a named Data Protection Officer are still
    needed.
 
-### 11.5 Beneficiary death or relocation
+### 11.6 Beneficiary death or relocation
 
 - **Death:** staff tap **Mark deceased** with an optional note
   (`deceased_at`, `status_note`). The household stays visible with a Deceased
@@ -886,3 +1104,15 @@ staff resolve.
   it may return distribution stock to inventory. It can be restored from the
   Archive page.
 
+---
+
+## 12. Maintaining this guide
+
+1. Add a function only when a screen or library actually provides it.
+2. Put shared behaviour (bell, messages, notifications, privacy) in one use
+   case, and list the portals as entry points - never one use case per portal.
+3. Draw the connection in section 4 when one use case feeds another.
+4. If the database changes, add a new idempotent migration and name it in the
+   code map.
+5. Run `npm run build` before finishing a code change.
+6. Update the coverage checklist only with measured evidence.

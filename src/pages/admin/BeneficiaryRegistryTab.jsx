@@ -6,6 +6,7 @@ import PageBanner from '../../components/ui/PageBanner.jsx'
 import { supabase } from '../../lib/supabase.js'
 import { RELATIONS, SEX_OPTIONS } from '../../lib/familyOptions.js'
 import { accountActivity, ACTIVITY_TONES } from '../../lib/lastSeen.js'
+import { OFFICIAL_BARANGAYS, isOfficialBarangay } from '../../lib/barangay.js'
 import {
   loadReturnableDistributions,
   returnDistributionsToInventory,
@@ -99,6 +100,7 @@ function EditHouseholdRow({ household, onCancel, onSaved }) {
       : [{ ...emptyMember }]
   )
   const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
 
   function update(field, value) {
     setForm((f) => ({ ...f, [field]: value }))
@@ -117,6 +119,13 @@ function EditHouseholdRow({ household, onCancel, onSaved }) {
   }
 
   async function save() {
+    // The MSWDO only serves Manolo Fortich. A household outside the 22
+    // barangays cannot be saved as a transfer.
+    if (!isOfficialBarangay(form.barangay)) {
+      setError(`“${form.barangay || 'Blank'}” is not one of the 22 barangays of Manolo Fortich. Choose an official barangay.`)
+      return
+    }
+    setError('')
     setSaving(true)
     const householdHead = [form.lastName, form.firstName, form.middleName]
       .filter(Boolean)
@@ -178,15 +187,23 @@ function EditHouseholdRow({ household, onCancel, onSaved }) {
           className="rounded-lg border border-line bg-white px-3 py-2 text-xs outline-none focus:border-admin"
         />
         <div>
-          <input
+          <select
             value={form.barangay}
             onChange={(e) => update('barangay', e.target.value)}
-            placeholder="Barangay"
             className="w-full rounded-lg border border-line bg-white px-3 py-2 text-xs outline-none focus:border-admin"
-          />
+          >
+            <option value="">Select barangay</option>
+            {form.barangay && !isOfficialBarangay(form.barangay) && (
+              <option value={form.barangay}>{form.barangay} (not in Manolo Fortich)</option>
+            )}
+            {OFFICIAL_BARANGAYS.map((b) => (
+              <option key={b} value={b}>{b}</option>
+            ))}
+          </select>
           <p className="mt-1 text-[10px] text-faint">
-            Changing this keeps the old barangay as a transfer note.
+            Only the 22 barangays of Manolo Fortich. Changing this keeps the old barangay as a transfer note.
           </p>
+          {error && <p className="mt-1 text-[10px] font-semibold text-warn-text">{error}</p>}
         </div>
         <input
           value={form.permanentAddress}

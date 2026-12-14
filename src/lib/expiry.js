@@ -38,6 +38,26 @@ export function expiryInfo(value, now = new Date()) {
   }
 }
 
+/* Things that do not spoil: equipment, clothing, shelter, tools, school items. */
+const NON_EXPIRING = /wheelchair|crutch|splint|monitor|tweezers|scissors|thermometer|stethoscope|toothbrush|clothing|shirt|pants|dress|blanket|towel|linen|mattress|tent|tarpaulin|tool|hammer|nail|rope|backpack|calculator|ruler|stuffed|toy|board game|notebook|paper|pencil|pen|crayon|marker/i
+
+/* Things that normally carry an expiry or best-before date. */
+const PERISHABLE = /food|fruit|vegetable|rice|pasta|oats|lentil|bean|flour|nut|milk|formula|baby food|cereal|granola|peanut butter|cracker|bread|meat|fish|egg|oil|sauce|vinegar|sugar|salt|water|juice|canned|sardine|tuna|chicken|blood|plasma|platelet|medicine|tablet|capsule|syrup|antibiotic|pain reliever|antacid|rehydration|wipe|sanitizer|mask|glove|diaper|pad|tampon|soap|shampoo|toothpaste|batteries?/i
+
+/**
+ * True when an item can expire, so the donation form only asks for an
+ * expiration date for perishables (food, fruit, medicine, hygiene, blood …).
+ * Unknown custom items default to the category.
+ */
+export function itemCanExpire(category, item) {
+  const text = `${category || ''} ${item || ''}`
+  if (NON_EXPIRING.test(text)) return false
+  if (PERISHABLE.test(text)) return true
+  return ['Food & Nutrition', 'Medical & Health Supplies', 'Hygiene & Personal Care'].includes(
+    String(category || '')
+  )
+}
+
 /* Expired first, then the nearest expiry date. */
 export function byExpiryUrgency(a, b) {
   const ai = expiryInfo(a.expiration_date)
