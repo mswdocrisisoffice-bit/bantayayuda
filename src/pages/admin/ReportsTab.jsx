@@ -695,7 +695,7 @@ function BarangayBox({ row, isOpen, onToggle }) {
 }
 
 /* ── One donor as a tappable card: donations grouped by item ── */
-function DonorCard({ donor, donations }) {
+function DonorCard({ donor, donations, noAccount = false }) {
   const [open, setOpen] = useState(false)
   const [showAll, setShowAll] = useState(false)
 
@@ -731,8 +731,17 @@ function DonorCard({ donor, donations }) {
         <div className="flex min-w-0 items-center gap-3">
           <Avatar name={name} size="sm" />
           <div className="min-w-0">
-            <div className="truncate text-sm font-bold text-ink">{name}</div>
-            <div className="truncate text-[11px] text-faint">{donor.email}</div>
+            <div className="flex items-center gap-2">
+              <div className="truncate text-sm font-bold text-ink">{name}</div>
+              {noAccount && (
+                <span className="shrink-0 rounded-full bg-line-soft px-2 py-0.5 text-[10px] font-bold text-muted">
+                  No account
+                </span>
+              )}
+            </div>
+            {!noAccount && donor.email && (
+              <div className="truncate text-[11px] text-faint">{donor.email}</div>
+            )}
             {latest && <div className="text-[11px] text-faint">Last donated: {formatDateTime(latest)}</div>}
           </div>
         </div>
@@ -1354,14 +1363,39 @@ export default function ReportsTab() {
   }, [filteredDistributions])
 
   const donorSummaries = useMemo(() => {
-    return donors
-      .filter((donor) => !donor.archived_at)
+    const registered = donors.filter((donor) => !donor.archived_at)
+    const knownDonorIds = new Set(donors.map((donor) => donor.id))
+
+    const withAccount = registered
       .map((donor) => ({
         donor,
+        noAccount: false,
         donations: donations.filter((d) => d.donor_id === donor.id && d.status !== 'archived'),
       }))
       .filter((s) => s.donations.length > 0)
-      .sort((a, b) => new Date(b.donations[0]?.created_at || 0) - new Date(a.donations[0]?.created_at || 0))
+
+    /* Walk-in donors (no login): group their donations by the name staff typed,
+       so an organization such as DSWDO still appears in the report. */
+    const withoutAccount = new Map()
+    donations.forEach((d) => {
+      if (d.status === 'archived') return
+      if (d.donor_id && knownDonorIds.has(d.donor_id)) return
+
+      const name = String(d.donor_name || '').trim() || 'Anonymous donor'
+      const key = name.toLowerCase().replace(/\s+/g, ' ')
+      if (!withoutAccount.has(key)) {
+        withoutAccount.set(key, {
+          donor: { id: `no-account-${key}`, full_name: name, email: '' },
+          noAccount: true,
+          donations: [],
+        })
+      }
+      withoutAccount.get(key).donations.push(d)
+    })
+
+    return [...withAccount, ...withoutAccount.values()].sort(
+      (a, b) => new Date(b.donations[0]?.created_at || 0) - new Date(a.donations[0]?.created_at || 0)
+    )
   }, [donors, donations])
 
   /* Donor profiles have no barangay column, so take the most common barangay
@@ -2398,9 +2432,10 @@ export default function ReportsTab() {
 
           <div className={`rounded-card ${activeTab === 'donors' ? 'block' : 'hidden'}`}>
           <Card className="mb-4 p-5">
-            <h2 className="text-sm font-bold text-ink">Registered donors</h2>
+            <h2 className="text-sm font-bold text-ink">Donors</h2>
             <p className="mb-3 text-[11px] text-faint">
-              Tap a donor to see what they donated and when. Messages and replies are in the Messenger inbox.
+              Registered donors and walk-in donors without an account. Tap a donor to see what they
+              donated and when. Messages and replies are in the Messenger inbox.
             </p>
             <div className="mb-4 flex items-start gap-2.5 rounded-lg border border-admin/20 bg-admin-light/50 px-3 py-2.5">
               <span className="mt-0.5 shrink-0 text-admin-dark">
@@ -2418,15 +2453,16 @@ export default function ReportsTab() {
             </div>
             {donorSummaries.length === 0 ? (
               <p className="text-xs text-faint">
-                No registered donors with linked donations yet.
+                No donations from donors yet.
               </p>
             ) : (
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                {donorSummaries.map(({ donor, donations: theirDonations }) => (
+                {donorSummaries.map(({ donor, donations: theirDonations, noAccount }) => (
                   <DonorCard
                     key={donor.id}
                     donor={donor}
                     donations={theirDonations}
+                    noAccount={noAccount}
                   />
                 ))}
               </div>
