@@ -172,6 +172,21 @@ export function formatDateTime(iso) {
   })
 }
 
+/* Date-only value (YYYY-MM-DD from a date input) shown without a time. */
+export function formatDateOnly(value) {
+  if (!value) return '—'
+  const d = new Date(`${String(value).slice(0, 10)}T00:00:00`)
+  return d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
+}
+
+/* Today as YYYY-MM-DD in the browser's local time, for the date input. */
+export function todayInput() {
+  const d = new Date()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${d.getFullYear()}-${m}-${day}`
+}
+
 /* One color family per category (same palette as the Reports tab). The values
    are CSS variables so the palette follows the light/dark theme. */
 const CATEGORY_COLORS = {
@@ -614,6 +629,7 @@ export function EditDonationRow({ donation, categories, onCancel, onSaved, sugge
     description: donation.description || '',
     isPrivate: donation.is_private || false,
     expirationDate: String(donation.expiration_date || '').slice(0, 10),
+    donationDate: String(donation.donation_date || donation.created_at || '').slice(0, 10),
   })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -644,14 +660,17 @@ export function EditDonationRow({ donation, categories, onCancel, onSaved, sugge
         description: form.description,
         is_private: form.isPrivate,
         expiration_date: form.expirationDate || null,
+        donation_date: form.donationDate || null,
       })
       .eq('id', donation.id)
     setSaving(false)
     if (saveError) {
       const message = String(saveError.message || '')
       setError(
-        saveError.code === '42703' || /expiration_date|column/i.test(message)
-          ? 'The database needs the donation expiry column. Run supabase/migrations/20261205_donation_expiration_date.sql in the Supabase SQL Editor.'
+        saveError.code === '42703' || /column/i.test(message)
+          ? /donation_date/i.test(message)
+            ? 'The database needs the donation date column. Run supabase/migrations/20261222_donation_date.sql in the Supabase SQL Editor.'
+            : 'The database needs the donation expiry column. Run supabase/migrations/20261205_donation_expiration_date.sql in the Supabase SQL Editor.'
           : message || 'Could not save this donation. Try again.'
       )
     } else onSaved()
@@ -687,6 +706,16 @@ export function EditDonationRow({ donation, categories, onCancel, onSaved, sugge
           <UnitField
             value={form.unit}
             onChange={(v) => update('unit', v)}
+            className="w-full rounded-lg border border-line bg-white px-3 py-2 text-sm outline-none focus:border-admin"
+          />
+        </div>
+
+        <div>
+          <label className="mb-1.5 block text-xs font-bold text-ink">Date given</label>
+          <input
+            type="date"
+            value={form.donationDate}
+            onChange={(e) => update('donationDate', e.target.value)}
             className="w-full rounded-lg border border-line bg-white px-3 py-2 text-sm outline-none focus:border-admin"
           />
         </div>
@@ -901,7 +930,7 @@ export function DonationBox({ d, isOpen, onToggle, actions }) {
         </div>
 
         <div className="mt-2 flex items-center justify-between gap-2">
-          <span className="text-[11px] font-semibold text-muted">🕒 {formatDateTime(d.created_at)}</span>
+          <span className="text-[11px] font-semibold text-muted">🕒 Given {formatDateOnly(d.donation_date || d.created_at)}</span>
           <span className="flex items-center gap-2">
             <Badge tone={d.status === 'confirmed' ? 'confirmed' : 'pending'}>{d.status}</Badge>
             <span className="text-xs text-faint">{isOpen ? '▲' : '▼'}</span>
@@ -919,7 +948,8 @@ export function DonationBox({ d, isOpen, onToggle, actions }) {
             </div>
             <div><span className="text-faint">Barangay / place:</span> {d.barangay || '—'}</div>
             <div><span className="text-faint">Recorded by:</span> {d.recorded_by || '—'}</div>
-            <div><span className="text-faint">Date &amp; time:</span> {formatDateTime(d.created_at)}</div>
+            <div><span className="text-faint">Date given:</span> {formatDateOnly(d.donation_date || d.created_at)}</div>
+            <div><span className="text-faint">Recorded:</span> {formatDateTime(d.created_at)}</div>
             <div>
               <span className="text-faint">Expiration date:</span>{' '}
               {expiry
@@ -990,6 +1020,7 @@ export default function DonationsTab() {
     description: '',
     isPrivate: false,
     expirationDate: '',
+    donationDate: todayInput(),
     privacyConsent: false,
   })
   const [status, setStatus] = useState('')
@@ -1374,6 +1405,7 @@ export default function DonationsTab() {
       description: form.description,
       is_private: form.isPrivate,
       expiration_date: form.expirationDate || null,
+      donation_date: form.donationDate || null,
       status: 'confirmed',
     }
 
@@ -1384,8 +1416,10 @@ export default function DonationsTab() {
     if (error) {
       const message = String(error.message || '')
       setSavedNote(
-        error.code === '42703' || /expiration_date|column/i.test(message)
-          ? 'The database needs the donation expiry column. Run supabase/migrations/20261205_donation_expiration_date.sql in the Supabase SQL Editor.'
+        error.code === '42703' || /column/i.test(message)
+          ? /donation_date/i.test(message)
+            ? 'The database needs the donation date column. Run supabase/migrations/20261222_donation_date.sql in the Supabase SQL Editor.'
+            : 'The database needs the donation expiry column. Run supabase/migrations/20261205_donation_expiration_date.sql in the Supabase SQL Editor.'
           : message || 'Could not save — please check the fields and try again.'
       )
     }
@@ -1437,6 +1471,7 @@ export default function DonationsTab() {
         description: '',
         isPrivate: false,
         expirationDate: '',
+        donationDate: todayInput(),
         privacyConsent: false,
       })
       if (!queued) loadDonations()
@@ -1833,6 +1868,19 @@ export default function DonationsTab() {
                 Suggested: {suggestedUnit}. Tap to use it
               </button>
             )}
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-xs font-bold text-ink">Date given</label>
+            <input
+              type="date"
+              value={form.donationDate}
+              onChange={(e) => update('donationDate', e.target.value)}
+              className="w-full rounded-xl border-2 border-line bg-white px-4 py-3 text-sm outline-none transition focus:border-admin focus:ring-4 focus:ring-admin/10"
+            />
+            <p className="mt-1 text-[11px] text-faint">
+              When the donation was actually given. Defaults to today.
+            </p>
           </div>
 
           <div>
