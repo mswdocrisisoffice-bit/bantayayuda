@@ -35,17 +35,16 @@ function sumByItem(rows) {
   return Object.values(map).sort((a, b) => b.total - a.total)
 }
 
-function Donut({ served, underserved, total, view, onPick }) {
+function Donut({ served, total, view, onPick }) {
   const r = 52
   const c = 2 * Math.PI * r
-  const notYet = Math.max(0, total - served - underserved)
+  const notYet = Math.max(0, total - served)
 
-  // Cumulative offsets so the three arcs sit next to each other.
+  // Cumulative offsets so the two arcs sit next to each other.
   const parts = []
   let acc = 0
   for (const s of [
     { key: 'served', n: served, color: 'var(--tone-green)' },
-    { key: 'underserved', n: underserved, color: '#E8A33D' },
     { key: 'notYet', n: notYet, color: '#A32D2D' },
   ]) {
     const pct = total ? s.n / total : 0
@@ -74,9 +73,7 @@ function Donut({ served, underserved, total, view, onPick }) {
         <div className="text-2xl font-bold text-ink">{served} / {total}</div>
         <div className="text-[10px] font-semibold text-faint">barangays served</div>
         <div className="mt-0.5 text-[9px] font-bold">
-          <span className="text-[#8a5a10]">{underserved} underserved</span>
-          {' · '}
-          <span className="text-[#8a2626]">{notYet} not yet</span>
+          <span className="text-[#8a2626]">{notYet} not yet served</span>
         </div>
       </div>
     </div>
@@ -103,11 +100,12 @@ export default function ReportCharts({ donations, distributions, inventory, bene
     [beneficiaries]
   )
 
-  /* Three states per barangay, classified by the same shared helper as the map
-     and the dashboard, so all three screens show the same numbers:
+  /* The shared classifier still returns three groups per barangay:
        Served      – every registered household got aid
        Underserved – some aid, but registered households are still waiting
-       Not yet     – no aid at all                                            */
+       Not yet     – no aid at all
+     The report shows two states (Served / Not yet served): any barangay that
+     received aid counts as Served, same as the map. */
   const coverage = useMemo(() => {
     const official = BARANGAY_POSITIONS.map((b) => b.name)
     /* Same normaliser as the map: "Brgy. Alae", "Sto. Niño", accents and
@@ -169,6 +167,10 @@ export default function ReportCharts({ donations, distributions, inventory, bene
       })),
     }
   }, [distributions, beneficiaries, householdBarangay])
+
+  // Same two states as the map: any aid means Served, even if some households
+  // are still waiting. The shared classifier still tracks the partial group.
+  const servedCount = coverage.served.length + coverage.underserved.length
 
   const brgyDetail = useMemo(() => {
     if (!pickedBrgy) return null
@@ -258,23 +260,19 @@ export default function ReportCharts({ donations, distributions, inventory, bene
 
         <div className="mb-4 flex flex-wrap items-center gap-2 text-[11px] font-bold">
           <span className="rounded-full bg-beneficiary-light px-2.5 py-1 text-beneficiary-dark">
-            Served: {coverage.served.length}
-          </span>
-          <span className="rounded-full bg-warn-bg px-2.5 py-1 text-warn-text">
-            Underserved: {coverage.underserved.length}
+            Served: {servedCount}
           </span>
           <span className="rounded-full bg-admin-light px-2.5 py-1 text-admin-dark">
             Not yet served: {coverage.notYet.length}
           </span>
           <span className="rounded-full bg-line-soft px-2.5 py-1 text-muted">
-            {Math.round((coverage.served.length / BARANGAY_POSITIONS.length) * 100)}% fully served
+            {Math.round((servedCount / BARANGAY_POSITIONS.length) * 100)}% served
           </span>
         </div>
 
         <div className="flex flex-wrap items-start gap-6">
           <Donut
-            served={coverage.served.length}
-            underserved={coverage.underserved.length}
+            served={servedCount}
             total={BARANGAY_POSITIONS.length}
             view={view}
             onPick={(v) => { setView(v); setPickedBrgy(null) }}
@@ -284,11 +282,7 @@ export default function ReportCharts({ donations, distributions, inventory, bene
             <div className="no-print mb-3 flex flex-wrap gap-2">
               <button onClick={() => { setView('served'); setPickedBrgy(null) }} className={segBtn(view === 'served')}>
                 <span className="h-2.5 w-2.5 rounded-full ring-2 ring-white/60" style={{ background: 'var(--tone-green)' }} />
-                Served ({coverage.served.length})
-              </button>
-              <button onClick={() => { setView('underserved'); setPickedBrgy(null) }} className={segBtn(view === 'underserved')}>
-                <span className="h-2.5 w-2.5 rounded-full ring-2 ring-white/60" style={{ background: '#E8A33D' }} />
-                Underserved ({coverage.underserved.length})
+                Served ({servedCount})
               </button>
               <button onClick={() => { setView('notYet'); setPickedBrgy(null) }} className={segBtn(view === 'notYet')}>
                 <span className="h-2.5 w-2.5 rounded-full ring-2 ring-white/60" style={{ background: '#A32D2D' }} />
@@ -297,8 +291,7 @@ export default function ReportCharts({ donations, distributions, inventory, bene
             </div>
 
             {[
-              ['served', coverage.served, 'Served'],
-              ['underserved', coverage.underserved, 'Underserved'],
+              ['served', [...coverage.served, ...coverage.underserved], 'Served'],
               ['notYet', coverage.notYet, 'Not yet served'],
             ].map(([g, names, title]) => (
               <div key={g} className={view === g ? 'block' : 'hidden print:block print:mt-3'}>
@@ -307,10 +300,8 @@ export default function ReportCharts({ donations, distributions, inventory, bene
                   {names.length === 0 && (
                     <span className="text-[11px] text-faint">
                       {g === 'served'
-                        ? 'No barangay is fully served yet.'
-                        : g === 'underserved'
-                          ? 'No barangay has partial aid.'
-                          : 'All barangays have received aid ✓'}
+                        ? 'No barangay has received aid yet.'
+                        : 'All barangays have received aid ✓'}
                     </span>
                   )}
                   {names.map((n) => {
@@ -324,9 +315,7 @@ export default function ReportCharts({ donations, distributions, inventory, bene
                             ? 'border-admin bg-admin text-white'
                             : g === 'served'
                               ? 'border-beneficiary/30 bg-beneficiary-light text-beneficiary-dark hover:border-beneficiary'
-                              : g === 'underserved'
-                                ? 'border-warn-border bg-warn-bg text-warn-text hover:border-admin'
-                                : 'border-line bg-white text-ink hover:border-admin hover:text-admin-dark'
+                              : 'border-line bg-white text-ink hover:border-admin hover:text-admin-dark'
                         }`}
                       >
                         {n}
