@@ -1002,9 +1002,9 @@ export default function ReportsTab() {
   const filteredDonations = useMemo(() => {
     return donations.filter((d) => {
       if (d.status === 'archived') return false
-      const created = d.created_at?.slice(0, 10)
-      if (dateFrom && created < dateFrom) return false
-      if (dateTo && created > dateTo) return false
+      const given = (d.donation_date || d.created_at)?.slice(0, 10)
+      if (dateFrom && given < dateFrom) return false
+      if (dateTo && given > dateTo) return false
       return true
     })
   }, [donations, dateFrom, dateTo])
@@ -1014,9 +1014,10 @@ export default function ReportsTab() {
       // Staff assign aid as confirmed in the Beneficiary registry. Released aid
       // stays confirmed too, with released_at recording the actual hand-over.
       if ((d.status || 'confirmed') !== 'confirmed') return false
-      const created = d.created_at?.slice(0, 10)
-      if (dateFrom && created < dateFrom) return false
-      if (dateTo && created > dateTo) return false
+      // Filter by the date the aid was given, falling back to when the row was made.
+      const given = (d.released_at || d.created_at)?.slice(0, 10)
+      if (dateFrom && given < dateFrom) return false
+      if (dateTo && given > dateTo) return false
       return true
     })
   }, [distributions, dateFrom, dateTo])
@@ -1089,21 +1090,26 @@ export default function ReportsTab() {
           ? `registered:${d.household_id}`
           : names[nameKey]?.[0]) || `walkin:${nameKey || `no-name-${d.id}`}`
 
+      const rowDate = d.released_at || d.created_at
+
       if (!map[key]) {
         map[key] = {
           key,
           household_head: d.household_head,
           barangay: d.barangay,
-          latest: d.created_at,
+          latest: rowDate,
           earliest: d.created_at,
           serial: d.serial_number || '',
           items: [],
           registered: false,
         }
       }
+      const hadItems = map[key].items.length > 0
       map[key].items.push(d)
-      if (new Date(d.created_at || 0) > new Date(map[key].latest || 0)) {
-        map[key].latest = d.created_at
+      // Show the date the aid was given (released_at) when it exists. The first
+      // item always wins over the household's registration date.
+      if (!hadItems || new Date(rowDate || 0) > new Date(map[key].latest || 0)) {
+        map[key].latest = rowDate
         if (!map[key].registered) {
           map[key].household_head = d.household_head
           map[key].barangay = d.barangay
@@ -1117,8 +1123,12 @@ export default function ReportsTab() {
     })
 
     const q = search.trim().toLowerCase()
+    const dateFilterActive = !!(dateFrom || dateTo)
     return Object.values(map)
       .filter((g) => {
+        // With a date range, only show households that have records inside it;
+        // otherwise a December registration still shows up under February.
+        if (dateFilterActive && g.items.length === 0) return false
         // A tapped stock item only shows households that received that item.
         if (itemFilter && g.items.length === 0) return false
         // Aid records were already filtered by the search box. Apply it here
@@ -1133,7 +1143,7 @@ export default function ReportsTab() {
           Number(a.items.length === 0) - Number(b.items.length === 0) ||
           new Date(b.latest || 0) - new Date(a.latest || 0)
       )
-  }, [beneficiaries, beneficiaryDistributions, itemFilter, search])
+  }, [beneficiaries, beneficiaryDistributions, itemFilter, search, dateFrom, dateTo])
 
   /* Same barangay sections as the donor registry, so both reports read alike.
      Only the 22 official barangays are shown: names are normalised ("Sto. Niño"
