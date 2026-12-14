@@ -7,6 +7,14 @@ import { ADMIN_NAV, groupLanding, groupMatches } from '../../lib/adminGroups.js'
 import { supabase } from '../../lib/supabase.js'
 import { EXPIRY_WARNING_DAYS, expiryInfo } from '../../lib/expiry.js'
 import { useRealtimeTable } from '../../lib/useRealtimeTable.js'
+import {
+  classifyBarangayCoverage,
+  createHouseholdBarangayLookup,
+  isServedDistribution,
+  normalizeBarangayName,
+  resolveDistributionBarangay,
+  servedHouseholdKey,
+} from '../../lib/barangay.js'
 import bantayayudaSeal from '../../assets/bantayayuda-seal.png'
 
 /* Same cutoff used by Inventory and Reports, so the alert agrees with those pages. */
@@ -163,71 +171,8 @@ export function AdminTabs({ collapsed, setCollapsed, mobileOpen, setMobileOpen }
 }
 
 /* ─────────────────────────────────────────────────────────────
-   Barangay + household helpers
+   Household helpers
    ───────────────────────────────────────────────────────────── */
-
-/* "Brgy. Alae", "alae", "ALAE" and "Sto. Niño"/"Santo Nino" all become the same key */
-function normKey(text) {
-  return String(text || '')
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/^(brgy|barangay)\.?\s*/, '')
-    .replace(/[^a-z0-9]/g, '')
-    .replace(/^sto/, 'santo')
-}
-
-/* true when the two strings differ by at most one inserted / deleted / changed letter */
-function withinOneEdit(a, b) {
-  if (a === b) return true
-  if (Math.abs(a.length - b.length) > 1) return false
-  let i = 0
-  let j = 0
-  let edits = 0
-  while (i < a.length && j < b.length) {
-    if (a[i] === b[j]) { i++; j++; continue }
-    if (++edits > 1) return false
-    if (a.length > b.length) i++
-    else if (a.length < b.length) j++
-    else { i++; j++ }
-  }
-  return edits + (a.length - i) + (b.length - j) <= 1
-}
-
-/* Display-only cleanup: "alae" -> "Alae" */
-function tidy(text) {
-  return String(text || '')
-    .split(' ')
-    .map((w) =>
-      w.replace(/[^a-z]/gi, '').length > 2 && w === w.toLowerCase()
-        ? w.charAt(0).toUpperCase() + w.slice(1)
-        : w
-    )
-    .join(' ')
-}
-
-const OFFICIAL_KEYS = BARANGAY_POSITIONS.map((b) => ({ name: b.name, key: normKey(b.name) }))
-
-/* Map whatever was typed to one of the 22 official barangays (case, "Brgy." prefix and
-   one-letter typos such as "Matibugao" -> "Mantibugao" are forgiven). */
-function canonicalBarangay(raw) {
-  const key = normKey(raw)
-  if (!key) return { key: 'unspecified', label: 'No barangay recorded', official: false }
-
-  const exact = OFFICIAL_KEYS.find((o) => o.key === key)
-  if (exact) return { key: exact.key, label: exact.name, official: true }
-
-  if (key.length >= 5) {
-    const near = OFFICIAL_KEYS.find((o) => o.key.length >= 5 && withinOneEdit(o.key, key))
-    if (near) return { key: near.key, label: near.name, official: true }
-  }
-
-  return {
-    key,
-    label: tidy(String(raw).replace(/^\s*(brgy|barangay)\.?\s*/i, '').trim()),
-    official: false,
-  }
-}
 
 /* Only registered households belong in the registry. Aid is matched back to
    them by household id (with name/contact fallbacks for older records). A QR is
@@ -345,29 +290,44 @@ export default function AdminDashboard() {
     [beneficiaries, distributions]
   )
 
-  /* One card per barangay, however it was typed (Alae = alae = Brgy. ALAE) */
-  const barangayCards = useMemo(() => {
-    const map = {}
-    function ensure(raw) {
-      const c = canonicalBarangay(raw)
-      if (!map[c.key]) map[c.key] = { ...c, donations: 0, households: 0, aided: 0 }
-      return map[c.key]
-    }
-    donations.forEach((d) => { ensure(d.barangay).donations += 1 })
-    households.forEach((h) => {
-      const r = ensure(h.barangay)
-      r.households += 1
-      if (h.items > 0) r.aided += 1
-    })
-    return Object.values(map).sort(
-      (a, b) =>
-        Number(b.official) - Number(a.official) ||
-        b.donations + b.households - (a.donations + a.households) ||
-        a.label.localeCompare(b.label)
-    )
-  }, [donations, households])
+  /* Same served / underserved / not-yet classification as the map below and the
+     report charts, so "Barangays covered" can never disagree with them. */
+  const aidCoverage = useMemo(() => {
+    const official = BARANGAY_POSITIONS.map((b) => b.name)
+    const officialKeys = new Set(official.map(normalizeBarangayName))
+    const householdBarangay = createHouseholdBarangayLookup(beneficiaries)
 
-  const coveredCount = barangayCards.filter((c) => c.official).length
+    const stats = {}
+    const ensure = (key) => {
+      if (!stats[key]) stats[key] = { households: 0, servedHouseholds: 0, distributedCount: 0 }
+      return stats[key]
+    }
+    const servedSets = {}
+
+    beneficiaries.forEach((b) => {
+      if (b.archived_at || b.status === 'deceased') return
+      const key = normalizeBarangayName(b.barangay)
+      if (!key || !officialKeys.has(key)) return
+      ensure(key).households += 1
+    })
+
+    distributions.forEach((d) => {
+      if (!isServedDistribution(d)) return
+      const key = normalizeBarangayName(resolveDistributionBarangay(d, householdBarangay))
+      if (!key || !officialKeys.has(key)) return
+      ensure(key).distributedCount += 1
+      const id = servedHouseholdKey(d)
+      if (!id) return
+      if (!servedSets[key]) servedSets[key] = new Set()
+      servedSets[key].add(id)
+    })
+
+    Object.entries(servedSets).forEach(([key, set]) => { stats[key].servedHouseholds = set.size })
+    return classifyBarangayCoverage(official, stats)
+  }, [beneficiaries, distributions])
+
+  // "Covered" means aid actually reached the barangay: fully served + partial.
+  const coveredCount = aidCoverage.served.length + aidCoverage.underserved.length
 
   const confirmedCount = donations.filter((d) => d.status === 'confirmed').length
   const aidedHouseholds = households.filter((h) => h.items > 0).length

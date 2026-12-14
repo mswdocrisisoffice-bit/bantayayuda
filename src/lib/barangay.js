@@ -79,3 +79,54 @@ export function resolveDistributionBarangay(row, householdLookup) {
   const fromHousehold = householdLookup ? householdLookup(row) : ''
   return String(fromHousehold || '').trim() || raw
 }
+
+/* ── Aid coverage ────────────────────────────────────────────────────────────
+   The map, the report charts and the dashboard card all classify barangays
+   with the functions below, so their served / underserved / not-yet numbers
+   can never disagree. */
+
+// A distribution only counts as aid delivered once staff have approved it.
+// "pending" rows are still just an assignment.
+export const SERVED_DISTRIBUTION_STATUSES = new Set(['confirmed', 'completed', 'approved', 'distributed'])
+
+export function isServedDistribution(row) {
+  return SERVED_DISTRIBUTION_STATUSES.has(String(row?.status || 'confirmed').toLowerCase())
+}
+
+// One household can have several distribution rows (one per item), so rows are
+// identified by household before counting who was served.
+export function servedHouseholdKey(row) {
+  return row?.household_id || row?.household_head || row?.contact_primary || row?.id || ''
+}
+
+/**
+ * Classify the official barangays into served / underserved / notYet.
+ *
+ * Stats are keyed by `normalizeBarangayName(name)` and each entry can hold:
+ *   households        registered households
+ *   servedHouseholds  households that received aid
+ *   distributedCount  distribution records released
+ *
+ * Served – every registered household got aid (or none are registered)
+ * Underserved – aid reached the barangay, but households are still waiting
+ * Not yet – no aid at all
+ */
+export function classifyBarangayCoverage(officialNames = [], statsByBarangay = {}) {
+  const served = []
+  const underserved = []
+  const notYet = []
+
+  officialNames.forEach((name) => {
+    const s = statsByBarangay[normalizeBarangayName(name)] || {}
+    const households = Number(s.households) || 0
+    const servedHouseholds = Number(s.servedHouseholds) || 0
+    const distributedCount = Number(s.distributedCount) || 0
+    const isServed = servedHouseholds > 0 || distributedCount > 0
+
+    if (!isServed) notYet.push(name)
+    else if (households === 0 || servedHouseholds >= households) served.push(name)
+    else underserved.push(name)
+  })
+
+  return { served, underserved, notYet }
+}

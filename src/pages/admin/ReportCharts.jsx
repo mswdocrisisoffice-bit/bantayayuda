@@ -2,9 +2,12 @@ import { useMemo, useState } from 'react'
 import Card from '../../components/ui/Card.jsx'
 import { BARANGAY_POSITIONS } from '../../components/ui/BarangayMap.jsx'
 import {
+  classifyBarangayCoverage,
   createHouseholdBarangayLookup,
+  isServedDistribution,
   normalizeBarangayName,
   resolveDistributionBarangay,
+  servedHouseholdKey,
 } from '../../lib/barangay.js'
 
 const norm = (s) => String(s || '').trim().toLowerCase()
@@ -100,7 +103,8 @@ export default function ReportCharts({ donations, distributions, inventory, bene
     [beneficiaries]
   )
 
-  /* Three states per barangay, matching the map:
+  /* Three states per barangay, classified by the same shared helper as the map
+     and the dashboard, so all three screens show the same numbers:
        Served      – every registered household got aid
        Underserved – some aid, but registered households are still waiting
        Not yet     – no aid at all                                            */
@@ -119,25 +123,31 @@ export default function ReportCharts({ donations, distributions, inventory, bene
       registered[key] = (registered[key] || 0) + 1
     })
 
+    // Only approved distributions count, and one household with several item
+    // rows counts once – exactly like the map.
     const servedHouseholds = {}
+    const distributed = {}
     distributions.forEach((d) => {
+      if (!isServedDistribution(d)) return
       const key = normalizeBarangayName(resolveDistributionBarangay(d, householdBarangay))
       if (!key) return
+      distributed[key] = (distributed[key] || 0) + 1
+      const id = servedHouseholdKey(d)
+      if (!id) return
       if (!servedHouseholds[key]) servedHouseholds[key] = new Set()
-      servedHouseholds[key].add(norm(d.household_head) || d.household_id || d.id)
+      servedHouseholds[key].add(id)
     })
 
-    const served = []
-    const underserved = []
-    const notYet = []
+    const stats = {}
     official.forEach((name) => {
       const key = normalizeBarangayName(name)
-      const got = servedHouseholds[key]?.size || 0
-      const totalHouseholds = registered[key] || 0
-      if (got === 0) notYet.push(name)
-      else if (totalHouseholds === 0 || got >= totalHouseholds) served.push(name)
-      else underserved.push(name)
+      stats[key] = {
+        households: registered[key] || 0,
+        servedHouseholds: servedHouseholds[key]?.size || 0,
+        distributedCount: distributed[key] || 0,
+      }
     })
+    const grouped = classifyBarangayCoverage(official, stats)
 
     const unmatchedRows = distributions.filter((d) => {
       const resolved = resolveDistributionBarangay(d, householdBarangay)
@@ -145,9 +155,7 @@ export default function ReportCharts({ donations, distributions, inventory, bene
     })
 
     return {
-      served,
-      underserved,
-      notYet,
+      ...grouped,
       registered,
       servedHouseholds,
       unmatched: unmatchedRows.length,

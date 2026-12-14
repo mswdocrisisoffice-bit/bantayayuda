@@ -6,7 +6,14 @@ import { supabase } from '../../lib/supabase.js'
 import { donorInitial } from '../../lib/donorDisplay.js'
 import ManoloFortichBoundary from './ManoloFortichBoundary.jsx'
 import { MANOLO_FORTICH_BOUNDS_ARRAY, MANOLO_FORTICH_PAN_BOUNDS_ARRAY } from '../../lib/manoloFortich.js'
-import { normalizeBarangayName } from '../../lib/barangay.js'
+import {
+  classifyBarangayCoverage,
+  createHouseholdBarangayLookup,
+  isServedDistribution,
+  normalizeBarangayName,
+  resolveDistributionBarangay,
+  servedHouseholdKey,
+} from '../../lib/barangay.js'
 
 // Official coordinates for all 22 barangays of Manolo Fortich, Bukidnon
 // Source: PhilAtlas / PSA barangay profiles
@@ -42,10 +49,6 @@ const DONOR_COLOR = '#2563A8'
 // stored values before matching, otherwise a served barangay looks unserved.
 // Kept as a re-export so existing imports from this file keep working.
 export { normalizeBarangayName }
-
-// A distribution only counts as aid delivered once staff have approved it.
-// "pending" rows are still just an assignment.
-const SERVED_DISTRIBUTION_STATUSES = new Set(['confirmed', 'completed', 'approved', 'distributed'])
 
 // Direct reads collect distinct household ids in a Set; the public map RPC
 // returns an aggregate count. Either source can answer "how many served?".
@@ -189,7 +192,7 @@ export default function BarangayMap({ height = '320px', privacy = 'initial', ref
           ? Promise.resolve({ data: null })
           : supabase
               .from('beneficiaries')
-              .select('barangay, household_size, status')
+              .select('id, barangay, household_size, status')
               .is('archived_at', null),
         isPublic
           ? Promise.resolve({ data: null })
@@ -275,19 +278,22 @@ export default function BarangayMap({ height = '320px', privacy = 'initial', ref
         s.households += 1
         s.members += Number(b.household_size) || 0
       })
+      // A distribution saved before the household had a barangay can still be
+      // placed by the household's current barangay, like the reports do.
+      const householdBarangay = createHouseholdBarangayLookup(beneficiariesRes.data || [])
       ;(distributionsRes.data || []).forEach((d) => {
         // Older rows have no status; treat those as delivered. Skip pending or
         // rejected rows so a served barangay is never hidden by an assignment.
-        const status = String(d.status || 'confirmed').toLowerCase()
-        if (!SERVED_DISTRIBUTION_STATUSES.has(status)) return
+        if (!isServedDistribution(d)) return
 
-        const key = normalizeBarangayName(d.barangay) || 'unspecified'
-        if (key !== 'unspecified' && !officialKeys.has(key)) unmatched.add(String(d.barangay).trim())
+        const resolved = resolveDistributionBarangay(d, householdBarangay)
+        const key = normalizeBarangayName(resolved) || 'unspecified'
+        if (key !== 'unspecified' && !officialKeys.has(key)) unmatched.add(String(resolved).trim())
         const s = ensure(key)
         s.distributedCount += 1
         // Fall back to the distribution id so a served row still counts when
         // the household fields are empty.
-        const id = d.household_id || d.household_head || d.contact_primary || d.id
+        const id = servedHouseholdKey(d)
         if (id) s.householdsServedSet.add(id)
       })
 
@@ -314,41 +320,41 @@ export default function BarangayMap({ height = '320px', privacy = 'initial', ref
     load()
   }, [privacy, refreshKey])
 
-  /* Three clear states, the same wording everywhere:
+  /* Three clear states, the same wording everywhere (map, reports, dashboard):
        Served       – every registered household got aid (or none are registered)
        Underserved  – aid reached the barangay, but some households are waiting
-       Not yet served – no aid at all                                          */
-  const statusCounts = BARANGAY_POSITIONS.reduce(
-    (acc, b) => {
-      const s = statsByBarangay[normalizeBarangayName(b.name)]
-      const servedHouseholds = servedHouseholdsOf(s)
-      const households = s?.households || 0
-      const isServed = servedHouseholds > 0 || (s?.distributedCount || 0) > 0
+       Not yet served – no aid at all
+     The classification lives in lib/barangay.js so every screen agrees. */
+  const coverage = useMemo(() => {
+    const stats = {}
+    Object.entries(statsByBarangay).forEach(([key, s]) => {
+      stats[key] = {
+        households: s.households,
+        servedHouseholds: servedHouseholdsOf(s),
+        distributedCount: s.distributedCount,
+      }
+    })
+    return classifyBarangayCoverage(BARANGAY_POSITIONS.map((b) => b.name), stats)
+  }, [statsByBarangay])
 
-      if (!isServed) acc.notYet += 1
-      else if (households === 0 || servedHouseholds >= households) acc.served += 1
-      else acc.underserved += 1
-      return acc
-    },
-    { served: 0, underserved: 0, notYet: 0 }
-  )
+  const statusCounts = {
+    served: coverage.served.length,
+    underserved: coverage.underserved.length,
+    notYet: coverage.notYet.length,
+  }
 
   // Split the 22 barangays once so each chip can cycle through its own group.
   const barangayGroups = useMemo(() => {
-    const served = []
-    const underserved = []
-    const notYet = []
-    BARANGAY_POSITIONS.forEach((b) => {
-      const s = statsByBarangay[normalizeBarangayName(b.name)]
-      const servedHouseholds = servedHouseholdsOf(s)
-      const households = s?.households || 0
-      const isServed = servedHouseholds > 0 || (s?.distributedCount || 0) > 0
-      if (!isServed) notYet.push(b)
-      else if (households === 0 || servedHouseholds >= households) served.push(b)
-      else underserved.push(b)
-    })
-    return { served, underserved, notYet }
-  }, [statsByBarangay])
+    const byName = new Map(BARANGAY_POSITIONS.map((b) => [b.name, b]))
+    return {
+      served: coverage.served.map((n) => byName.get(n)),
+      underserved: coverage.underserved.map((n) => byName.get(n)),
+      notYet: coverage.notYet.map((n) => byName.get(n)),
+    }
+  }, [coverage])
+
+  const servedNames = useMemo(() => new Set(coverage.served), [coverage])
+  const underservedNames = useMemo(() => new Set(coverage.underserved), [coverage])
 
   function jumpTo(kind) {
     const list = barangayGroups[kind]
@@ -472,10 +478,9 @@ export default function BarangayMap({ height = '320px', privacy = 'initial', ref
             const households = s?.households || 0
             const distributedCount = s?.distributedCount || 0
             const hasDonations = (s?.donationCount || 0) > 0
-            // "Served" means aid actually reached this barangay, not just that
-            // donations came from it. Underserved stays red until aid is recorded.
-            const isServed = householdsServed > 0 || distributedCount > 0
-            const fullyServed = isServed && (households === 0 || householdsServed >= households)
+            // Same classification as the totals above and the report charts.
+            const fullyServed = servedNames.has(b.name)
+            const isServed = fullyServed || underservedNames.has(b.name)
 
             // Served comes only from distributions/beneficiaries. Donations
             // are "where aid came from" and are drawn as the donor diamond.
